@@ -76,9 +76,6 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	if err := checkKey(key); err != nil {
 		return Description{}, err
 	}
-	if err := r.PlaybackOrigin.Validate(); err != nil {
-		return Description{}, err
-	}
 	if len(r.TrackID) > 128 || (r.ForcedSourceID != "" && (r.TrackID == "" || r.ForcedSourceID != r.SourceTrackID)) || r.SourceTrackID == "" || r.Capabilities.HTMLAudio == r.Capabilities.NativeHTTP || len(r.Capabilities.Formats) > 32 || r.Preferences.GainDB != 0 {
 		return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid playback capabilities or preferences")
 	}
@@ -170,7 +167,6 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	}
 	expiry := playbackExpiry()
 	d := prepared.describe(id, expiry, capabilities.transport())
-	d.PlaybackOrigin = r.PlaybackOrigin
 	a.description = d
 	s.nextAttempt(a, 0)
 	raw, _ := json.Marshal(a.description)

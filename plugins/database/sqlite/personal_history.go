@@ -75,7 +75,6 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, input personal.Playba
 		return entry, err
 	}
 	entry.ForcedSourceID = &input.SourceTrackID
-	entry.PlaybackOrigin = description.PlaybackOrigin
 	trackID, err := personalTrackID(ctx, tx, domain.LibraryScope, input.SourceTrackID)
 	if err != nil {
 		return entry, err
@@ -122,17 +121,8 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, input personal.Playba
 			return entry, err
 		}
 	} else {
-		var originJSON *string
-		if entry.PlaybackOrigin != nil {
-			raw, err := json.Marshal(entry.PlaybackOrigin)
-			if err != nil {
-				return entry, err
-			}
-			encoded := string(raw)
-			originJSON = &encoded
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,forced_source_id,position,created_at,updated_at,play_count,playback_origin)
- VALUES(?,'recently-played','',?,?,?,0,?,?,1,?) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET track_id=excluded.track_id,updated_at=excluded.updated_at,play_count=music_playlist_entries.play_count+1,playback_origin=excluded.playback_origin`, domain.LibraryScope, input.SourceTrackID, trackID, input.SourceTrackID, stamp, stamp, originJSON)
+		_, err = tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,forced_source_id,position,created_at,updated_at,play_count)
+ VALUES(?,'recently-played','',?,?,?,0,?,?,1) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET track_id=excluded.track_id,updated_at=excluded.updated_at,play_count=music_playlist_entries.play_count+1`, domain.LibraryScope, input.SourceTrackID, trackID, input.SourceTrackID, stamp, stamp)
 		if err != nil {
 			return entry, err
 		}

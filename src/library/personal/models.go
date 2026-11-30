@@ -26,8 +26,6 @@ type Entry struct {
 	Track          *library.Track `json:"track"`
 	RecordedAt     time.Time      `json:"recordedAt"`
 	HistoryTarget  *HistoryTarget `json:"historyTarget,omitempty"`
-
-	PlaybackOrigin *library.PlaybackOrigin `json:"playbackOrigin,omitempty"`
 }
 
 type Page struct {

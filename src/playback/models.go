@@ -1,10 +1,6 @@
 package playback
 
-import (
-	"time"
-
-	"github.com/fnMrRice/MusicFS-server/src/library"
-)
+import "time"
 
 type Format struct {
 	MIME    string `json:"mime"`
@@ -34,8 +30,6 @@ type CreateRequest struct {
 	SourceTrackID  string       `json:"sourceTrackId"`
 	Capabilities   Capabilities `json:"capabilities"`
 	Preferences    Preferences  `json:"preferences"`
-
-	PlaybackOrigin *library.PlaybackOrigin `json:"playbackOrigin,omitempty"`
 }
 type OutputProfile struct {
 	ID         string  `json:"id,omitempty"`
@@ -76,8 +70,6 @@ type Description struct {
 	PositionOriginMs     int64         `json:"positionOriginMs"`
 	EffectiveProcessing  []Processing  `json:"effectiveProcessing"`
 	ResumeDecision       string        `json:"resumeDecision"`
-
-	PlaybackOrigin *library.PlaybackOrigin `json:"playbackOrigin,omitempty"`
 }
 type ObservedError struct {
 	Code          string         `json:"code"`
