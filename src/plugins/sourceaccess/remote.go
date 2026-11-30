@@ -76,6 +76,24 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 		return entry, err
 	}
 	defer f.Close()
+	return a.readRemoteFile(ctx, f, cfg, name, expected, snapshot, nil)
+}
+
+// 包内未识别为音频的文件使用同一次顺序读取的头部区分图片、文本和其他附件。
+type remoteFileProbe struct {
+	header []byte
+	audio  bool
+}
+
+func remoteObjectID(info fs.FileInfo) string {
+	if identified, ok := info.(interface{ FileIdentity() string }); ok {
+		return identified.FileIdentity()
+	}
+	return ""
+}
+
+func (a *Access) readRemoteFile(ctx context.Context, f fs.File, cfg RootConfig, name, expected string, snapshot io.Writer, probe *remoteFileProbe) (pluginproto.Entry, error) {
+	var entry pluginproto.Entry
 	before, err := f.Stat()
 	if err != nil || !before.Mode().IsRegular() {
 		return entry, fmt.Errorf("SOURCE_OFFLINE: resource file is unavailable")
@@ -122,14 +140,17 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 	}
 	// 有协议文件编号时，同一路径的内容更新保留原身份。加入路径区分硬链接。
 	// 缺少编号时以内容摘要区分同名替换。
-	objectID := version
-	if info, ok := before.(interface{ FileIdentity() string }); ok && info.FileIdentity() != "" {
-		objectID = info.FileIdentity()
+	objectID := remoteObjectID(before)
+	if objectID == "" {
+		objectID = version
 	}
 	identity := sha256.Sum256([]byte(cfg.ExpectedIdentity + "\x00" + name + "\x00" + objectID))
 	entry = pluginproto.Entry{RootID: cfg.ID, RelativePath: name, ObservedVersion: version,
 		FileIdentity: hex.EncodeToString(identity[:]), LinkCount: 1, SizeBytes: size, MIME: "application/octet-stream"}
 	m, ok, err := a.formats.Detect(bytes.NewReader(header), size)
+	if probe != nil {
+		probe.header, probe.audio = header, ok
+	}
 	if err == nil && ok {
 		entry.MIME, entry.DurationMs = m.MIME, m.DurationMs
 	}
@@ -137,17 +158,25 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 }
 
 func (a *Access) openRemoteFile(ctx context.Context, cfg RootConfig, name, version string) (*Handle, error) {
+	return a.snapshotRemoteFile(ctx, nil, cfg, name, version)
+}
+
+// 调用方若已检查作品包的根及目录策略，复用该根读取固定版本的文件。
+func (a *Access) snapshotRemoteFile(ctx context.Context, root fs.FS, cfg RootConfig, name, version string) (*Handle, error) {
 	select {
 	case remoteSnapshots <- struct{}{}:
 	default:
 		return nil, fmt.Errorf("RATE_LIMITED: too many resource snapshots")
 	}
-	root, _, err := openRemoteRoot(ctx, cfg)
-	if err != nil {
-		<-remoteSnapshots
-		return nil, err
+	if root == nil {
+		opened, _, err := openRemoteRoot(ctx, cfg)
+		if err != nil {
+			<-remoteSnapshots
+			return nil, err
+		}
+		defer opened.Close()
+		root = opened
 	}
-	defer root.Close()
 	tmp, err := os.CreateTemp("", "musicfs-resource-*")
 	if err != nil {
 		<-remoteSnapshots

@@ -1,4 +1,4 @@
-// Package cdalbum 提供 CD 专辑的作品资料和本地文件包组织能力。
+// Package cdalbum 提供 CD 专辑的作品资料和抓轨文件包组织能力。
 package cdalbum
 
 import (

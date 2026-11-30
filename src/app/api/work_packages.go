@@ -9,6 +9,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/workpackages"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 )
 
 func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
@@ -23,7 +24,7 @@ func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.Handle("GET /api/v1/works/{id}/package-directories", true, false, func(w http.ResponseWriter, r *http.Request) error {
+	s.packageRequest("GET /api/v1/works/{id}/package-directories", false, sourceaccess.PackageReadTimeout, func(w http.ResponseWriter, r *http.Request) error {
 		input, err := packageSelection(r.URL.RawQuery)
 		if err != nil {
 			return err
@@ -44,7 +45,7 @@ func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.packageMutation("POST /api/v1/works/{id}/package-previews", func(w http.ResponseWriter, r *http.Request) error {
+	s.packageRequest("POST /api/v1/works/{id}/package-previews", true, sourceaccess.RemotePackageTimeout, func(w http.ResponseWriter, r *http.Request) error {
 		var input workpackages.Selection
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -55,7 +56,7 @@ func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.packageMutation("POST /api/v1/works/{id}/packages", func(w http.ResponseWriter, r *http.Request) error {
+	s.packageRequest("POST /api/v1/works/{id}/packages", true, sourceaccess.RemotePackageTimeout, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			PreviewID string `json:"previewId"`
 		}
@@ -73,13 +74,13 @@ func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
 	})
 }
 
-// packageMutation 允许有界的目录枚举与音频探测，仍保留鉴权、排空和正文限制。
-func (s *Server) packageMutation(pattern string, handler Handler) {
-	s.register(pattern, true, true, 0, func(w http.ResponseWriter, r *http.Request) error {
-		if r.URL.RawQuery != "" {
+// packageRequest 按目录浏览、资料预填或整包传输的时限设置请求与连接截止时间。
+func (s *Server) packageRequest(pattern string, mutation bool, timeout time.Duration, handler Handler) {
+	s.register(pattern, true, mutation, 0, func(w http.ResponseWriter, r *http.Request) error {
+		if mutation && r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		controller := http.NewResponseController(w)
 		deadline, _ := ctx.Deadline()

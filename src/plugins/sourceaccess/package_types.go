@@ -3,7 +3,6 @@ package sourceaccess
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -21,7 +20,16 @@ const (
 	MaxPackagePathBytes   = 2 << 20
 	MaxPackageDirectories = 1000
 	PackageReadTimeout    = 30 * time.Second
+	RemotePackageTimeout  = 15 * time.Minute
 )
+
+// PackageSnapshotTimeout 为需要逐字节核对整张远端专辑的操作预留传输时间。
+func (a *Access) PackageSnapshotTimeout(rootID string) time.Duration {
+	if a.RemoteRoot(rootID) {
+		return RemotePackageTimeout
+	}
+	return PackageReadTimeout
+}
 
 // PackageEntry 的路径仅供宿主使用，对外应由作品服务转换为节点身份及名称。
 type PackageEntry struct {
@@ -70,7 +78,7 @@ func packageOptions(root, identity string, options pluginproto.ImportOptions) pl
 	return pluginproto.ScanScope{RootID: root, RootIdentity: identity, Recursive: true, ExcludePatterns: options.ExcludePatterns, SkipHidden: options.SkipHidden, RespectNoMedia: options.RespectNoMedia}
 }
 
-func packagePathAllowed(r *os.Root, scope pluginproto.ScanScope, value string) error {
+func packagePathAllowed(stat func(string) (fs.FileInfo, error), scope pluginproto.ScanScope, value string) error {
 	prefixes := []string{"."}
 	if value != "." {
 		current := ""
@@ -80,17 +88,17 @@ func packagePathAllowed(r *os.Root, scope pluginproto.ScanScope, value string) e
 		}
 	}
 	for _, prefix := range prefixes {
-		info, err := r.Lstat(prefix)
+		info, err := stat(prefix)
 		if err != nil {
 			return packageFailure("SOURCE_OFFLINE", "Package path is unavailable")
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if info.Mode()&fs.ModeSymlink != 0 {
 			return packageFailure("ACCESS_DENIED", "Linked package paths are not allowed")
 		}
 		if prefix != "." && pluginproto.Excludes(scope.ExcludePatterns, prefix) {
 			return packageFailure("ACCESS_DENIED", "Package path is excluded")
 		}
-		excluded, err := excludedEntry(r, scope, prefix, info)
+		excluded, err := excludedByPolicy(stat, scope, prefix, info)
 		if err != nil {
 			return packageFailure("SOURCE_OFFLINE", "Package exclusion state is unavailable")
 		}
@@ -101,21 +109,28 @@ func packagePathAllowed(r *os.Root, scope pluginproto.ScanScope, value string) e
 	return nil
 }
 
-func (a *Access) packageRoot(rootID, relative string, options pluginproto.ImportOptions) (*os.Root, pluginproto.ScanScope, error) {
+func (a *Access) openPackageResource(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions) (scanTree, pluginproto.ScanScope, error) {
 	if !ValidPackagePath(relative) {
-		return nil, pluginproto.ScanScope{}, packageFailure("INVALID_ARGUMENT", "Invalid package relative path")
+		return scanTree{}, pluginproto.ScanScope{}, packageFailure("INVALID_ARGUMENT", "Invalid package relative path")
 	}
 	if err := options.Validate(); err != nil {
-		return nil, pluginproto.ScanScope{}, packageFailure("INVALID_ARGUMENT", "Invalid package source options")
+		return scanTree{}, pluginproto.ScanScope{}, packageFailure("INVALID_ARGUMENT", "Invalid package source options")
 	}
-	r, err := a.openRoot(rootID)
+	cfg, ok := a.roots[rootID]
+	if !ok {
+		return scanTree{}, pluginproto.ScanScope{}, packageFailure("ACCESS_DENIED", "Unknown package root")
+	}
+	if err := ctx.Err(); err != nil {
+		return scanTree{}, pluginproto.ScanScope{}, err
+	}
+	r, err := a.openScanTree(ctx, cfg)
 	if err != nil {
-		return nil, pluginproto.ScanScope{}, err
+		return scanTree{}, pluginproto.ScanScope{}, err
 	}
-	scope := packageOptions(rootID, a.roots[rootID].ExpectedIdentity, options)
-	if err = packagePathAllowed(r, scope, relative); err != nil {
-		r.Close()
-		return nil, scope, err
+	scope := packageOptions(rootID, cfg.ExpectedIdentity, options)
+	if err = packagePathAllowed(r.stat, scope, relative); err != nil {
+		r.close()
+		return scanTree{}, scope, err
 	}
 	return r, scope, nil
 }
@@ -125,37 +140,46 @@ func (a *Access) OpenPackageFile(ctx context.Context, scope Scope, rootID, relat
 	if relative == "." || version == "" {
 		return nil, packageFailure("INVALID_ARGUMENT", "A package file and version are required")
 	}
-	r, _, err := a.packageRoot(rootID, relative, options)
+	if scope.UserID == "" || scope.InstanceID == "" || scope.TaskID == "" {
+		return nil, packageFailure("ACCESS_DENIED", "Invalid package read scope")
+	}
+	r, _, err := a.openPackageResource(ctx, rootID, relative, options)
 	if err != nil {
 		return nil, err
 	}
-	r.Close()
-	resource, err := a.Register(scope, rootID, relative, version, time.Minute)
+	defer r.close()
+	cfg := a.roots[rootID]
+	var h *Handle
+	if cfg.Remote() {
+		h, err = a.snapshotRemoteFile(ctx, r.files, cfg, relative, version)
+	} else {
+		h, err = a.open(ctx, rootID, relative, version)
+	}
 	if err != nil {
 		return nil, err
 	}
-	h, err := a.Open(ctx, scope, resource.ResourceRef)
-	if err != nil {
-		a.Revoke(scope.TaskID)
-		return nil, err
-	}
-	check := h.checkPath
-	h.checkPath = func() error {
-		root, _, err := a.packageRoot(rootID, relative, options)
+	h.stop = context.AfterFunc(ctx, func() { h.closeFile() })
+	checkIdentity := h.checkPath
+	checkPolicy := func() error {
+		root, _, err := a.openPackageResource(ctx, rootID, relative, options)
 		if err != nil {
 			return err
 		}
-		root.Close()
-		return check()
+		root.close()
+		if checkIdentity != nil {
+			return checkIdentity()
+		}
+		return nil
 	}
-	if err = h.checkPath(); err != nil {
+	if err = checkPolicy(); err != nil {
 		h.Close()
-		a.Revoke(scope.TaskID)
 		return nil, err
+	}
+	if !cfg.Remote() {
+		h.checkPath = checkPolicy
 	}
 	if err = h.VerifyIndexedVersion(); err != nil {
 		h.Close()
-		a.Revoke(scope.TaskID)
 		return nil, err
 	}
 	return h, nil

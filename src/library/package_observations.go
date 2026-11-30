@@ -18,9 +18,9 @@ func (s *Service) PackageSourceObservations(ctx context.Context, owner string, s
 		return nil, err
 	}
 	defer lease.Close()
-	ctx, cancel := context.WithTimeout(lease.Context(), sourceaccess.PackageReadTimeout)
-	defer cancel()
 	r := lease.runtime
+	ctx, cancel := context.WithTimeout(lease.Context(), r.Worker.Access.PackageSnapshotTimeout(snapshot.RootID))
+	defer cancel()
 	if err := verifyPackageSnapshot(ctx, r, snapshot); err != nil {
 		return nil, err
 	}
@@ -30,7 +30,6 @@ func (s *Service) PackageSourceObservations(ctx context.Context, owner string, s
 	}
 	defer closeProbe()
 	task := domain.NewID()
-	defer r.Worker.Access.Revoke(task)
 	entries := []pluginproto.Entry{}
 	for _, entry := range snapshot.Entries {
 		if entry.Kind == "audio" {
@@ -39,13 +38,14 @@ func (s *Service) PackageSourceObservations(ctx context.Context, owner string, s
 	}
 	all := []Observation{}
 	seen := map[string]bool{}
+	root := pluginproto.ScanRoot{RootID: snapshot.RootID, RootIdentity: snapshot.RootIdentity}
 	for start := 0; start < len(entries); {
 		batch, err := packageObservationBatch(entries[start:])
 		if err != nil {
 			return nil, err
 		}
 		start += len(batch)
-		items, err := r.Worker.ObservePackage(ctx, batch)
+		items, err := r.Worker.ObservePackageSnapshot(ctx, root, snapshot.RelativePath, batch)
 		if err != nil {
 			return nil, packageSourceError(err)
 		}
@@ -113,7 +113,6 @@ func probePackageEntry(ctx context.Context, r Runtime, owner, task string, item 
 		return result, err
 	}
 	defer h.Close()
-	defer r.Worker.Access.Revoke(task)
 	meta, probeErr := probe(ctx, h, item.SizeBytes)
 	if err := h.Validate(); err != nil {
 		return result, domain.Fail("RESOURCE_CHANGED", "Package audio changed during probing")

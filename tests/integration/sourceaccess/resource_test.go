@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -149,5 +150,58 @@ func TestResourceReaderCancellationAndMissingPlugin(t *testing.T) {
 	cfg.Reader, cfg.Path = nil, t.TempDir()
 	if _, err := sourceaccess.New([]sourceaccess.RootConfig{cfg}); err == nil {
 		t.Fatal("unavailable reader fell back to a local directory")
+	}
+}
+
+func TestRemotePackageFileBindsAttachmentVersionAndHonorsSourcePolicy(t *testing.T) {
+	const name = "Disc 1/album.cue"
+	const original = "TITLE \"A\""
+	reader := &resourceFixture{identity: "share", files: fstest.MapFS{
+		"albums/" + name: {Data: []byte(original)},
+	}}
+	cfg := sourceaccess.RootConfig{ID: "music", Reader: reader, Subdirectory: "albums",
+		Location: resource.Location{ID: "nas", Protocol: "smb", Host: "example.test", Root: "music"}}
+	a, err := sourceaccess.NewContext(t.Context(), []sourceaccess.RootConfig{cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := a.Inspect("music", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := sourceaccess.Scope{UserID: "owner", InstanceID: "cd", TaskID: "attachment"}
+	options := pluginproto.ImportOptions{RespectNoMedia: true}
+	open := func() (*sourceaccess.Handle, error) {
+		return a.OpenPackageFile(t.Context(), scope, "music", name, entry.ObservedVersion, options)
+	}
+	h, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	reader.files["albums/"+name].Data = []byte("TITLE \"B\"")
+	body, err := io.ReadAll(io.NewSectionReader(h, 0, entry.SizeBytes))
+	if err != nil || string(body) != original {
+		t.Fatalf("attachment snapshot = %q, err = %v", body, err)
+	}
+	if err := h.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Stable(t.Context()); err == nil {
+		t.Fatal("remote attachment promised protection of the source file")
+	}
+	if reopened, err := open(); err == nil {
+		reopened.Close()
+		t.Fatal("accepted replacement attachment under the imported version")
+	} else if !strings.HasPrefix(err.Error(), "RESOURCE_CHANGED") {
+		t.Fatal(err)
+	}
+	reader.files["albums/"+name].Data = []byte(original)
+	reader.files["albums/Disc 1/.nomedia"] = &fstest.MapFile{}
+	if reopened, err := open(); err == nil {
+		reopened.Close()
+		t.Fatal("opened an attachment after its directory became excluded")
+	} else {
+		packageErrorCode(t, err, "ACCESS_DENIED")
 	}
 }

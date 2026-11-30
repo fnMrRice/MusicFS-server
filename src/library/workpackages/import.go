@@ -44,14 +44,8 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 	}
 	defer lease.Close()
 	ctx = lease.Context()
-	snapshot, err := s.library.PackageSourceSnapshot(ctx, owner, pkg.ProviderID, pkg.RootID, pkg.RelativePath)
-	if err != nil {
-		return Package{}, err
-	}
-	if snapshot.Signature != pending.snapshot.Signature || snapshot.ConfigRevision != pending.snapshot.ConfigRevision || snapshot.RootIdentity != pending.snapshot.RootIdentity {
-		return Package{}, domain.Fail("RESOURCE_CHANGED", "Package changed after preview; preview again")
-	}
-	observations, err := s.library.PackageSourceObservations(ctx, owner, snapshot)
+	// 观察前后均会比对预览快照，直接传入原快照可少读取一遍远程专辑。
+	observations, err := s.library.PackageSourceObservations(ctx, owner, pending.snapshot)
 	if err != nil {
 		return Package{}, err
 	}

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile"
@@ -81,5 +82,53 @@ func TestHTTPFileGrantRejectsSiblingRedirect(t *testing.T) {
 	_, err := (httpfile.Plugin{}).OpenRoot(t.Context(), resource.Location{Protocol: "http", Root: s.URL + "/configured.mp3"}, ".")
 	if err == nil {
 		t.Fatal("accepted file redirect")
+	}
+}
+
+func TestHTTPPackageVerifiesAvailableLengths(t *testing.T) {
+	payload := packageWave()
+	for _, tc := range []struct {
+		name     string
+		headSize int
+		getSize  int
+		changed  bool
+	}{
+		{"chunked_get", len(payload), -1, false},
+		{"unreported_head", -1, len(payload), false},
+		{"wrong_head", len(payload) + 1, -1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				size := tc.getSize
+				if r.Method == http.MethodHead {
+					size = tc.headSize
+				}
+				if size >= 0 {
+					w.Header().Set("Content-Length", strconv.Itoa(size))
+					w.Header().Set("Last-Modified", "Mon, 30 Nov 2026 00:00:00 GMT")
+				} else {
+					w.(http.Flusher).Flush()
+				}
+				if r.Method == http.MethodGet {
+					_, _ = w.Write(payload)
+				}
+			}))
+			defer s.Close()
+			access, err := sourceaccess.NewContext(t.Context(), []sourceaccess.RootConfig{{
+				ID: "single", Subdirectory: ".", Reader: httpfile.Plugin{},
+				Location: resource.Location{ID: "http", Protocol: "http", Root: s.URL + "/track.bin"},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree, err := access.PackageSnapshot(t.Context(), "single", ".", pluginproto.ImportOptions{})
+			if tc.changed {
+				packageErrorCode(t, err, "RESOURCE_CHANGED")
+				return
+			}
+			if err != nil || len(tree.Entries) != 2 || tree.Entries[1].Kind != "audio" || tree.Entries[1].SizeBytes != int64(len(payload)) {
+				t.Fatalf("unexpected HTTP package = %+v, err = %v", tree, err)
+			}
+		})
 	}
 }

@@ -1,15 +1,16 @@
 package sourceaccess
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
-	"sort"
 	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -17,17 +18,31 @@ import (
 
 // PackageSnapshot 保留完整的有限目录树，不受音频扫描的递归开关裁剪。
 func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions) (PackageTree, error) {
-	ctx, cancel := context.WithTimeout(ctx, PackageReadTimeout)
+	return a.packageSnapshot(ctx, rootID, relative, options, nil)
+}
+
+// PackageMetadataSnapshot 枚举同一授权目录树，只读取符合条件的候选资料。未知文件长度为 -1。
+func (a *Access) PackageMetadataSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile func(string, int64) bool) (PackageTree, error) {
+	if wantFile == nil {
+		return PackageTree{}, packageFailure("INVALID_ARGUMENT", "Package metadata selection is required")
+	}
+	return a.packageSnapshot(ctx, rootID, relative, options, wantFile)
+}
+
+func (a *Access) packageSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile func(string, int64) bool) (PackageTree, error) {
+	ctx, cancel := context.WithTimeout(ctx, a.PackageSnapshotTimeout(rootID))
 	defer cancel()
-	r, scope, err := a.packageRoot(rootID, relative, options)
+	r, scope, err := a.openPackageResource(ctx, rootID, relative, options)
 	if err != nil {
 		return PackageTree{}, err
 	}
-	defer r.Close()
+	defer r.close()
+	cfg := a.roots[rootID]
+	remote := cfg.Remote()
 	tree := PackageTree{RelativePath: relative, RootIdentity: scope.RootIdentity, Entries: []PackageEntry{}}
 	visited, pathBytes := 0, 0
-	var visit func(string, int) error
-	visit = func(local string, depth int) error {
+	var visit func(string, int, fs.DirEntry) error
+	visit = func(local string, depth int, listed fs.DirEntry) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -35,21 +50,30 @@ func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, o
 			return packageFailure("RATE_LIMITED", "Package depth limit exceeded")
 		}
 		source := path.Join(relative, local)
-		info, err := r.Lstat(source)
+		var info fs.FileInfo
+		var err error
+		if remote && listed != nil {
+			info, err = listed.Info()
+		} else {
+			info, err = r.stat(source)
+		}
 		if err != nil {
 			return packageFailure("SOURCE_OFFLINE", "Package entry is unreadable")
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if info.Mode()&fs.ModeSymlink != 0 {
 			return packageFailure("ACCESS_DENIED", "Linked package entries are not allowed")
 		}
 		if source != "." && pluginproto.Excludes(scope.ExcludePatterns, source) {
 			return nil
 		}
-		excluded, err := excludedEntry(r, scope, source, info)
+		excluded, err := excludedByPolicy(r.stat, scope, source, info)
 		if err != nil {
 			return packageFailure("SOURCE_OFFLINE", "Package exclusion state is unavailable")
 		}
 		if excluded {
+			if local == "." {
+				return packageFailure("ACCESS_DENIED", "Package directory is excluded")
+			}
 			return nil
 		}
 		if !ValidPackagePath(source) {
@@ -62,95 +86,75 @@ func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, o
 			return packageFailure("INVALID_ARGUMENT", "Package path must select a directory")
 		}
 		pathBytes += len(local) + len(source)
-		if len(tree.Entries) >= MaxPackageNodes || pathBytes > MaxPackagePathBytes {
+		if pathBytes > MaxPackagePathBytes {
 			return packageFailure("RATE_LIMITED", "Package entry budget exceeded")
 		}
-		f, err := r.Open(source)
+		if !info.IsDir() && wantFile != nil && !wantFile(local, info.Size()) {
+			return nil
+		}
+		f, err := r.files.Open(source)
 		if err != nil {
 			return packageFailure("SOURCE_OFFLINE", "Package entry is unreadable")
 		}
-		defer f.Close()
 		actual, err := f.Stat()
-		if err != nil || !os.SameFile(info, actual) {
+		if err != nil || !samePackageObject(remote, info, actual) {
+			f.Close()
 			return packageFailure("RESOURCE_CHANGED", "Package entry changed while opening")
+		}
+		if !remote {
+			defer f.Close()
 		}
 		entry := PackageEntry{Path: local, SourcePath: source, Name: path.Base(source), Kind: "directory"}
 		if info.IsDir() {
-			entry.Version, err = directoryVersion(f)
+			list, err := readPackageDirectory(ctx, f, remote, MaxPackageNodes-1-visited)
+			// 远端复核时重新枚举，先归还本层句柄，避免递归占满 FTP 并发连接。
+			if remote {
+				f.Close()
+			}
+			if err != nil {
+				return err
+			}
+			visited += len(list.entries)
+			entry.Version = list.version
+			tree.Entries = append(tree.Entries, entry)
+			for _, child := range list.entries {
+				if child.Type()&fs.ModeSymlink != 0 {
+					return packageFailure("ACCESS_DENIED", "Linked package entries are not allowed")
+				}
+				if err = visit(path.Join(local, child.Name()), depth+1, child); err != nil {
+					return err
+				}
+			}
+			if err := list.verify(ctx, r, f, remote, source); err != nil {
+				return err
+			}
+		} else {
+			err := a.describePackageFile(ctx, cfg, f, &entry)
+			if remote {
+				f.Close()
+			}
 			if err != nil {
 				return err
 			}
 			tree.Entries = append(tree.Entries, entry)
-			children := []string{}
-			for {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				batch, err := f.ReadDir(128)
-				if err != nil && err != io.EOF {
-					return packageFailure("SOURCE_OFFLINE", "Package directory is unreadable")
-				}
-				visited += len(batch)
-				if visited >= MaxPackageNodes {
-					return packageFailure("RATE_LIMITED", "Package enumeration limit exceeded")
-				}
-				for _, child := range batch {
-					children = append(children, child.Name())
-				}
-				if err == io.EOF {
-					break
-				}
-			}
-			sort.Strings(children)
-			for _, child := range children {
-				if err = visit(path.Join(local, child), depth+1); err != nil {
-					return err
-				}
-			}
-			version, err := directoryVersion(f)
-			if err != nil || version != entry.Version {
-				return packageFailure("RESOURCE_CHANGED", "Package directory changed during enumeration")
-			}
-		} else {
-			entry.Entry, err = describe(f, rootID, source, a.formats)
-			if err != nil {
-				return packageFailure("SOURCE_OFFLINE", "Package file could not be inspected")
-			}
-			entry.SizeBytes, entry.Version, entry.MIME = entry.Entry.SizeBytes, entry.Entry.ObservedVersion, entry.Entry.MIME
-			_, audio, err := a.formats.Detect(f, entry.SizeBytes)
-			if err != nil {
-				return packageFailure("SOURCE_OFFLINE", "Package format detection failed")
-			}
-			// CUE 和抓轨日志是作品包资料。UTF-16 LE 日志的 BOM 也可能匹配 MPEG 帧头。
-			ext := strings.ToLower(path.Ext(entry.Name))
-			if audio && ext != ".cue" && ext != ".log" {
-				entry.Kind = "audio"
-			} else {
-				entry.Kind = "attachment"
-				entry.MIME, entry.AttachmentKind, err = packageAttachment(f, entry.SizeBytes)
-				if err != nil {
-					return err
-				}
-			}
-			current, err := describe(f, rootID, source, a.formats)
-			if err != nil || current.ObservedVersion != entry.Version {
-				return packageFailure("RESOURCE_CHANGED", "Package file changed during inspection")
-			}
-			tree.Entries = append(tree.Entries, entry)
 		}
-		current, err := r.Lstat(source)
-		if err != nil || current.Mode()&os.ModeSymlink != 0 || !os.SameFile(info, current) {
+		current, err := r.stat(source)
+		if err != nil || !samePackageObject(remote, info, current) {
 			return packageFailure("RESOURCE_CHANGED", "Package path changed during enumeration")
+		}
+		if remote && !info.IsDir() {
+			for _, reported := range [...]int64{info.Size(), actual.Size(), current.Size()} {
+				if !compatibleFileSize(reported, entry.SizeBytes) {
+					return packageFailure("RESOURCE_CHANGED", "Package file length changed during inspection")
+				}
+			}
 		}
 		return nil
 	}
-	if err = visit(".", 0); err != nil {
+	if err = visit(".", 0, nil); err != nil {
 		return PackageTree{}, err
 	}
-	if _, err = a.openRootCheck(rootID); err != nil {
-		return PackageTree{}, err
-	}
-	if err = ctx.Err(); err != nil {
+	if err = a.verifyPackagePath(ctx, rootID, relative, options); err != nil {
 		return PackageTree{}, err
 	}
 	raw, err := json.Marshal(tree)
@@ -159,6 +163,53 @@ func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, o
 	}
 	tree.Signature = fmt.Sprintf("%x", sha256.Sum256(raw))
 	return tree, nil
+}
+
+func (a *Access) describePackageFile(ctx context.Context, cfg RootConfig, f fs.File, entry *PackageEntry) error {
+	var audio bool
+	var err error
+	var header io.ReaderAt
+	if cfg.Remote() {
+		var probe remoteFileProbe
+		entry.Entry, err = a.readRemoteFile(ctx, f, cfg, entry.SourcePath, "", nil, &probe)
+		if err != nil {
+			return err
+		}
+		audio, header = probe.audio, bytes.NewReader(probe.header)
+	} else {
+		file, ok := f.(*os.File)
+		if !ok {
+			return packageFailure("SOURCE_OFFLINE", "Native file handle unavailable")
+		}
+		entry.Entry, err = describe(file, cfg.ID, entry.SourcePath, a.formats)
+		if err != nil {
+			return packageFailure("SOURCE_OFFLINE", "Package file could not be inspected")
+		}
+		_, audio, err = a.formats.Detect(file, entry.Entry.SizeBytes)
+		if err != nil {
+			return packageFailure("SOURCE_OFFLINE", "Package format detection failed")
+		}
+		header = file
+	}
+	entry.SizeBytes, entry.Version = entry.Entry.SizeBytes, entry.Entry.ObservedVersion
+	// UTF-16 抓轨日志的 BOM 也可能匹配 MPEG 帧头，CUE 和日志始终按附件处理。
+	ext := strings.ToLower(path.Ext(entry.Name))
+	if audio && ext != ".cue" && ext != ".log" {
+		entry.Kind, entry.MIME = "audio", entry.Entry.MIME
+	} else {
+		entry.Kind = "attachment"
+		entry.MIME, entry.AttachmentKind, err = packageAttachment(header, entry.SizeBytes)
+		if err != nil {
+			return err
+		}
+	}
+	if !cfg.Remote() {
+		current, err := describe(f.(*os.File), cfg.ID, entry.SourcePath, a.formats)
+		if err != nil || current.ObservedVersion != entry.Version {
+			return packageFailure("RESOURCE_CHANGED", "Package file changed during inspection")
+		}
+	}
+	return nil
 }
 
 func directoryVersion(f *os.File) (string, error) {
@@ -177,7 +228,7 @@ func directoryVersion(f *os.File) (string, error) {
 	return version, nil
 }
 
-func packageAttachment(f *os.File, size int64) (string, string, error) {
+func packageAttachment(f io.ReaderAt, size int64) (string, string, error) {
 	header := make([]byte, min(size, 512))
 	if len(header) > 0 {
 		n, err := f.ReadAt(header, 0)

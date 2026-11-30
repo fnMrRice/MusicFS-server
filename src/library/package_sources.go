@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"strings"
 	"sync"
 
@@ -74,19 +76,39 @@ func (s *Service) PackageSourceSnapshot(ctx context.Context, owner, provider, ro
 	return packageSnapshot(lease.Context(), lease.runtime, root, path)
 }
 
+// PackageMetadataEntries 只检查资料候选，供创建草稿使用。导入时另行核对完整目录。
+func (s *Service) PackageMetadataEntries(ctx context.Context, owner, provider, root, path string, wantFile func(string, int64) bool) ([]PackageEntry, error) {
+	lease, err := s.packageLease(ctx, owner, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Close()
+	r := lease.runtime
+	tree, err := r.Worker.Access.PackageMetadataSnapshot(lease.Context(), root, path, packageImportOptions(r, root), wantFile)
+	if err != nil {
+		return nil, packageSourceError(err)
+	}
+	setPackageRootName(r, root, &tree)
+	return tree.Entries, nil
+}
+
+func setPackageRootName(r Runtime, root string, tree *sourceaccess.PackageTree) {
+	if tree.RelativePath == "." && len(tree.Entries) > 0 {
+		name := r.RootNames[root]
+		if name == "" {
+			name = root
+		}
+		tree.Entries[0].Name = name
+	}
+}
+
 func packageSnapshot(ctx context.Context, r Runtime, root, path string) (PackageSnapshot, error) {
 	tree, err := r.Worker.Access.PackageSnapshot(ctx, root, path, packageImportOptions(r, root))
 	if err != nil {
 		return PackageSnapshot{}, packageSourceError(err)
 	}
+	setPackageRootName(r, root, &tree)
 	result := PackageSnapshot{ProviderID: r.ID, RootID: root, RelativePath: tree.RelativePath, RootIdentity: tree.RootIdentity, ConfigRevision: r.ConfigRevision, Entries: tree.Entries}
-	if path == "." && len(result.Entries) > 0 {
-		name := r.RootNames[root]
-		if name == "" {
-			name = root
-		}
-		result.Entries[0].Name = name
-	}
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return PackageSnapshot{}, domain.Fail("TEMPORARY_FAILURE", "Package snapshot could not be encoded")
@@ -95,31 +117,40 @@ func packageSnapshot(ctx context.Context, r Runtime, root, path string) (Package
 	return result, nil
 }
 
-// PackageSourceOpen 的调用方必须执行 cleanup，直到所有读取与稳定性核对完成。
-func (s *Service) PackageSourceOpen(ctx context.Context, owner, provider, root, path, version string) (*sourceaccess.StableReader, func(), error) {
+// PackageReader 提供固定版本的作品包字节。远端文件由已核对内容摘要的只读快照提供。
+type PackageReader interface {
+	io.ReaderAt
+	Validate() error
+}
+
+// PackageSourceOpen 的调用方须在结束读取后释放租约及读取句柄。
+func (s *Service) PackageSourceOpen(ctx context.Context, owner, provider, root, path, version string) (PackageReader, func(), error) {
 	lease, err := s.packageLease(ctx, owner, provider)
 	if err != nil {
 		return nil, nil, err
 	}
 	r := lease.runtime
-	task := domain.NewID()
-	scope := sourceaccess.Scope{UserID: owner, InstanceID: provider, TaskID: task, AssetID: version}
+	scope := sourceaccess.Scope{UserID: owner, InstanceID: provider, TaskID: domain.NewID(), AssetID: version}
 	h, err := r.Worker.Access.OpenPackageFile(lease.Context(), scope, root, path, version, packageImportOptions(r, root))
 	if err != nil {
-		r.Worker.Access.Revoke(task)
 		lease.Close()
 		return nil, nil, packageSourceError(err)
 	}
-	stable, err := h.Stable(lease.Context())
-	if err != nil {
+	var reader PackageReader = h
+	closeReader := h.Close
+	if !r.Worker.Access.RemoteRoot(root) {
+		stable, err := h.Stable(lease.Context())
 		h.Close()
-		r.Worker.Access.Revoke(task)
-		lease.Close()
-		return nil, nil, packageSourceError(err)
+		if err != nil {
+			lease.Close()
+			return nil, nil, packageSourceError(err)
+		}
+		reader, closeReader = stable, stable.Close
 	}
-	var once sync.Once
-	cleanup := func() { once.Do(func() { stable.Close(); h.Close(); r.Worker.Access.Revoke(task); lease.Close() }) }
-	return stable, cleanup, nil
+	return reader, sync.OnceFunc(func() {
+		closeReader()
+		lease.Close()
+	}), nil
 }
 
 // 底层文件系统错误和插件错误可能带物理路径，此边界只保留已知错误码。
@@ -129,16 +160,17 @@ func packageSourceError(err error) error {
 	}
 	code := "TEMPORARY_FAILURE"
 	var failure *domain.Error
-	if errors.As(err, &failure) {
+	switch {
+	case errors.As(err, &failure):
 		code = failure.Code
-	} else {
-		code = strings.SplitN(err.Error(), ":", 2)[0]
-	}
-	if errors.Is(err, context.Canceled) {
+	case errors.Is(err, context.Canceled):
 		code = "CANCELED"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		code = "TEMPORARY_FAILURE"
+	case errors.Is(err, fs.ErrPermission):
+		code = "ACCESS_DENIED"
+	case errors.Is(err, fs.ErrNotExist):
+		code = "NOT_FOUND"
+	default:
+		code = strings.SplitN(err.Error(), ":", 2)[0]
 	}
 	switch code {
 	case "INVALID_ARGUMENT", "ACCESS_DENIED", "NOT_FOUND", "SOURCE_OFFLINE", "RESOURCE_CHANGED", "UNSUPPORTED", "CANCELED", "RATE_LIMITED", "CONFLICT", "PLUGIN_DISABLED", "PROTOCOL_MISMATCH":

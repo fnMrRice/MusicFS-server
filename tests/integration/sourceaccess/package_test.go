@@ -203,7 +203,8 @@ func TestPackageRejectsLinkedAncestorsAndOfflineRoots(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = a.OpenPackageFile(context.Background(), sourceaccess.Scope{TaskID: "link"}, "music", "linked/track.wav", entry.ObservedVersion, pluginproto.ImportOptions{})
+		scope := sourceaccess.Scope{UserID: "owner", InstanceID: "provider", TaskID: "link"}
+		_, err = a.OpenPackageFile(context.Background(), scope, "music", "linked/track.wav", entry.ObservedVersion, pluginproto.ImportOptions{})
 		packageErrorCode(t, err, "ACCESS_DENIED")
 	})
 	t.Run("offline", func(t *testing.T) {

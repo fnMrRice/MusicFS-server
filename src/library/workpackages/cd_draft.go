@@ -35,7 +35,22 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 		return draft, err
 	}
 	defer end()
-	snapshot, err := s.library.PackageSourceSnapshot(ctx, owner, input.ProviderID, input.RootID, input.Path)
+	// 多份 CUE 即使超过读取上限，也不能按单碟推断日志的曲目布局。
+	sheetCount := 0
+	wantFile := func(name string, size int64) bool {
+		base := path.Base(name)
+		switch strings.ToLower(path.Ext(base)) {
+		case ".cue":
+			sheetCount++
+			return size <= cuesheet.MaxSheetBytes
+		case ".log":
+			return size <= cuesheet.MaxSheetBytes
+		case ".jpg", ".jpeg", ".png", ".gif":
+			return size <= 16<<20 && coverRank(base) >= 0
+		}
+		return false
+	}
+	entries, err := s.library.PackageMetadataEntries(ctx, owner, input.ProviderID, input.RootID, input.Path, wantFile)
 	if err != nil {
 		return draft, err
 	}
@@ -55,9 +70,8 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 	var layouts []string
 	var covers []library.PackageEntry
 	var textBytes int64
-	sheetCount := 0
 	draft.Credits = []works.Credit{}
-	for _, entry := range snapshot.Entries {
+	for _, entry := range entries {
 		if entry.Path == "." {
 			draft.Title = draftLine(entry.Name)
 		}
@@ -67,9 +81,6 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 		ext := strings.ToLower(path.Ext(entry.Name))
 		switch ext {
 		case ".cue", ".log":
-			if ext == ".cue" {
-				sheetCount++
-			}
 			if entry.SizeBytes > cuesheet.MaxSheetBytes {
 				continue
 			}

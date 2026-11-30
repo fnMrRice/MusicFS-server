@@ -232,7 +232,12 @@ func (a *Access) CheckIndexedFileContext(ctx context.Context, rootID, path, vers
 }
 
 func (a *Access) Inspect(rootID, path string) (pluginproto.Entry, error) {
-	return a.inspect(context.Background(), rootID, path, "")
+	return a.InspectContext(context.Background(), rootID, path)
+}
+
+// InspectContext 在当前任务期限内核对来源文件，远端读取也随任务取消。
+func (a *Access) InspectContext(ctx context.Context, rootID, path string) (pluginproto.Entry, error) {
+	return a.inspect(ctx, rootID, path, "")
 }
 
 func (a *Access) inspect(ctx context.Context, rootID, path, version string) (pluginproto.Entry, error) {

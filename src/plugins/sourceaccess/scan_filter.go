@@ -17,13 +17,15 @@ func excludedByPolicy(stat func(string) (fs.FileInfo, error), scope pluginproto.
 	return excludedAt(stat, scope, relative, relative, info)
 }
 
+func hasHiddenAttribute(info fs.FileInfo) bool {
+	remote, ok := info.(interface{ Hidden() bool })
+	return hiddenAttribute(info) || ok && remote.Hidden()
+}
+
 // logical 是相对授权根的路径，name 是相对当前目录句柄的路径。
 func excludedAt(stat func(string) (fs.FileInfo, error), scope pluginproto.ScanScope, logical, name string, info fs.FileInfo) (bool, error) {
-	if scope.SkipHidden && logical != "." {
-		remote, ok := info.(interface{ Hidden() bool })
-		if pluginproto.HasHiddenPathSegment(logical) || hiddenAttribute(info) || ok && remote.Hidden() {
-			return true, nil
-		}
+	if scope.SkipHidden && logical != "." && (pluginproto.HasHiddenPathSegment(logical) || hasHiddenAttribute(info)) {
+		return true, nil
 	}
 	if !scope.RespectNoMedia || !info.IsDir() {
 		return false, nil
