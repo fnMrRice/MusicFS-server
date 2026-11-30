@@ -197,7 +197,13 @@ func startManagedLibraryWatch(ctx context.Context, lib *library.Service, instanc
 	plan := pluginproto.ScanPlan{PlanVersion: pluginproto.ScanPlanVersion, Mode: "full", PluginID: r.Worker.Manifest.PluginID, PluginVersion: r.Worker.Manifest.PluginVersion, SchemaRevision: r.Configuration.SchemaRevision, ConfigRevision: r.ConfigRevision, Options: r.ImportDefaults}
 	plan.RootOptions = r.RootImportDefaults
 	for _, root := range r.Worker.Access.Roots() {
+		if root.Location.Protocol != "" && root.Location.Protocol != "file" {
+			continue
+		}
 		plan.Roots = append(plan.Roots, pluginproto.ScanRoot{RootID: root.ID, RootIdentity: root.ExpectedIdentity})
+	}
+	if len(plan.Roots) == 0 {
+		return nil, nil
 	}
 	return scanwatch.Start(ctx, lib, scanwatch.Options{Owner: r.Owner, InstanceID: r.ID, Plan: plan, Access: r.Worker.Access, Debounce: time.Duration(settings.DebounceMs) * time.Millisecond, MaxDelay: time.Duration(settings.MaxDelayMs) * time.Millisecond, FullInterval: time.Duration(settings.FullRescanSeconds) * time.Second, Logger: log})
 }

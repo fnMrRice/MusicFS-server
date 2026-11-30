@@ -14,6 +14,11 @@ func resolvePaths(c *Config, base string) {
 			*value = filepath.Join(base, *value)
 		}
 	}
+	for i := range c.ResourceLocations {
+		if c.ResourceLocations[i].Protocol == "file" {
+			resolve(&c.ResourceLocations[i].Root)
+		}
+	}
 	resolve(&c.PluginBundle)
 	resolve(&c.Storage.Executable)
 	if c.Storage.Backend == "postgres" {
@@ -45,13 +50,17 @@ func resolvePaths(c *Config, base string) {
 			instance := &plugin.Instances[j]
 			if instance.Permissions != nil {
 				for k := range instance.Permissions.ReadDirectories {
-					resolve(&instance.Permissions.ReadDirectories[k])
+					if !IsResourcePath(instance.Permissions.ReadDirectories[k]) {
+						resolve(&instance.Permissions.ReadDirectories[k])
+					}
 				}
 			}
 			resolve(&instance.Config.FFmpegPath)
 			resolve(&instance.Config.FFprobePath)
 			for k := range instance.Config.MusicRoots {
-				resolve(&instance.Config.MusicRoots[k].Path)
+				if !IsResourcePath(instance.Config.MusicRoots[k].Path) {
+					resolve(&instance.Config.MusicRoots[k].Path)
+				}
 			}
 		}
 	}

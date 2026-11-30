@@ -144,6 +144,11 @@ func validateDocumentShape(root *yaml.Node) error {
 		"enabled": boolShape, "instances": sequenceShape(instance),
 	}, "pluginId", "instances")
 	shape := mappingShape(map[string]fieldShape{
+		"resourceLocations": sequenceShape(mappingShape(map[string]fieldShape{
+			"id": stringShape, "protocol": stringShape, "root": stringShape, "host": stringShape,
+			"port": intShape, "username": stringShape, "passwordEnv": stringShape, "domain": stringShape,
+			"uid": intShape, "gid": intShape,
+		}, "id", "protocol", "root")),
 		"discovery": mappingShape(map[string]fieldShape{"enabled": boolShape, "origin": stringShape}),
 		"storage":   storageShape(), "logging": loggingShape(),
 		"pluginBundle":  stringShape,

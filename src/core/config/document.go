@@ -112,6 +112,9 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 	}
 	resolvePaths(&c, filepath.Dir(abs))
 	c.NormalizeRuntime()
+	if err := c.validateLocations([]string{c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory}); err != nil {
+		return nil, err
+	}
 	if err := c.Logging.Validate(); err != nil {
 		return nil, err
 	}
@@ -119,7 +122,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		return nil, err
 	}
 	if expected != nil && !SameStartupSettings(*expected, c) {
-		return nil, errors.New("storage, data roots, logging configuration changed; restart is required")
+		return nil, errors.New("deployment storage, logging or resource locations changed; restart is required")
 	}
 	if err := loadLocalDirectoryDefaults(context.Background(), &c); err != nil {
 		return nil, err
@@ -131,7 +134,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		}
 		for ii := range c.Plugins[pi].Instances {
 			i := &c.Plugins[pi].Instances[ii]
-			if i.Permissions != nil && (len(i.Config.MusicRoots) == 0 || validateRootAuthority(*i, i.Config.MusicRoots) != nil) {
+			if (i.Permissions != nil || c.ResourceLocations != nil) && (len(i.Config.MusicRoots) == 0 || validateRootAuthority(*i, i.Config.MusicRoots) != nil) {
 				i.PendingConfiguration = true
 			}
 		}

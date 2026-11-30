@@ -7,9 +7,28 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
+
+func TestResourceListWireMatchesContract(t *testing.T) {
+	req := pluginproto.ResourceListRequest{GrantID: "grant-1", RootID: "root", Path: "disc", Kind: "file", Limit: 2}
+	testkit.ValidatePlugin(t, "ResourceListRequest", req)
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.ValidatePlugin(t, "", pluginproto.Envelope{JSONRPC: "2.0", ID: "w-1", Method: "host.resource.list", Params: raw})
+	next, size := 2, int64(17)
+	page := resource.Page{Entries: []resource.Entry{{Name: "song.lrc", Kind: "file", SizeBytes: &size}, {Name: "disc", Kind: "directory"}}, NextOffset: &next}
+	testkit.ValidatePlugin(t, "ResourceListPage", page)
+	raw, err = json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.ValidatePlugin(t, "", pluginproto.Envelope{JSONRPC: "2.0", ID: "w-1", Result: raw})
+}
 
 func TestHostAndAudioWireDTOsMatchContract(t *testing.T) {
 	testkit.ValidatePlugin(t, "EntriesRequest", pluginproto.EntriesRequest{GrantID: "grant-1", RootID: "root", Limit: 200})

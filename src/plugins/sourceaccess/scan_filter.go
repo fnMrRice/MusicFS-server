@@ -10,14 +10,26 @@ import (
 )
 
 func excludedEntry(root *os.Root, scope pluginproto.ScanScope, relative string, info fs.FileInfo) (bool, error) {
-	if scope.SkipHidden && relative != "." && (pluginproto.HasHiddenPathSegment(relative) || hiddenAttribute(info)) {
-		return true, nil
+	return excludedByPolicy(root.Lstat, scope, relative, info)
+}
+
+func excludedByPolicy(stat func(string) (fs.FileInfo, error), scope pluginproto.ScanScope, relative string, info fs.FileInfo) (bool, error) {
+	return excludedAt(stat, scope, relative, relative, info)
+}
+
+// logical 是相对授权根的路径，name 是相对当前目录句柄的路径。
+func excludedAt(stat func(string) (fs.FileInfo, error), scope pluginproto.ScanScope, logical, name string, info fs.FileInfo) (bool, error) {
+	if scope.SkipHidden && logical != "." {
+		remote, ok := info.(interface{ Hidden() bool })
+		if pluginproto.HasHiddenPathSegment(logical) || hiddenAttribute(info) || ok && remote.Hidden() {
+			return true, nil
+		}
 	}
 	if !scope.RespectNoMedia || !info.IsDir() {
 		return false, nil
 	}
 	// Lstat tests marker existence without opening it or following a symlink.
-	_, err := root.Lstat(path.Join(relative, ".nomedia"))
+	_, err := stat(path.Join(name, ".nomedia"))
 	if err == nil {
 		return true, nil
 	}

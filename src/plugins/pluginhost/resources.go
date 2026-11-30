@@ -1,6 +1,7 @@
 package pluginhost
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 )
 
@@ -34,6 +36,14 @@ func (w *Worker) handle(ctx context.Context, method string, raw json.RawMessage)
 			return nil, pluginproto.Failure("ACCESS_DENIED", "invalid request")
 		}
 		return w.entries(ctx, r)
+	case "host.resource.list":
+		var r pluginproto.ResourceListRequest
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&r); err != nil {
+			return nil, pluginproto.Failure("INVALID_ARGUMENT", "Invalid resource list request")
+		}
+		return w.listResources(ctx, r)
 	case "host.state.get", "host.state.compareAndSet":
 		var r pluginproto.StateRequest
 		if json.Unmarshal(raw, &r) != nil {
@@ -54,10 +64,31 @@ func (w *Worker) handle(ctx context.Context, method string, raw json.RawMessage)
 		if json.Unmarshal(raw, &r) != nil {
 			return nil, pluginproto.Failure("ACCESS_DENIED", "invalid request")
 		}
-		return w.Access.Register(sourceaccess.Scope{UserID: w.config.UserID, InstanceID: w.config.InstanceID, TaskID: "provider-resolve"}, r.RootID, r.RelativePath, r.ObservedVersion, 5*time.Minute)
+		return w.Access.RegisterContext(ctx, sourceaccess.Scope{UserID: w.config.UserID, InstanceID: w.config.InstanceID, TaskID: "provider-resolve"}, r.RootID, r.RelativePath, r.ObservedVersion, 5*time.Minute)
 	default:
 		return nil, pluginproto.Failure("UNSUPPORTED", "unknown host method")
 	}
+}
+
+func (w *Worker) listResources(ctx context.Context, r pluginproto.ResourceListRequest) (resource.Page, error) {
+	if err := r.Validate(); err != nil {
+		return resource.Page{}, err
+	}
+	grant, err := w.activeScanGrant(r.GrantID, r.RootID)
+	if err != nil {
+		return resource.Page{}, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(grant.ctx, cancel)
+	defer func() { stop(); cancel() }()
+	page, err := w.Access.ListResources(ctx, grant.binding.scope, r.Path, r.Kind, r.Offset, r.Limit)
+	if err == nil {
+		_, err = w.activeScanGrant(r.GrantID, r.RootID)
+	}
+	if err != nil {
+		return resource.Page{}, err
+	}
+	return page, nil
 }
 
 func (w *Worker) entries(ctx context.Context, r pluginproto.EntriesRequest) (pluginproto.EntriesPage, error) {

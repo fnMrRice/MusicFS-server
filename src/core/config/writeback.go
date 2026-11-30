@@ -34,7 +34,13 @@ func (c Config) validateWriteBack() error {
 		for _, instance := range plugin.Instances {
 			g := instanceGrant{roots: map[string]bool{}}
 			for _, root := range instance.Config.MusicRoots {
-				g.roots[root.ID] = true
+				g.roots[root.ID] = !IsResourcePath(root.Path)
+				if IsResourcePath(root.Path) {
+					id, _, err := splitResourcePath(root.Path)
+					instance.resourceLocations = c.ResourceLocations
+					loc, found := instance.location(id)
+					g.roots[root.ID] = err == nil && found && loc.Protocol == "file"
+				}
 			}
 			instances[instance.InstanceID] = g
 		}

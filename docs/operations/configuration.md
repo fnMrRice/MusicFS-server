@@ -87,7 +87,7 @@
 
 官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
 
-Local Files 的 `permissions.readDirectories` 限定授权上限，`[]` 禁止读取；未声明时使用 Server 用户 Music 目录、旧音乐根兼容授权和首次 Windows 默认目录探测结果。授权目录不会自动加入曲库，实际音乐目录由管理接口选择；详细默认值、探测和越界处理见[部署授权](../plugins/plugin-configuration.md#部署授权)。
+顶层 `resourceLocations` 配置服务端可读位置，支持 `file`、`smb` 和 `nfs`。目录来源从这些位置选择根或子目录，实例的 `permissions.readDirectories` 可进一步缩小授权。显式空列表禁止访问。省略顶层位置时沿用原有本机目录授权及默认探测。配置示例和文件、目录列表查询见[部署授权](../plugins/plugin-configuration.md#部署授权)。
 
 ### 导入选项
 

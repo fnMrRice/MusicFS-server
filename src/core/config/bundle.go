@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -187,8 +188,17 @@ func markPendingConfiguration(c *Config, bundle string) {
 			case pluginconfig.SupportsDirectories(p.PluginID):
 				i.PendingConfiguration = i.PendingConfiguration || len(i.Config.MusicRoots) == 0
 				for _, root := range i.Config.MusicRoots {
-					info, err := os.Stat(root.Path)
-					i.PendingConfiguration = i.PendingConfiguration || err != nil || !info.IsDir()
+					b, err := BindDirectory(*i, root.Path)
+					if err != nil {
+						i.PendingConfiguration = true
+					} else if b.Location.Protocol == "file" {
+						handle, openErr := OpenDirectory(context.Background(), *i, root.Path)
+						if openErr != nil {
+							i.PendingConfiguration = true
+						} else {
+							handle.Close()
+						}
+					}
 				}
 			case pluginconfig.NeedsAudioTools(p.PluginID):
 				for _, path := range []string{i.Config.FFmpegPath, i.Config.FFprobePath} {

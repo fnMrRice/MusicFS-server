@@ -65,15 +65,15 @@ func (a *Access) entries(ctx context.Context, scope pluginproto.ScanScope, exclu
 	if root, ok := a.roots[rootID]; !ok || root.ExpectedIdentity != scope.RootIdentity {
 		return nil, "", nil, fmt.Errorf("ACCESS_DENIED: scan root is not authorized")
 	}
-	r, err := a.openRoot(rootID)
+	tree, err := a.openScanTree(ctx, a.roots[rootID])
 	if err != nil {
 		return nil, "", nil, err
 	}
-	defer r.Close()
+	defer tree.close()
 	entries := make([]pluginproto.Entry, 0)
 	issues := make([]string, 0)
 	excludedCount, excludedBytes := 0, 0
-	err = fs.WalkDir(r.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(tree.files, ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -94,11 +94,11 @@ func (a *Access) entries(ctx context.Context, scope pluginproto.ScanScope, exclu
 			return nil
 		}
 		if scope.SkipHidden || scope.RespectNoMedia {
-			info, err := r.Lstat(path)
+			info, err := tree.stat(path)
 			if err != nil {
 				return fmt.Errorf("RESOURCE_CHANGED: scan entry attributes unavailable")
 			}
-			skip, err := excludedEntry(r, scope, path, info)
+			skip, err := excludedByPolicy(tree.stat, scope, path, info)
 			if err != nil {
 				return fmt.Errorf("SOURCE_OFFLINE: scan exclusion marker unavailable")
 			}
@@ -140,15 +140,7 @@ func (a *Access) entries(ctx context.Context, scope pluginproto.ScanScope, exclu
 		if len(entries) >= 50000 {
 			return fmt.Errorf("RATE_LIMITED: scan entry limit reached")
 		}
-		f, err := r.Open(path)
-		if err != nil {
-			if len(issues) < 100 {
-				issues = append(issues, "unreadable file")
-			}
-			return nil
-		}
-		entry, err := describe(f, rootID, path, a.formats)
-		f.Close()
+		entry, err := tree.describe(path)
 		if err != nil {
 			if len(issues) < 100 {
 				issues = append(issues, "invalid file")
@@ -161,10 +153,50 @@ func (a *Access) entries(ctx context.Context, scope pluginproto.ScanScope, exclu
 	if err != nil && err != io.EOF {
 		return nil, "", issues, err
 	}
-	if _, err = a.openRootCheck(rootID); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, "", issues, err
 	}
+	identity, err := configuredIdentity(ctx, a.roots[rootID])
+	if err != nil {
+		return nil, "", issues, err
+	}
+	if identity != scope.RootIdentity {
+		return nil, "", issues, fmt.Errorf("RESOURCE_CHANGED: scan root identity changed")
+	}
 	return entries, a.roots[rootID].ExpectedIdentity, issues, nil
+}
+
+type scanTree struct {
+	files    fs.FS
+	stat     func(string) (fs.FileInfo, error)
+	describe func(string) (pluginproto.Entry, error)
+	close    func() error
+}
+
+func (a *Access) openScanTree(ctx context.Context, cfg RootConfig) (scanTree, error) {
+	if cfg.Remote() {
+		r, _, err := openRemoteRoot(ctx, cfg)
+		if err != nil {
+			return scanTree{}, err
+		}
+		return scanTree{files: r, close: r.Close, stat: func(p string) (fs.FileInfo, error) {
+			return fs.Stat(r, p)
+		}, describe: func(p string) (pluginproto.Entry, error) {
+			return a.readRemote(ctx, r, cfg, p, "", nil)
+		}}, nil
+	}
+	r, err := a.openRoot(cfg.ID)
+	if err != nil {
+		return scanTree{}, err
+	}
+	return scanTree{files: r.FS(), close: r.Close, stat: r.Lstat, describe: func(p string) (pluginproto.Entry, error) {
+		f, err := r.Open(p)
+		if err != nil {
+			return pluginproto.Entry{}, err
+		}
+		defer f.Close()
+		return describe(f, cfg.ID, p, a.formats)
+	}}, nil
 }
 
 func (a *Access) openRootCheck(rootID string) (bool, error) {

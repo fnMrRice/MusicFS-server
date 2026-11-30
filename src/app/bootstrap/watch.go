@@ -33,7 +33,14 @@ func configureWatch(ctx context.Context, c config.Config, lib *library.Service, 
 				}
 				roots := make([]string, 0, len(instance.Config.MusicRoots))
 				for _, root := range instance.Config.MusicRoots {
+					b, err := config.BindDirectory(instance, root.Path)
+					if err != nil || b.Location.Protocol != "file" {
+						continue
+					}
 					roots = append(roots, root.ID)
+				}
+				if len(roots) == 0 {
+					continue
 				}
 				plan, err := lib.BuildScanPlan(ctx, runtime.Owner, runtime.ID, library.ScanInput{Mode: "full", SchemaRevision: runtime.Configuration.SchemaRevision, RootIDs: roots})
 				if err == nil {

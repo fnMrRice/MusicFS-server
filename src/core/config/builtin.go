@@ -44,6 +44,11 @@ func discoverDefaultInstance(node *yaml.Node, name string, used map[string]bool)
 // NormalizeRuntime 补齐日志默认值，并将旧随包 SQLite 配置迁移为主进程内执行。
 // 不改写磁盘配置，也不影响显式选择的外部存储后端。
 func (c *Config) NormalizeRuntime() {
+	for pi := range c.Plugins {
+		for ii := range c.Plugins[pi].Instances {
+			c.Plugins[pi].Instances[ii].resourceLocations = c.ResourceLocations
+		}
+	}
 	c.Logging = c.Logging.normalized(c.DataRoot)
 	if c.Storage.Backend == "plugin" && c.Storage.Execution != "process" {
 		name := strings.TrimSuffix(strings.ToLower(filepath.Base(c.Storage.Executable)), ".exe")

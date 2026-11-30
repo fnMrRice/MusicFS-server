@@ -9,7 +9,7 @@ import (
 
 func (s *Server) registerPluginDirectories(manager *plugincontrol.Manager) {
 	s.Handle("GET /api/v1/admin/plugin-instances/{id}/directories", true, false, func(w http.ResponseWriter, r *http.Request) error {
-		query, err := onlineQuery(r, "path", "cursor")
+		query, err := onlineQuery(r, "path", "cursor", "kind")
 		if err != nil {
 			return err
 		}
@@ -18,7 +18,7 @@ func (s *Server) registerPluginDirectories(manager *plugincontrol.Manager) {
 				return domain.Fail("INVALID_ARGUMENT", "Invalid directory query")
 			}
 		}
-		page, err := manager.Directories(r.Context(), r.PathValue("id"), query.Get("path"), query.Get("cursor"))
+		page, err := manager.ListEntries(r.Context(), r.PathValue("id"), query.Get("path"), query.Get("cursor"), query.Get("kind"))
 		if err != nil {
 			return err
 		}

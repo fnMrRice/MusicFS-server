@@ -7,6 +7,24 @@
   "additionalProperties": false,
   "required": ["configVersion", "allowedOrigins"],
   "properties": {
+    "resourceLocations": {
+      "type": "array", "maxItems": 256,
+      "description": "服务端允许读取的位置。显式空列表禁止目录访问，来源以 resource://位置ID/子目录 选择位置。",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id","protocol","root"],
+        "properties": {
+          "id": {"$ref":"#/$defs/ID"}, "protocol":{"enum":["file","smb","nfs"]}, "root":{"$ref":"#/$defs/NonemptyPath"},
+          "host":{"type":"string","minLength":1}, "port":{"type":"integer","minimum":1,"maximum":65535},
+          "username":{"type":"string"}, "domain":{"type":"string"}, "passwordEnv":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},
+          "uid":{"type":"integer","minimum":0,"maximum":4294967295}, "gid":{"type":"integer","minimum":0,"maximum":4294967295}
+        },
+        "allOf":[
+          {"if":{"properties":{"protocol":{"enum":["smb","nfs"]}}},"then":{"required":["host"]},"else":{"properties":{"host":false,"port":false}}},
+          {"if":{"properties":{"protocol":{"enum":["file","nfs"]}}},"then":{"properties":{"username":false,"domain":false,"passwordEnv":false}}},
+          {"if":{"properties":{"protocol":{"enum":["file","smb"]}}},"then":{"properties":{"uid":false,"gid":false}}}
+        ]
+      }
+    },
     "logging": {
       "type": "object", "additionalProperties": false,
       "description": "服务端和每个插件分别保存 JSON 日志；每天或达到100 MiB轮转，同一 UTC 日期的历史日志合并为一个 tar.gz 包并保留30天。文件配置重启生效，管理员 API 可临时调整等级。",

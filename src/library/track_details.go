@@ -50,7 +50,7 @@ func (s *Service) Details(ctx context.Context, owner, id string) (TrackDetails, 
 	default:
 	}
 	check := func() error {
-		err := w.Access.CheckIndexedFile(track.RootID, track.Path, track.Version)
+		err := w.Access.CheckIndexedFileContext(lease.Context(), track.RootID, track.Path, track.Version)
 		if err != nil {
 			return domain.Fail(pluginproto.ErrorCode(err), "Source is unavailable")
 		}

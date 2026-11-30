@@ -655,6 +655,25 @@
         "observedVersion": {"$ref": "#/$defs/ID"}, "sizeBytes": {"type": "integer", "minimum": 0}, "mime": {"type": "string", "minLength": 1}, "range": {"type": "boolean"}
       }
     },
+    "ResourceListRequest": {
+      "type": "object", "additionalProperties": false, "required": ["grantId", "rootId", "path", "limit"],
+      "properties": {
+        "grantId": {"type":"string","minLength":1}, "rootId":{"type":"string","minLength":1,"maxLength":512},
+        "path":{"type":"string","minLength":1,"maxLength":4096}, "kind":{"enum":["","all","file","directory"]},
+        "offset":{"type":"integer","minimum":0,"maximum":1000000}, "limit":{"type":"integer","minimum":1,"maximum":200}
+      }
+    },
+    "ResourceListPage": {
+      "type":"object","additionalProperties":false,"required":["entries"],
+      "properties":{
+        "entries":{"type":"array","maxItems":200,"items":{
+          "type":"object","additionalProperties":false,"required":["name","kind"],
+          "properties":{"name":{"type":"string","minLength":1},"kind":{"enum":["directory","file"]},"sizeBytes":{"type":"integer","minimum":0}},
+          "if":{"properties":{"kind":{"const":"file"}}},"then":{"required":["sizeBytes"]},"else":{"not":{"required":["sizeBytes"]}}
+        }},
+        "nextOffset":{"type":"integer","minimum":1,"maximum":1000000}
+      }
+    },
     "EntriesRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -889,6 +908,7 @@
       },
       "oneOf": [
         {"properties":{"method":{"const":"plugin.displayCount"},"params":{"$ref":"#/$defs/DisplayCountRequest"}}},
+        {"properties":{"method":{"const":"host.resource.list"},"params":{"$ref":"#/$defs/ResourceListRequest"}}},
         {"properties":{"method":{"const":"provider.observePackage"},"params":{"$ref":"#/$defs/PackageObserveRequest"}}},
         {
           "properties": {
@@ -1054,7 +1074,8 @@
         },
         "result": {
           "anyOf": [
-            {"$ref":"#/$defs/PluginDisplayCount"},
+              {"$ref":"#/$defs/PluginDisplayCount"},
+              {"$ref":"#/$defs/ResourceListPage"},
             {
               "$ref": "#/$defs/Ready"
             },

@@ -73,7 +73,7 @@ func Start(ctx context.Context, cfg Config) (worker *Worker, startErr error) {
 			cfg.Roots[i].ExpectedIdentity = expected
 		}
 	}
-	access, err := sourceaccess.New(cfg.Roots)
+	access, err := sourceaccess.NewContext(ctx, cfg.Roots)
 	if err != nil {
 		return nil, err
 	}
@@ -187,6 +187,8 @@ func (w *Worker) Scan(ctx context.Context, r pluginproto.ScanRequest) (pluginpro
 	if err := w.state.ready(); err != nil {
 		return pluginproto.ScanPage{}, err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	grant, err := w.authorizeScan(ctx, &r)
 	if err != nil {
 		return pluginproto.ScanPage{}, err

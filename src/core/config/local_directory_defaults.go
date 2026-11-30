@@ -35,7 +35,7 @@ func InitializeLocalDirectories(ctx context.Context, c Config, discover func() [
 		}
 		for ii := range p.Instances {
 			i := &p.Instances[ii]
-			if !i.Enabled || i.Permissions != nil && !i.defaultReadDirectories {
+			if !i.Enabled || c.ResourceLocations != nil || i.Permissions != nil && !i.defaultReadDirectories {
 				continue
 			}
 			db, err := plugindb.OpenBackend(ctx, PluginDatabaseBackend(c), PluginDatabasePath(c), p.PluginID, i.InstanceID)
@@ -80,7 +80,7 @@ func loadLocalDirectoryDefaults(ctx context.Context, c *Config) error {
 		}
 		for ii := range p.Instances {
 			i := &p.Instances[ii]
-			if i.Permissions != nil {
+			if i.Permissions != nil || c.ResourceLocations != nil {
 				continue
 			}
 			v, err := plugindb.ReadBackend(ctx, PluginDatabaseBackend(*c), PluginDatabasePath(*c), p.PluginID, i.InstanceID, defaultDirectoriesKey)

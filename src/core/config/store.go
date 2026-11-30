@@ -115,6 +115,7 @@ func (s *Store) Current() Config {
 }
 
 func cloneConfig(c Config) Config {
+	c.ResourceLocations = slices.Clone(c.ResourceLocations)
 	c.Logging.Plugins = maps.Clone(c.Logging.Plugins)
 	c.Storage.Options = maps.Clone(c.Storage.Options)
 	c.Storage.Args = slices.Clone(c.Storage.Args)
@@ -133,6 +134,7 @@ func cloneConfig(c Config) Config {
 		c.Plugins[i].Instances = append([]Instance(nil), c.Plugins[i].Instances...)
 		for j := range c.Plugins[i].Instances {
 			instance := &c.Plugins[i].Instances[j]
+			instance.resourceLocations = c.ResourceLocations
 			if instance.Permissions != nil {
 				instance.Permissions = &Permissions{ReadDirectories: append([]string{}, instance.Permissions.ReadDirectories...)}
 			}

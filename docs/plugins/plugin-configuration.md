@@ -6,6 +6,34 @@ Local Files 的目录列表、名称、扫描默认值和监听设置由管理�
 
 ## 部署授权
 
+### 服务端可读位置
+
+在部署 YAML 的顶层配置 `resourceLocations`。**本地文件读取**声明 `file`，**NAS文件读取**同时声明 `smb`、`nfs`，两者的插件类型均为“资源获取”。
+
+```yaml
+resourceLocations:
+  - {id: collection, protocol: file, root: /srv/music}
+  - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
+  - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
+plugins:
+  - pluginId: musicfs.plugin.source.localfiles
+    enabled: true
+    instances:
+      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
+        enabled: true
+        permissions:
+          readDirectories: ['resource://collection', 'resource://albums/Concerts', 'resource://archive']
+        config:
+          musicRoots:
+            - {id: live, name: 现场录音, path: 'resource://albums/Concerts'}
+```
+
+`file.root` 是服务端路径，相对路径以 YAML 所在目录为基准。`smb.root` 是共享名，子目录在来源授权中指定。SMB 2/3 默认使用 TCP 445，支持通过 `passwordEnv` 引用环境变量和通过 `domain` 指定域。NFSv3/TCP 的 `root` 是导出路径，`port` 指 rpcbind 端口，默认 111。mountd 和 NFS 服务端口由同一主机的 rpcbind 返回，AUTH_SYS 使用配置的 UID/GID。 省略 UID 或 GID 时，对应值为 65534。
+
+显式配置位置后，来源只能选择已声明的位置。省略实例的 `permissions` 时可从全部已声明位置选择，实例的 `permissions.readDirectories` 可以把范围缩小到子目录。顶层 `resourceLocations: []` 禁止读取所有目录。保存来源设置不能新增位置或扩大授权，部署位置变更需重启服务端。SMB 和 NFS 均可直接连接，现有系统挂载点也可以使用 `file`。普通曲目在 NAS 上通过只读快照播放，限制与验证范围见 [NAS 文件读取](../design/nas-providers.md)。
+
+### 未配置全局位置的部署
+
 ```yaml
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
@@ -31,6 +59,8 @@ Windows 上，使用默认权限的实例首次启用并启动 Server 时，宿�
 调整 YAML 授权需重启。若授权缩小，数据库设置保留，但越界实例进入待配置且不启动；可通过接口移除越界目录。宿主在设置校验和启动阶段检查路径，在实际读取时从授权目录句柄相对打开所选目录，拒绝通过符号链接或 junction 逃逸。该约束覆盖宿主提供的文件访问接口，不是对插件进程自身 OS 权限的沙箱承诺。
 
 ## 管理接口
+
+管理员可在目录浏览接口显式传入 `kind=all` 列出文件和目录，`kind=file` 只列普通文件，`kind=directory` 只列目录。每项返回 `kind`，普通文件还返回 `sizeBytes`。列表仅包含直接子项，涵盖非音频文件，分页时须继续传相同的 `path` 和 `kind`。例如浏览上述 NAS 目录可请求 `GET /api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories?path=resource%3A%2F%2Falbums%2FConcerts&kind=all`。省略 `kind` 时沿用下述目录选择器响应。
 
 先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`；每项包含 `name`、Server 绝对 `path` 与 `available`。不存在、离线或不可读的授权根仍显示为 `available: false`，不能选择；不会自动创建目录。没有选定音乐目录、未启动 Worker 或实例处于 `pending_configuration`，均不影响这一管理入口。
 

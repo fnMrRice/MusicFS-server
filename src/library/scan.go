@@ -50,8 +50,15 @@ func (s *Service) scan(ctx context.Context, j jobs.Job) (int, error) {
 		}
 	}
 	slog.DebugContext(ctx, "Scan publication started", "jobId", j.ID, "observed", len(all))
+	var stablePathRoots map[string]bool
+	if runtime.GOOS == "windows" && r.Worker.Supports(directoryidentity.Capability) {
+		stablePathRoots = make(map[string]bool)
+		for _, root := range roots {
+			stablePathRoots[root.RootID] = !r.Worker.Access.RemoteRoot(root.RootID)
+		}
+	}
 	return len(all), s.repo.Publish(ctx, j, ScanPublication{PlanDigest: j.PlanDigest, CompletedRoots: roots, Observations: all, ExcludedPaths: excluded,
-		StablePaths: runtime.GOOS == "windows" && r.Worker.Supports(directoryidentity.Capability)})
+		StablePathRoots: stablePathRoots})
 }
 
 func (s *Service) scanRoot(ctx context.Context, j jobs.Job, r Runtime, rootID string, all []Observation, seenTracks map[string]bool, excluded map[string][]string, probe Probe) ([]Observation, error) {

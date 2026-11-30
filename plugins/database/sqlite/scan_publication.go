@@ -21,7 +21,7 @@ func scanTrackBindings(p library.ScanPublication, old map[string]library.Track) 
 			return nil, domain.Fail("CONFLICT", "Scan contains an invalid or repeated track identity")
 		}
 		bindings[o.ExternalID] = ""
-		if p.StablePaths {
+		if p.StablePathRoots[o.RootID] {
 			key := location{o.RootID, o.RelativePath}
 			if _, exists := atPath[key]; exists {
 				atPath[key] = ""

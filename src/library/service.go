@@ -147,7 +147,7 @@ func (s *Service) openTrack(ctx context.Context, t Track, task string, useIndexe
 	}
 	ctx = lease.Context()
 	scope := sourceaccess.Scope{UserID: t.Owner, InstanceID: t.ProviderID, TaskID: task, AssetID: t.AssetID}
-	if useIndexedVersion {
+	if useIndexedVersion || r.Worker.Access.RemoteRoot(t.RootID) {
 		handle, err := r.Worker.Access.OpenIndexed(ctx, scope, t.RootID, t.Path, t.Version)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -161,7 +161,7 @@ func (s *Service) openTrack(ctx context.Context, t Track, task string, useIndexe
 		}
 		return handle, nil
 	}
-	ref, err := r.Worker.Access.Register(scope, t.RootID, t.Path, t.Version, time.Hour)
+	ref, err := r.Worker.Access.RegisterContext(ctx, scope, t.RootID, t.Path, t.Version, time.Hour)
 	if err != nil {
 		return nil, domain.Fail("RESOURCE_CHANGED", "Source is missing or has changed; rescan the library")
 	}

@@ -38,7 +38,9 @@ Manifest 的 `configuration` 为插件提供的导入选项声明；不支持导
 
 宿主实际执行根授权、递归上限和排除，不依赖worker自行过滤后声称完整。Host 将隐藏内容与 `.nomedia` 的动态排除附加到内部发布证据，并校验 Worker 返回页与该 Host 枚举页一致；排除证据不增加 wire 字段，Worker 无权声明。数据库对账保留被排除范围的旧记录。默认开启的 `importLyrics:true` 与 `importArtwork:true` 分别接入扫描后的持久歌词、封面补缺；已有显式关闭的配置继续生效。导入需要可用本地Scraper，逐目标失败不伪装成功；封面保存到部署数据目录中的媒体存储，见[自动补缺](../../../metadata/metadata.md#导入歌词与自动补缺)。
 
-`provider.scan` 携带 scope（rootId/rootIdentity/recursive/maxDepth）、planDigest 和 Host 生成的单页 grantId。Worker 调用 `host.entries` 必须携带该 grantId；授权绑定任务、代次、范围和游标，不能跨任务、根或选项重用。返回页包含 scanId/generation/page/planDigest，末页 complete 还须结合 issues 和根身份决定是否可以发布完整请求范围。recursive=true 且 maxDepth=0 表示不限深度，不能映射为64；recursive=false/maxDepth=0 只覆盖根本层，正数深度1—64保持既有语义。Host目录遍历、目录监听和数据库缺失对账使用同一范围规则；范围外曲目不能被标记缺失。Entry 的 fileIdentity 为原始身份，linkCount 为实际硬链接数，不能按本轮枚举数量改写身份。持久来源身份由 Host 命名空间状态维护。`provider.resolve` 返回受限资源引用，rootId/relativePath 只在受信任控制面使用，浏览器看不到它们；Host 实际打开时仍需验证根、版本和授权。
+`provider.scan` 携带 scope（rootId/rootIdentity/recursive/maxDepth）、planDigest 和 Host 生成的单页 grantId。Worker 调用 `host.entries` 必须携带该 grantId；授权绑定任务、代次、范围和游标，不能跨任务、根或选项重用。返回页包含 scanId/generation/page/planDigest，末页 complete 还须结合 issues 和根身份决定是否可以发布完整请求范围。recursive=true 且 maxDepth=0 表示不限深度，不能映射为64；recursive=false/maxDepth=0 只覆盖根本层，正数深度1—64保持既有语义。Host目录遍历、目录监听和数据库缺失对账使用同一范围规则；范围外曲目不能被标记缺失。
+
+本地 Entry 的 fileIdentity 为原始文件身份，linkCount 为实际硬链接数。NAS 按已核对的根身份、相对路径和协议文件标识区分来源，缺少协议文件标识时使用内容摘要。每个路径独立建档，linkCount 为 1，跨路径的重命名和硬链接归并均待另行验证。持久来源身份由 Host 命名空间状态维护。`provider.resolve` 返回受限资源引用，rootId/relativePath 只在受信任控制面使用，浏览器看不到它们；Host 实际打开时仍需验证根、版本和授权。
 
 本地作品包使用 `provider.observePackage` 精确观察接口，请求为 `PackageObserveRequest{entries: Entry[]}`，结果为 `PackageObserveResult{items: Observation[]}`。它仅适用于已握手的 Local Files 实例，宿主核对当前所有者、实例读租约、授权根、根身份和配置修订后，将完整包快照中经音频插件实际内容检测的音频条目发送给插件。每批 1—200 项，请求参数 JSON 最多 349525 字节；宿主按编码字节预算拆批，为返回名称和 JSON-RPC 信封保留空间。结果必须等长、同序，逐项匹配根、相对路径、版本、大小和 MIME；`sourceRef` 必须等于当前 `externalId`，批次和整包均不能出现重复身份。插件沿用常规扫描的文件身份、硬链接规则及 `track-{externalId}` 状态，后续仍通过现有 `provider.resolve` 播放。
 
@@ -59,6 +61,10 @@ JSON-RPC 数值码：-32700 解析错误、-32600 非法请求、-32601 未知�
 Local Files的文件通知由宿主按实例 `config.watch` 调度，不新增Worker自行遍历或提交任意路径的能力。通知只产生合并扫描提示，仍使用当前声明、已授权根、实例默认范围和新的受限任务授权。通知丢失/不可用以周期完整复核补漏；活动或重试等待中的任务不会被事件洪峰重复替换，paused停止自动提交。协议中的增量扫描仍须完整覆盖声明scope才可发布；不得把通知列表冒充完成观察。目录监听与资源上限见[扫描说明](../../../library/scanning.md)。
 
 Host 的 `host.entries` 返回固定根身份的 Entry 页；`host.state.get/compareAndSet` 使用实例隔离的 key/revision/value。value 是限额 512 KiB 的状态字节（Go `[]byte` 的 Base64 JSON 编码），仅保存身份等小型状态，不能承载音频正文。`host.resource` 由 Host 检查受限相对路径后分配不透明引用；Worker 不自行签发引用。
+
+来源插件可在 `provider.scan` 调用期间通过 SDK 的 `Peer.ListResources` 调用 `host.resource.list`。传入本次调用的 `grantId`、`rootId` 和目标目录的相对 `path`，根本身用 `.`。宿主从该授权根枚举直接子项，执行深度、排除、隐藏和 `.nomedia` 规则，跳过链接。范围内的歌词、封面、文本等普通文件也可列出。调用结束或任务取消后授权立即失效，跨实例、跨根请求被拒绝。
+
+`kind` 可省略或取 `all`、`file`、`directory`。`limit` 取 1–200，`offset` 从 0 起，最多 100 万。返回 `entries` 包含名称、类型及普通文件的字节数。翻页时复用相同目录及筛选条件并使用 `nextOffset`，省略表示结束。分页按底层直接条目计数，筛选后为空的页仍可能有下一页。列表调用仅授予枚举权限；完整扫描仍需 `host.entries` 生成发布凭据。
 
 ## 音频处理
 

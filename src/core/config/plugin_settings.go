@@ -39,6 +39,12 @@ func AllowedDirectories(i Instance) []string {
 		return append([]string{}, i.Permissions.ReadDirectories...)
 	}
 	paths := []string{}
+	if i.resourceLocations != nil {
+		for _, location := range i.resourceLocations {
+			paths = append(paths, resourcePrefix+location.ID)
+		}
+		return paths
+	}
 	for _, r := range i.Config.MusicRoots {
 		paths = append(paths, r.Path)
 	}
@@ -55,6 +61,10 @@ func directoryWithin(parent, child string) bool {
 }
 
 func RootBoundary(i Instance, path string) (string, error) {
+	if IsResourcePath(path) || i.resourceLocations != nil {
+		boundary, _, err := DirectoryBoundary(i, path)
+		return boundary, err
+	}
 	for _, allowed := range AllowedDirectories(i) {
 		if directoryWithin(allowed, path) {
 			return allowed, nil
@@ -65,15 +75,8 @@ func RootBoundary(i Instance, path string) (string, error) {
 
 func validateRootAuthority(i Instance, roots []MusicRoot) error {
 	for _, root := range roots {
-		allowed := false
-		for _, path := range AllowedDirectories(i) {
-			if directoryWithin(path, root.Path) {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return domain.Fail("ACCESS_DENIED", "Music directory is outside the deployment permissions")
+		if _, err := RootBoundary(i, root.Path); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -112,7 +115,7 @@ func loadPluginSettings(ctx context.Context, doc *Document) error {
 	return nil
 }
 
-func prepareLocalSettings(c Config, change Change) (Config, LocalSettings, error) {
+func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config, LocalSettings, error) {
 	next := cloneConfig(c)
 	for pi := range next.Plugins {
 		p := &next.Plugins[pi]
@@ -160,14 +163,14 @@ func prepareLocalSettings(c Config, change Change) (Config, LocalSettings, error
 							return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Existing root IDs cannot change directories")
 						}
 					}
-					if !filepath.IsAbs(r.Path) {
+					if !IsResourcePath(r.Path) && !filepath.IsAbs(r.Path) {
 						return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Music directories require absolute server paths")
 					}
 					if err := validateRootAuthority(*i, []MusicRoot{r}); err != nil {
 						return Config{}, LocalSettings{}, err
 					}
 					if input.Path != nil {
-						root, err := OpenAllowedDirectory(*i, r.Path)
+						root, err := OpenDirectory(ctx, *i, r.Path)
 						if err != nil {
 							return Config{}, LocalSettings{}, err
 						}

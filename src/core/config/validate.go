@@ -83,7 +83,11 @@ func (c Config) Validate() error {
 			}
 		}
 	}
-	if err := c.validatePlugins(append(writable, c.Logging.Directory)); err != nil {
+	writable = append(writable, c.Logging.Directory)
+	if err := c.validateLocations(writable); err != nil {
+		return err
+	}
+	if err := c.validatePlugins(writable); err != nil {
 		return err
 	}
 	if err := c.validateFingerprinting(); err != nil {
@@ -235,6 +239,12 @@ func validateSettings(plugin string, settings InstanceConfig, enabled bool, writ
 			return errors.New("musicRoots requires valid unique IDs and nonempty names and paths")
 		}
 		ids[root.ID] = true
+		if IsResourcePath(root.Path) {
+			if err := ValidateDirectoryPath(root.Path); err != nil {
+				return err
+			}
+			continue
+		}
 		for _, path := range writable {
 			if overlaps(path, root.Path) {
 				return errors.New("music root overlaps writable storage")

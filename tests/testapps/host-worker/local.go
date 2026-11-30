@@ -9,7 +9,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 )
 
-func localCall(ctx context.Context, peer *pluginproto.Peer, mode, instance, method string, raw json.RawMessage) (any, error) {
+func localCall(ctx context.Context, peer *pluginproto.Peer, mode, dir, instance, method string, raw json.RawMessage) (any, error) {
 	if method == "plugin.displayCount" {
 		if mode == "old-worker" {
 			return nil, pluginproto.Failure("UNSUPPORTED", "Older worker")
@@ -36,6 +36,11 @@ func localCall(ctx context.Context, peer *pluginproto.Peer, mode, instance, meth
 	var r pluginproto.ScanRequest
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return nil, err
+	}
+	if mode == "resource-list" {
+		if err := listFixture(ctx, peer, dir, r); err != nil {
+			return nil, err
+		}
 	}
 	var entries pluginproto.EntriesPage
 	if mode != "missing-receipt" {

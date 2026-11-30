@@ -87,7 +87,7 @@ func TestStablePathReplacementPreservesSourcesAcrossRenames(t *testing.T) {
 		t.Fatal(err)
 	}
 	publication := testkit.ScanPublication(job, []library.Observation{newFile, replaced, original})
-	publication.StablePaths = true
+	publication.StablePathRoots = map[string]bool{"a": true, "b": true}
 	if err = store.Publish(t.Context(), job, publication); err != nil {
 		t.Fatal(err)
 	}

@@ -63,11 +63,22 @@ func (w *Worker) authorizeScan(ctx context.Context, r *pluginproto.ScanRequest) 
 }
 
 func (w *Worker) scanAuthorization(r pluginproto.EntriesRequest) (scanGrant, error) {
+	g, err := w.activeScanGrant(r.GrantID, r.RootID)
+	if err != nil {
+		return scanGrant{}, err
+	}
+	if g.cursor != r.Cursor || g.limit != r.Limit {
+		return scanGrant{}, fmt.Errorf("ACCESS_DENIED: scan page is outside its authorized task")
+	}
+	return g, nil
+}
+
+func (w *Worker) activeScanGrant(grantID, rootID string) (scanGrant, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	g, ok := w.scanGrants[r.GrantID]
-	if !ok || g.binding.scope.RootID != r.RootID || g.cursor != r.Cursor || g.limit != r.Limit {
-		return scanGrant{}, fmt.Errorf("ACCESS_DENIED: scan page is outside its authorized task")
+	g, ok := w.scanGrants[grantID]
+	if !ok || g.binding.scope.RootID != rootID {
+		return scanGrant{}, fmt.Errorf("ACCESS_DENIED: scan root is outside its authorized task")
 	}
 	if err := g.ctx.Err(); err != nil {
 		return scanGrant{}, err

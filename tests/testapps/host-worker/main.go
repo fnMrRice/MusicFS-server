@@ -46,7 +46,7 @@ func main() {
 			return pluginproto.Ready{Manifest: manifest, InstanceID: hello.InstanceID, Nonce: hello.Nonce}, nil
 		}
 		if mode != "online" {
-			return localCall(ctx, peer, mode, hello.InstanceID, method, raw)
+			return localCall(ctx, peer, mode, dir, hello.InstanceID, method, raw)
 		}
 		var request pluginproto.OnlineAccount
 		if err := json.Unmarshal(raw, &request); err != nil {

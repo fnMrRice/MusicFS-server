@@ -55,6 +55,21 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	if page.Path == nil || *page.Path != music || page.ParentPath != nil || len(page.Items) != 1 || page.Items[0].Path != child || !page.Items[0].Available || strings.Contains(w.Body.String(), "private-song") {
 		t.Fatalf("invalid child directory response: %s", w.Body.String())
 	}
+	for kind, count := range map[string]int{"all": 2, "directory": 1, "file": 1} {
+		w = managementRequest(server, cookie, "GET", route+"?kind="+kind+"&path="+url.QueryEscape(music), "", "", "")
+		requireHTTP(t, w, 200, "")
+		testkit.ValidateHTTP(t, "ManagedPluginDirectories", w.Body.Bytes())
+		var listing plugincontrol.Directories
+		if err := json.Unmarshal(w.Body.Bytes(), &listing); err != nil || len(listing.Items) != count {
+			t.Fatalf("bad %s page: %s", kind, w.Body.String())
+		}
+		for _, item := range listing.Items {
+			if kind != "all" && item.Kind != kind || item.Kind == "file" && (item.SizeBytes == nil || *item.SizeBytes != 7 || item.Name != "private-song.wav") {
+				t.Fatalf("unexpected %s entry: %+v", kind, item)
+			}
+		}
+	}
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?kind=invalid", "", "", ""), 400, "INVALID_ARGUMENT")
 	w = managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(child), "", "", "")
 	requireHTTP(t, w, 200, "")
 	_ = json.Unmarshal(w.Body.Bytes(), &page)

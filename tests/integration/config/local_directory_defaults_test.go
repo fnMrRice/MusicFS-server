@@ -22,8 +22,8 @@ func defaultDirectoriesDocument(t *testing.T, permissions string) (*config.Docum
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
 	path := filepath.Join(t.TempDir(), "server.yaml")
+	// 此夹具只启用被测的本地来源，其他目录来源的默认探测独立。
 	raw := `configVersion: 1
-pluginBundle: ''
 allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
 plugins:

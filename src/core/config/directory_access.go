@@ -9,12 +9,17 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
 // ValidateDirectoryPath rejects ambiguous user-supplied filesystem syntax before
 // normalization. Deployment permissions remain the only authority to open it.
 func ValidateDirectoryPath(path string) error {
+	if IsResourcePath(path) {
+		_, _, err := splitResourcePath(path)
+		return err
+	}
 	invalid := len(path) == 0 || len(path) > 4096 || !utf8.ValidString(path) || !filepath.IsAbs(path)
 	for _, r := range path {
 		invalid = invalid || unicode.IsControl(r)
@@ -49,6 +54,9 @@ func ValidateDirectoryPath(path string) error {
 // DirectoryBoundary checks lexical authority without following untrusted links.
 // OpenAllowedDirectory performs the actual access through a restricted handle.
 func DirectoryBoundary(i Instance, path string) (string, string, error) {
+	if IsResourcePath(path) || i.resourceLocations != nil {
+		return resourceBoundary(i, path)
+	}
 	if err := ValidateDirectoryPath(path); err != nil {
 		return "", "", err
 	}
@@ -67,16 +75,23 @@ func DirectoryBoundary(i Instance, path string) (string, string, error) {
 }
 
 func OpenAllowedDirectory(i Instance, path string) (*os.Root, error) {
-	boundary, rel, err := DirectoryBoundary(i, path)
+	boundary, _, err := DirectoryBoundary(i, path)
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(boundary)
-	if err != nil {
-		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Music directory is unavailable")
+	var selected *os.Root
+	if IsResourcePath(path) {
+		b, bindErr := BindDirectory(i, path)
+		if bindErr != nil {
+			return nil, bindErr
+		}
+		if b.Location.Protocol != "file" {
+			return nil, domain.Fail("UNSUPPORTED", "A local directory is required")
+		}
+		selected, err = local.OpenWithin(b.Location.Root, b.Boundary, b.Path)
+	} else {
+		selected, err = local.OpenRoot(boundary, path)
 	}
-	defer root.Close()
-	selected, err := root.OpenRoot(rel)
 	if err != nil {
 		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Music directory is unavailable or escapes its allowed root")
 	}
@@ -108,6 +123,9 @@ func ConfiguredDirectoryIDs(i Instance) func(string) *string {
 }
 
 func directoryIdentity(path string) string {
+	if IsResourcePath(path) {
+		return path
+	}
 	path = canonicalPath(path)
 	if runtime.GOOS == "windows" {
 		path = strings.ToLower(path)

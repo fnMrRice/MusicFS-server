@@ -2,6 +2,7 @@ package config
 
 import (
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 )
 
@@ -36,6 +37,7 @@ type Instance struct {
 
 	defaultReadDirectories   bool
 	defaultDirectoryRevision int64
+	resourceLocations        []resource.Location
 }
 
 type Permissions struct {
@@ -68,6 +70,7 @@ type MetadataConfig struct {
 }
 
 type Config struct {
+	ResourceLocations ResourceLocations    `yaml:"resourceLocations,omitempty" json:"resourceLocations,omitzero"`
 	Discovery         DiscoveryConfig      `yaml:"discovery,omitempty" json:"discovery"`
 	Logging           LoggingConfig        `yaml:"logging,omitempty" json:"logging"`
 	Storage           StorageConfig        `yaml:"storage,omitempty" json:"storage,omitempty"`

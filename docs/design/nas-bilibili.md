@@ -1,21 +1,21 @@
 # NAS 与 Bilibili 插件增量实施计划
 
-全部待实现，尚未提供可用程序、配置 Schema 或 OpenAPI。依据：[NAS 设计](nas-providers.md)、[Bilibili 设计](bilibili-provider.md)及[共同架构](../../../docs/architecture.md)。
+本文记录原生 NAS 与 Bilibili 的读取架构和后续验收。当前本地文件读取与 NAS文件读取均已实现，SMB 2/3 和 NFSv3/TCP 已通过回环协议测试，实机待验。Bilibili 已接入部分公开内容，迁移到 HTTP(S) 资源获取属于后续工作。[NAS 文件读取](nas-providers.md) · [Bilibili 来源](../providers/bilibili.md) · [共同架构](../../../docs/architecture.md)
 
 ## 1. 顺序与可独立交付范围
 
-[增量协作图](../diagrams/nas-bilibili.puml)保留 PlantUML 源码，尚无已核对渲染图。
+[增量协作图](../diagrams/nas-bilibili.puml)展示来源请求、宿主授权和各协议读取插件之间的调用关系。
 
-先验证依赖与协议，再扩展受控资源读取，之后分别完成 SMB、NFS 和 B 站闭环。B 站按“匿名公开视频 + 公开收藏夹 → 音频区曲目/独立歌单 → 可选账号与私有收藏夹”推进。NFSv4、平台写回、推荐与搜索不阻塞前两类 B 站歌单接入；原生 NAS 不改变既有 Local Files 挂载模式。
+「本地文件读取」和「NAS文件读取」是两个独立的资源获取插件。下表的 SMB、NFS 工作项分别验收同一个 NAS 插件的两条协议路径。Bilibili 的现有网络读取将在 HTTP(S) 资源获取可用后迁移。
 
 | 任务 | 依赖 | 交付及完成门槛 |
 | --- | --- | --- |
 | NP-00 参考与 PoC | 无 | 固定依赖 SHA/许可；分别跑 SMB 只读、NFSv3 只读、B 站匿名音轨、收藏夹和 `au/am` 查询。记录工具链、平台限制和失败，不能用 mock 替代实机 |
 | NP-01 冻结契约 | NP-00 | 版本化 Worker/Host 远端资源、错误、版本证据、取消、范围能力与配置字段；更新 OpenAPI/Schema 和兼容测试；设计来源建档与资产迁移 |
-| NP-02 受控资源通道 | NP-01 | 从本地专用读取抽出可取消、限范围、有版本的读取边界；远端 Worker 音频正文走二进制通道；本地播放、摘要、NCM 与处理链回归通过 |
-| NP-03 SMB Provider | NP-02 | 多实例配置与凭据、分页扫描、持久来源、随机读取和生命周期；通过真实 SMB + Server/Web 原流与处理播放、断线/变更测试 |
-| NP-04 NFS Provider | NP-02 | NFSv3 export/RPC 配置、UID/GID、句柄失效处理；独立通过同等链路与 root/export 替换测试，不能用 SMB 结果替代 |
-| BP-01 匿名视频音轨 | NP-02 | ID/链接规范化、分 P 资料、独立音轨、在线资产建档与受控 CDN 读取；无用户 Cookie 的真实播放、定位和到期恢复 |
+| NP-02 受控资源通道 | NP-01 | 配置可读位置及来源授权，把根内枚举、按版本读取和取消交给读取插件，音频正文走二进制通道。先用本地实现验证播放、摘要、NCM 与处理链 |
+| NP-03 NAS 的 SMB 协议 | NP-02 | 已验证回环 SMB 服务上的授权子树枚举、文件读取和重解析点拒绝。实机继续验证扫描、共享身份、原流、处理播放及断线恢复 |
+| NP-04 NAS 的 NFS 协议 | NP-02 | 已验证 NFSv3/TCP 服务发现、AUTH_SYS、目录枚举、文件读取、取消及符号链接拒绝。独立验收实机链路及导出根替换 |
+| BP-01 匿名视频音轨 | NP-02、HTTP(S) 文件读取插件 | 来源解释 ID、分 P 资料和音轨，宿主调度受控 CDN 读取。验证无用户 Cookie 的真实播放、定位和到期恢复 |
 | BP-02 公开收藏夹 | BP-01 | 收藏夹分页、分 P 展开预览与策略、RemotePlaylist 导入/绑定、保守同步；大于一页、失效项、重复项和私有化失败测试 |
 | BP-03 音频区与独立歌单 | NP-02、BP-01 的公共在线读取边界 | `au` 曲目和 `am` 歌单独立适配、完整分页与播放；按各自证据发布能力，失败不影响收藏夹 |
 | BP-04 可选账号 | BP-02 | 评估并接入实际授权交互、重启校验、退出/过期、本人私有收藏夹及隔离；登录不是匿名功能的启动条件 |
@@ -27,11 +27,12 @@
 
 | 仓库 / 模块 | 拟修改职责 |
 | --- | --- |
-| Server `plugins/source` 下的新增适配 | 各平台适配、只读连接、枚举/解析和能力声明 |
-| Server `sdk/pluginproto`、`src/plugins/pluginhost`、`src/plugins/sourceaccess` | 远端资源、任务授权、二进制读取、取消、版本证据；不把远端资源伪装为 `os.File` |
+| Server 来源插件 | 解释目录内容、平台资源标识及响应，声明来源能力，并向宿主申请读取 |
+| Server 资源获取插件 | 本地文件读取声明 `file`，NAS文件读取声明 `smb`、`nfs`。FTP、HTTP(S) 尚待实现 |
+| Server `sdk/resource`、`src/plugins/pluginhost`、`src/plugins/sourceaccess` | 声明协议与只读根。宿主校验位置、子路径和任务授权，选择读取插件，管理取消、内容版本与快照 |
 | Server `src/library`、`src/plugins/onlinehost`、`src/playback` | 扫描发布、在线来源/资产建档、代理与处理输入、版本固定和恢复 |
 | Server `src/library/playlists`、`src/storage` | 集合命名空间、展开策略、provenance、保守同步及迁移 |
-| Server `src/core/config`、`src/plugins/pluginconfig`、`src/plugins/plugincontrol`、`src/app/bootstrap` | 实例配置、秘密引用、目标限制、能力与生命周期 |
+| Server `src/core/config`、`src/plugins/pluginconfig`、`src/plugins/plugincontrol`、`src/app/bootstrap` | 服务端可读位置、凭据引用、来源实例的子目录授权、能力与生命周期 |
 | Server `plugins/unified`、`src/app/musicfs-plugins`、`scripts` | 注册统一程序角色与发现；各实例独立 Worker，不提前计入已交付能力 |
 | Server `docs/contracts` | 精确 OpenAPI/事件/SDK 由 Server 维护；此次只写计划，实施时同步冻结 |
 | Web | NAS 配置与状态、B 站链接导入、收藏夹/音频歌单类型、多 P 预览、可选账号与权限错误；复用已有播放会话 |
@@ -49,14 +50,14 @@
 
 `tests/unit` 覆盖 ID、路径、映射、分页和版本判断；`tests/contract/plugins` 覆盖握手、资源/错误 Schema 与旧版本拒绝；`tests/integration/plugins` 启动真实 Worker 并注入断连/取消/迟到响应；Server E2E 验证扫描/同步发布、权限、代理与处理播放。真实 NAS、真实 B 站、真实浏览器分别留证。
 
-共同验收编号为 NAS-01（SMB 闭环）、NAS-02（NFS 闭环）、NAS-03（离线/根替换/内容变化）、BILI-01（匿名视频）、BILI-02（公开收藏夹）、BILI-03（音频区曲目/歌单）、BILI-04（可选账号与私有收藏夹）、REMOTE-01（跨用户、取消、停用及凭据隔离）。完整场景细节分别见两份插件设计；尚无自动测试或线上验收结果。
+共同验收编号为 NAS-01（SMB 闭环）、NAS-02（NFS 闭环）、NAS-03（离线/根替换/内容变化）、BILI-01（匿名视频）、BILI-02（公开收藏夹）、BILI-03（音频区曲目/歌单）、BILI-04（可选账号与私有收藏夹）、REMOTE-01（跨用户、取消、停用及凭据隔离）。REMOTE-01 还须验证拒绝读取时来源插件不会另行连接上游。完整场景见两份插件设计，已验证的 Bilibili 能力见[实现说明](../providers/bilibili.md)。
 
-## 候选依赖
+## 协议依赖与参考
 
-| 目标 | 调查入口 | 引入前要求 |
+| 目标 | 实现或参考 | 用途 |
 | --- | --- | --- |
-| SMB | [hirochachacha/go-smb2](https://github.com/hirochachacha/go-smb2) | 固定兼容当前 Go 工具链的版本，验证 SMB 2/3、签名/加密、取消及只读能力 |
-| NFS | [willscott/go-nfs-client](https://github.com/willscott/go-nfs-client) | 验证 NFSv3/TCP、AUTH_SYS、取消及稳定性；不能推定支持 NFSv4 |
+| SMB | [go-smb](https://github.com/jfjallid/go-smb) | NAS 插件使用客户端进行 SMB 2/3 会话、目录和文件读取，测试使用该库的回环服务端 |
+| NFS | [Buildbarn go-xdr](https://github.com/buildbarn/go-xdr)、[go-nfs](https://github.com/willscott/go-nfs) | 插件使用 go-xdr 的 NFSv3、MOUNT 和 ONC RPCv2 协议类型，go-nfs 仅用于测试服务端 |
 | Bilibili | [yt-dlp 提取器](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/bilibili.py) | 分别核验视频、收藏夹、au/am 与完整分页；优先独立 Go 适配，不默认引入 Python/yt-dlp 运行依赖 |
 
-以上仅为候选，不代表依赖、许可证或线上能力已验证。采用前记录 tag/commit、使用文件、LICENSE/NOTICE、直接依赖或移植方式、更新策略和实际测试结果；浮动分支不能作为发布依据。
+已采用的 Go 模块版本以 [go.mod](../../go.mod) 和 [go.sum](../../go.sum) 为准。Bilibili 提取规则仍为参考，实际线上能力见来源文档。

@@ -6,11 +6,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
@@ -20,6 +22,8 @@ const directoryPageSize = 100
 const directoryMaxOffset = 1000000
 
 type Directory struct {
+	Kind             string  `json:"kind,omitempty"`
+	SizeBytes        *int64  `json:"sizeBytes,omitempty"`
 	Name             string  `json:"name"`
 	Path             string  `json:"path"`
 	Available        bool    `json:"available"`
@@ -38,6 +42,14 @@ type Directories struct {
 // Directories is an administrator-only deployment view. It works before a local
 // provider has selected any music roots or started its worker.
 func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Directories, error) {
+	return m.ListEntries(ctx, id, path, cursor, "")
+}
+
+// ListEntries 的空筛选沿用目录选择器的响应，显式筛选则返回带类型的资源列表。
+func (m *Manager) ListEntries(ctx context.Context, id, path, cursor, kind string) (Directories, error) {
+	if !resource.ValidKind(kind) {
+		return Directories{}, domain.Fail("INVALID_ARGUMENT", "Invalid resource listing kind")
+	}
 	m.mu.Lock()
 	r := m.runtimes[id]
 	if r == nil {
@@ -51,14 +63,17 @@ func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Dir
 	}
 	page := Directories{Revision: revision, Items: []Directory{}}
 	scope := id + "\x00" + revision + "\x00"
+	if kind != "" {
+		scope += kind + "\x00"
+	}
 	if path == "" {
-		return allowedDirectoryPage(ctx, instance, scope, cursor, page)
+		return allowedDirectoryPage(ctx, instance, scope, cursor, kind, page)
 	}
 	_, rel, err := config.DirectoryBoundary(instance, path)
 	if err != nil {
 		return page, err
 	}
-	root, err := config.OpenAllowedDirectory(instance, path)
+	root, err := config.OpenDirectory(ctx, instance, path)
 	if err != nil {
 		return page, err
 	}
@@ -68,22 +83,53 @@ func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Dir
 		return page, directoryUnavailable()
 	}
 	defer file.Close()
+	dir, ok := file.(fs.ReadDirFile)
+	if !ok {
+		return page, directoryUnavailable()
+	}
 	info, err := file.Stat()
 	if err != nil {
 		return page, directoryUnavailable()
 	}
-	path = filepath.Clean(path)
+	if !config.IsResourcePath(path) {
+		path = filepath.Clean(path)
+	}
 	page.Path = &path
 	configuredID := config.ConfiguredDirectoryIDs(instance)
 	page.ConfiguredRootID = configuredID(path)
 	if rel != "." {
 		parent := filepath.Dir(path)
+		if config.IsResourcePath(path) {
+			parent = path[:strings.LastIndexByte(path, '/')]
+		}
 		page.ParentPath = &parent
 	}
 	scope += path + "\x00" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
 	offset, err := directoryOffset(cursor, scope)
 	if err != nil {
 		return page, err
+	}
+	if kind != "" {
+		items, err := resource.List(ctx, root, ".", kind, offset, directoryPageSize)
+		if err != nil {
+			return page, directoryUnavailable()
+		}
+		for _, item := range items.Entries {
+			child := childPath(path, item.Name)
+			entry := Directory{Name: item.Name, Path: child, Kind: item.Kind, SizeBytes: item.SizeBytes}
+			if item.Kind == "directory" {
+				entry.ConfiguredRootID = configuredID(child)
+				entry.Available = readableDirectory(root, item.Name)
+			} else {
+				// 文件已返回属性；列目录时不打开媒体正文，真正读取时再校验权限。
+				entry.Available = true
+			}
+			page.Items = append(page.Items, entry)
+		}
+		if items.NextOffset != nil {
+			page.NextCursor = directoryCursor(scope, *items.NextOffset)
+		}
+		return page, nil
 	}
 	// Both allocation and the amount of skipped work are bounded. File entries
 	// count toward a page but are never returned to the administrator.
@@ -92,13 +138,13 @@ func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Dir
 			return page, err
 		}
 		n := min(directoryPageSize, offset-skipped)
-		entries, err := file.ReadDir(n)
+		entries, err := dir.ReadDir(n)
 		skipped += len(entries)
 		if err != nil || len(entries) == 0 {
 			return page, expiredDirectoryCursor()
 		}
 	}
-	entries, err := file.ReadDir(directoryPageSize)
+	entries, err := dir.ReadDir(directoryPageSize)
 	if err != nil && err != io.EOF {
 		return page, directoryUnavailable()
 	}
@@ -108,13 +154,13 @@ func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Dir
 		}
 		isDir := entry.IsDir()
 		if entry.Type()&os.ModeSymlink != 0 {
-			info, err := root.Stat(entry.Name())
+			info, err := fs.Stat(root, entry.Name())
 			isDir = err == nil && info.IsDir()
 		}
 		if !isDir {
 			continue
 		}
-		child := filepath.Join(path, entry.Name())
+		child := childPath(path, entry.Name())
 		if config.ValidateDirectoryPath(child) != nil {
 			continue
 		}
@@ -126,7 +172,14 @@ func (m *Manager) Directories(ctx context.Context, id, path, cursor string) (Dir
 	return page, nil
 }
 
-func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, cursor string, page Directories) (Directories, error) {
+func childPath(parent, name string) string {
+	if config.IsResourcePath(parent) {
+		return parent + "/" + name
+	}
+	return filepath.Join(parent, name)
+}
+
+func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, cursor, kind string, page Directories) (Directories, error) {
 	offset, err := directoryOffset(cursor, scope)
 	if err != nil {
 		return page, err
@@ -135,21 +188,33 @@ func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, 
 	if offset > len(paths) {
 		return page, expiredDirectoryCursor()
 	}
+	if kind == "file" {
+		return page, nil
+	}
 	end := min(len(paths), offset+directoryPageSize)
 	configuredID := config.ConfiguredDirectoryIDs(instance)
 	for _, path := range paths[offset:end] {
 		if err := ctx.Err(); err != nil {
 			return page, err
 		}
-		path = filepath.Clean(path)
+		name := filepath.Base(path)
+		if config.IsResourcePath(path) {
+			name = path[strings.LastIndexByte(path, '/')+1:]
+		} else {
+			path = filepath.Clean(path)
+		}
 		available := false
 		if config.ValidateDirectoryPath(path) == nil {
-			if root, err := os.OpenRoot(path); err == nil {
+			if root, err := config.OpenDirectory(ctx, instance, path); err == nil {
 				available = readableDirectory(root, ".")
 				root.Close()
 			}
 		}
-		page.Items = append(page.Items, Directory{Name: filepath.Base(path), Path: path, Available: available, ConfiguredRootID: configuredID(path)})
+		item := Directory{Name: name, Path: path, Available: available, ConfiguredRootID: configuredID(path)}
+		if kind != "" {
+			item.Kind = "directory"
+		}
+		page.Items = append(page.Items, item)
 	}
 	if end < len(paths) {
 		page.NextCursor = directoryCursor(scope, end)
@@ -157,18 +222,17 @@ func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, 
 	return page, nil
 }
 
-func readableDirectory(root *os.Root, name string) bool {
-	child, err := root.OpenRoot(name)
-	if err != nil {
-		return false
-	}
-	defer child.Close()
-	file, err := child.Open(".")
+func readableDirectory(root fs.FS, name string) bool {
+	file, err := root.Open(name)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	_, err = file.ReadDir(1)
+	dir, ok := file.(fs.ReadDirFile)
+	if !ok {
+		return false
+	}
+	_, err = dir.ReadDir(1)
 	return err == nil || err == io.EOF
 }
 

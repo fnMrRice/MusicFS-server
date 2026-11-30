@@ -74,12 +74,15 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 				if enabled && err == nil {
 					roots := make([]sourceaccess.RootConfig, 0, len(instance.Config.MusicRoots))
 					for _, root := range instance.Config.MusicRoots {
-						boundary, boundaryErr := config.RootBoundary(instance, root.Path)
+						b, boundaryErr := config.BindDirectory(instance, root.Path)
 						if boundaryErr != nil {
 							err = boundaryErr
 							break
 						}
-						roots = append(roots, sourceaccess.RootConfig{ID: root.ID, Path: root.Path, Boundary: boundary})
+						roots = append(roots, sourceaccess.RootConfig{ID: root.ID, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory})
+						if b.Location.Protocol != "file" {
+							r.StableHash = false
+						}
 					}
 					if err == nil {
 						var stateDir string

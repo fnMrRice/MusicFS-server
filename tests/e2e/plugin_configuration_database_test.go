@@ -2,23 +2,31 @@ package e2e_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestDatabaseConfiguredLocalDirectoryWorkflow(t *testing.T) {
-	databaseConfiguredLocalDirectory(t, config.StorageConfig{})
+	databaseConfiguredLocalDirectory(t, config.StorageConfig{}, false)
+}
+
+func TestResourceLocationDirectoryWorkflow(t *testing.T) {
+	databaseConfiguredLocalDirectory(t, config.StorageConfig{}, true)
 }
 
 func TestPostgresConfiguredLocalDirectoryWorkflow(t *testing.T) {
-	databaseConfiguredLocalDirectory(t, config.StorageConfig{Backend: "postgres", Options: testkit.PostgresOptions(t)})
+	databaseConfiguredLocalDirectory(t, config.StorageConfig{Backend: "postgres", Options: testkit.PostgresOptions(t)}, false)
 }
 
-func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig) {
+func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig, useLocation bool) {
 	t.Helper()
 	music := t.TempDir()
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
@@ -31,6 +39,12 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 	cfg, base := yamlServiceConfig(t)
 	cfg.Storage = storage
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: build(t, "musicfs-plugin-local"), Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Permissions: &config.Permissions{ReadDirectories: []string{music}}}}}}
+	selected := music
+	if useLocation {
+		cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
+		cfg.Plugins[0].Instances[0].Permissions = nil
+		selected = "resource://music"
+	}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
 	original, err := os.ReadFile(path)
@@ -47,7 +61,26 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 	if storage.Backend == "postgres" && !bytes.Contains(raw, []byte("musicfs.plugin.storage.postgres")) {
 		t.Fatal("server did not report the configured PostgreSQL backend")
 	}
-	op := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/configuration", map[string]any{"musicRoots": []config.MusicRoot{{ID: "music", Name: "Music", Path: music}}})
+	if useLocation {
+		var catalog plugincontrol.Snapshot
+		if err := json.Unmarshal(raw, &catalog); err != nil {
+			t.Fatal(err)
+		}
+		declared := map[string]string{}
+		for _, p := range catalog.Items {
+			if p.Plugin != nil && len(p.Plugin.Features) == 1 && p.Plugin.Features[0] == resource.Feature && p.Builtin != nil {
+				declared[p.Plugin.Name] = strings.Join(p.Builtin.Capabilities, ",")
+			}
+		}
+		if declared["本地文件读取"] != "file" || declared["NAS文件读取"] != "smb,nfs" {
+			t.Fatalf("wrong resource plugins: %v", declared)
+		}
+		status, raw, _ := c.request(t, "GET", "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories", nil, "")
+		if status != 200 || !bytes.Contains(raw, []byte(selected)) {
+			t.Fatalf("missing authorized location: %d %s", status, raw)
+		}
+	}
+	op := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/configuration", map[string]any{"musicRoots": []config.MusicRoot{{ID: "music", Name: "Music", Path: selected}}})
 	waitLibraryOperation(t, c, op.ID)
 	tracks := scanProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "database-initial-scan")
 	if len(tracks) != 1 {

@@ -23,6 +23,9 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 		roots := map[string]sourceaccess.RootConfig{}
 		if r.Worker != nil && r.Worker.Access != nil {
 			for _, root := range r.Worker.Access.Roots() {
+				if root.Location.Protocol != "" && root.Location.Protocol != "file" {
+					continue
+				}
 				roots[root.ID] = root
 			}
 		}
@@ -48,7 +51,11 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 							if root.ID != id {
 								continue
 							}
-							if access, err := sourceaccess.New([]sourceaccess.RootConfig{{ID: id, Path: root.Path}}); err == nil {
+							b, err := config.BindDirectory(instance, root.Path)
+							if err != nil || b.Location.Protocol != "file" {
+								continue
+							}
+							if access, err := sourceaccess.New([]sourceaccess.RootConfig{{ID: id, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory}}); err == nil {
 								roots[id] = access.Roots()[0]
 							}
 						}

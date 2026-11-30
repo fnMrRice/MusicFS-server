@@ -13,14 +13,18 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audiocodecs"
 )
 
 type RootConfig struct {
-	Boundary         string `json:"-"`
-	ID               string `json:"id"`
-	Path             string `json:"path"`
-	ExpectedIdentity string `json:"expectedIdentity"`
+	Reader           resource.Plugin   `json:"-"`
+	Location         resource.Location `json:"-"`
+	Subdirectory     string            `json:"-"`
+	Boundary         string            `json:"-"`
+	ID               string            `json:"id"`
+	Path             string            `json:"path"`
+	ExpectedIdentity string            `json:"expectedIdentity"`
 }
 type Scope struct{ UserID, InstanceID, TaskID, AssetID string }
 type grant struct {
@@ -36,32 +40,35 @@ type Access struct {
 }
 
 func New(roots []RootConfig) (*Access, error) {
-	return NewWithFormats(roots, audiocodecs.DefaultRegistry())
+	return NewContext(context.Background(), roots)
+}
+
+func NewContext(ctx context.Context, roots []RootConfig) (*Access, error) {
+	return newAccess(ctx, roots, audiocodecs.DefaultRegistry())
 }
 
 // NewWithFormats 为当前来源注入插件识别注册表，避免扫描器固定支持的格式。
 func NewWithFormats(roots []RootConfig, formats *audioformat.Registry) (*Access, error) {
+	return newAccess(context.Background(), roots, formats)
+}
+
+func newAccess(ctx context.Context, roots []RootConfig, formats *audioformat.Registry) (*Access, error) {
 	a := &Access{roots: make(map[string]RootConfig), grants: make(map[string]grant), formats: formats}
 	for _, cfg := range roots {
-		if cfg.ID == "" || !filepath.IsAbs(cfg.Path) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if cfg.ID == "" || (!cfg.Remote() && !filepath.IsAbs(cfg.Path)) {
 			return nil, fmt.Errorf("ACCESS_DENIED: root must have an ID and absolute path")
 		}
 		if _, ok := a.roots[cfg.ID]; ok {
 			return nil, fmt.Errorf("ACCESS_DENIED: duplicate root ID")
 		}
-		r, err := openConfiguredRoot(cfg)
+		identity, err := configuredIdentity(ctx, cfg)
 		if err != nil {
-			return nil, fmt.Errorf("SOURCE_OFFLINE: root unavailable")
-		}
-		f, err := r.Open(".")
-		if err != nil {
-			r.Close()
-			return nil, fmt.Errorf("SOURCE_OFFLINE: root identity unavailable")
-		}
-		identity, err := fileIdentity(f)
-		f.Close()
-		r.Close()
-		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			return nil, fmt.Errorf("SOURCE_OFFLINE: root identity unavailable")
 		}
 		if cfg.ExpectedIdentity != "" && cfg.ExpectedIdentity != identity {
@@ -81,10 +88,17 @@ func (a *Access) Roots() []RootConfig {
 	return result
 }
 
+func (a *Access) RemoteRoot(id string) bool {
+	return a.roots[id].Remote()
+}
+
 func (a *Access) openRoot(id string) (*os.Root, error) {
 	cfg, ok := a.roots[id]
 	if !ok {
 		return nil, fmt.Errorf("ACCESS_DENIED: unknown root")
+	}
+	if cfg.Remote() {
+		return nil, fmt.Errorf("UNSUPPORTED: this operation requires a local file root")
 	}
 	r, err := openConfiguredRoot(cfg)
 	if err != nil {
@@ -120,7 +134,10 @@ func (a *Access) openPath(rootID, path string) (*os.File, error) {
 	return f, nil
 }
 
-func (a *Access) openFile(rootID, path, indexedVersion string) (*Handle, error) {
+func (a *Access) openFile(ctx context.Context, rootID, path, indexedVersion string) (*Handle, error) {
+	if cfg := a.roots[rootID]; cfg.Remote() {
+		return a.openRemoteFile(ctx, cfg, path, indexedVersion)
+	}
 	f, err := a.openPath(rootID, path)
 	if err != nil {
 		return nil, err
@@ -135,8 +152,11 @@ func (a *Access) openFile(rootID, path, indexedVersion string) (*Handle, error) 
 	return h, nil
 }
 
-func (a *Access) open(rootID, path, version string) (*Handle, error) {
-	h, err := a.openFile(rootID, path, "")
+func (a *Access) open(ctx context.Context, rootID, path, version string) (*Handle, error) {
+	if cfg := a.roots[rootID]; cfg.Remote() {
+		return a.openRemoteFile(ctx, cfg, path, version)
+	}
+	h, err := a.openFile(ctx, rootID, path, "")
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +194,7 @@ func (a *Access) OpenIndexed(ctx context.Context, scope Scope, rootID, path, ind
 	if scope.UserID == "" || scope.InstanceID == "" || scope.TaskID == "" || indexedVersion == "" {
 		return nil, fmt.Errorf("ACCESS_DENIED: invalid indexed source scope")
 	}
-	h, err := a.openFile(rootID, path, indexedVersion)
+	h, err := a.openFile(ctx, rootID, path, indexedVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +204,14 @@ func (a *Access) OpenIndexed(ctx context.Context, scope Scope, rootID, path, ind
 
 // CheckIndexedFile 确认索引路径仍可访问。Windows 曲目详情使用最近一次扫描的版本。
 func (a *Access) CheckIndexedFile(rootID, path, version string) error {
+	return a.CheckIndexedFileContext(context.Background(), rootID, path, version)
+}
+
+func (a *Access) CheckIndexedFileContext(ctx context.Context, rootID, path, version string) error {
+	if cfg := a.roots[rootID]; cfg.Remote() {
+		_, err := a.inspectRemote(ctx, cfg, path, version)
+		return err
+	}
 	if runtime.GOOS == "windows" {
 		f, err := a.openPath(rootID, path)
 		if err != nil {
@@ -196,7 +224,7 @@ func (a *Access) CheckIndexedFile(rootID, path, version string) error {
 		}
 		return nil
 	}
-	h, err := a.open(rootID, path, version)
+	h, err := a.open(ctx, rootID, path, version)
 	if err != nil {
 		return err
 	}
@@ -204,7 +232,14 @@ func (a *Access) CheckIndexedFile(rootID, path, version string) error {
 }
 
 func (a *Access) Inspect(rootID, path string) (pluginproto.Entry, error) {
-	f, err := a.open(rootID, path, "")
+	return a.inspect(context.Background(), rootID, path, "")
+}
+
+func (a *Access) inspect(ctx context.Context, rootID, path, version string) (pluginproto.Entry, error) {
+	if cfg := a.roots[rootID]; cfg.Remote() {
+		return a.inspectRemote(ctx, cfg, path, version)
+	}
+	f, err := a.open(ctx, rootID, path, version)
 	if err != nil {
 		return pluginproto.Entry{}, err
 	}
@@ -213,14 +248,17 @@ func (a *Access) Inspect(rootID, path string) (pluginproto.Entry, error) {
 }
 
 func (a *Access) Register(scope Scope, rootID, path, version string, ttl time.Duration) (pluginproto.Resource, error) {
+	return a.RegisterContext(context.Background(), scope, rootID, path, version, ttl)
+}
+
+func (a *Access) RegisterContext(ctx context.Context, scope Scope, rootID, path, version string, ttl time.Duration) (pluginproto.Resource, error) {
 	if scope.UserID == "" || scope.InstanceID == "" || scope.TaskID == "" || ttl <= 0 || ttl > time.Hour {
 		return pluginproto.Resource{}, fmt.Errorf("ACCESS_DENIED: invalid resource scope")
 	}
-	f, err := a.open(rootID, path, version)
+	entry, err := a.inspect(ctx, rootID, path, version)
 	if err != nil {
 		return pluginproto.Resource{}, err
 	}
-	defer f.Close()
 	var random [24]byte
 	if _, err = rand.Read(random[:]); err != nil {
 		return pluginproto.Resource{}, err
@@ -236,8 +274,8 @@ func (a *Access) Register(scope Scope, rootID, path, version string, ttl time.Du
 	if len(a.grants) >= 4096 {
 		return pluginproto.Resource{}, fmt.Errorf("RATE_LIMITED: resource limit reached")
 	}
-	a.grants[id] = grant{scope: scope, rootID: rootID, path: path, version: f.Entry.ObservedVersion, expires: time.Now().Add(ttl)}
-	return pluginproto.Resource{ResourceRef: id, RootID: rootID, RelativePath: path, ObservedVersion: f.Entry.ObservedVersion, SizeBytes: f.Entry.SizeBytes, MIME: f.Entry.MIME, Range: true}, nil
+	a.grants[id] = grant{scope: scope, rootID: rootID, path: path, version: entry.ObservedVersion, expires: time.Now().Add(ttl)}
+	return pluginproto.Resource{ResourceRef: id, RootID: rootID, RelativePath: path, ObservedVersion: entry.ObservedVersion, SizeBytes: entry.SizeBytes, MIME: entry.MIME, Range: true}, nil
 }
 
 func (a *Access) Open(ctx context.Context, scope Scope, ref string) (*Handle, error) {
@@ -250,7 +288,7 @@ func (a *Access) Open(ctx context.Context, scope Scope, ref string) (*Handle, er
 	if !ok || g.scope != scope || time.Now().After(g.expires) {
 		return nil, fmt.Errorf("ACCESS_DENIED: resource unavailable")
 	}
-	f, err := a.open(g.rootID, g.path, g.version)
+	f, err := a.open(ctx, g.rootID, g.path, g.version)
 	if err != nil {
 		return nil, err
 	}
@@ -270,12 +308,13 @@ func (a *Access) Revoke(taskID string) {
 
 type Handle struct {
 	*os.File
-	metadataMu   sync.Mutex
-	Entry        pluginproto.Entry
-	rootID, path string
-	stop         func() bool
-	checkPath    func() error
-	formats      *audioformat.Registry
+	metadataMu     sync.Mutex
+	Entry          pluginproto.Entry
+	rootID, path   string
+	stop           func() bool
+	checkPath      func() error
+	formats        *audioformat.Registry
+	removeSnapshot func() error
 }
 
 func (h *Handle) Close() error {
@@ -287,7 +326,14 @@ func (h *Handle) Close() error {
 func (h *Handle) closeFile() error {
 	h.metadataMu.Lock()
 	defer h.metadataMu.Unlock()
-	return h.File.Close()
+	err := h.File.Close()
+	if cleanup := h.removeSnapshot; cleanup != nil {
+		h.removeSnapshot = nil
+		if cleanupErr := cleanup(); err == nil {
+			err = cleanupErr
+		}
+	}
+	return err
 }
 
 // Windows File.Stat reads the native handle without the I/O lock used by Read.
@@ -309,6 +355,11 @@ func (h *Handle) Validate() error {
 func (h *Handle) VerifyIndexedVersion() error {
 	h.metadataMu.Lock()
 	defer h.metadataMu.Unlock()
+	if h.removeSnapshot != nil {
+		// NAS 快照按索引的字节摘要验证后才交给调用方，读取期间仅持有只读句柄。
+		_, err := h.File.Stat()
+		return err
+	}
 	entry, err := describe(h.File, h.rootID, h.path, h.formats)
 	if err != nil {
 		return err

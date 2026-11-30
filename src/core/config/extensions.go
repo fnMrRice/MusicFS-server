@@ -49,6 +49,7 @@ func SameStartupSettings(a, b Config) bool {
 		b.Storage.Backend = "sqlite"
 	}
 	return a.DataRoot == b.DataRoot && a.MediaRoot == b.MediaRoot && a.CacheRoot == b.CacheRoot &&
+		reflect.DeepEqual(a.ResourceLocations, b.ResourceLocations) &&
 		reflect.DeepEqual(a.Storage, b.Storage) &&
 		reflect.DeepEqual(a.Logging.normalized(a.DataRoot), b.Logging.normalized(b.DataRoot))
 }

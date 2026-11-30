@@ -31,7 +31,7 @@ func (s *Store) saveLocalSettings(ctx context.Context, change Change) (Operation
 	if err := s.checkDisk(); err != nil {
 		return Operation{}, err
 	}
-	_, settings, err := prepareLocalSettings(s.document.Config, change)
+	_, settings, err := prepareLocalSettings(ctx, s.document.Config, change)
 	if err != nil {
 		return Operation{}, err
 	}
