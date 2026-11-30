@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
@@ -19,8 +18,7 @@ import (
 
 func TestOnlineDownloadDirectoryHTTP(t *testing.T) {
 	_, store, _ := libraryHTTP(t)
-	repo := &memoryAuth{sessions: map[string]auth.Session{}}
-	server := api.New(api.Options{Auth: auth.New(repo, testToken, []string{origin}, time.Hour), SecureCookie: true})
+	server := api.New(api.Options{Auth: auth.New(testToken, []string{origin}), SecureCookie: true})
 	cache := t.TempDir()
 	deployment := config.Config{WebRoot: t.TempDir(), DataRoot: t.TempDir()}
 	player, err := playback.New(t.Context(), store, nil, nil, playback.Config{CacheRoot: cache,
@@ -30,7 +28,7 @@ func TestOnlineDownloadDirectoryHTTP(t *testing.T) {
 	}
 	t.Cleanup(player.Close)
 	server.RegisterPlayback(player)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	call := func(method, body string, signedIn, csrf bool, status int) onlinecache.DirectorySettings {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/v1/admin/online-download-directory", strings.NewReader(body))
@@ -40,7 +38,6 @@ func TestOnlineDownloadDirectoryHTTP(t *testing.T) {
 		}
 		if csrf {
 			r.Header.Set("Origin", origin)
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
@@ -96,14 +93,4 @@ func TestOnlineDownloadDirectoryHTTP(t *testing.T) {
 	if call("PUT", string(body), true, true, 200) != saved || call("PUT", reset, true, true, 200) != initial {
 		t.Fatal("repeat save or reset returned a different directory")
 	}
-	stored, err := repo.FindAuth(t.Context(), auth.Digest(cookie.Value))
-	if err != nil {
-		t.Fatal(err)
-	}
-	stored.User.Role = "user"
-	if err := repo.SaveAuth(t.Context(), stored); err != nil {
-		t.Fatal(err)
-	}
-	call("GET", "", true, false, 403)
-	call("PUT", string(body), true, true, 403)
 }

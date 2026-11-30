@@ -10,7 +10,7 @@ import (
 // 官方实现仅在此处装配，其他实现注册同一工厂契约即可参与运行。
 func init() {
 	if err := RegisterAudioFactory("musicfs.plugin.decoder.ffmpeg", AudioFactory{Processing: true, Cleanup: audioffmpeg.CleanupCodecOutputs, Create: func(ctx context.Context, c config.Config, p config.Plugin, i config.Instance) (AudioInstance, error) {
-		processor, err := audioffmpeg.NewProcessor(ctx, audioffmpeg.Config{Builtin: p.InProcess(), InstanceID: i.InstanceID, FFmpegPath: i.Config.FFmpegPath, FFprobePath: i.Config.FFprobePath, WorkerPath: p.Executable, WorkerArgs: p.Args, WorkerSHA256: pluginChecksum(p), WorkDir: c.DataRoot, MaxConcurrent: c.MaxProcessing, DSPChain: c.AudioDSP.Chain, DSPPlugins: c.AudioDSP.Plugins, OutputLayout: c.AudioChannels.OutputLayout, DisableEffects: !c.AudioDSP.Enabled, DisableChannelMix: !c.AudioChannels.Enabled})
+		processor, err := audioffmpeg.NewProcessor(ctx, audioffmpeg.Config{Builtin: p.InProcess(), InstanceID: i.InstanceID, FFmpegPath: i.Config.FFmpegPath, FFprobePath: i.Config.FFprobePath, WorkerPath: p.Executable, WorkerArgs: p.Args, WorkerSHA256: pluginChecksum(p), WorkDir: c.DataRoot, MaxConcurrent: c.MaxProcessing, DisableEffects: true, DisableChannelMix: true})
 		if err != nil {
 			return AudioInstance{}, err
 		}

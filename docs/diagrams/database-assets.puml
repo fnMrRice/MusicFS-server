@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 来源、资产与识别证据（迁移 045）
+title MusicFS 数据库 · 来源、资产与识别证据（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -14,6 +14,14 @@ skinparam ArrowColor #6487AB
 skinparam packageStyle rectangle
 skinparam backgroundColor #FFFFFF
 package "来源、资产与识别证据 · 完整字段" {
+entity "在线下载任务\nonline_downloads" as online_downloads {
+    id : TEXT [PK1]
+  * lookup_key : TEXT
+  * owner : TEXT
+  * plugin_id : TEXT
+  * source_id : TEXT [FK]
+  * document : TEXT
+}
 entity "来源观测\ntracks" as tracks {
     id : TEXT [PK1]
   * owner : TEXT
@@ -113,6 +121,7 @@ entity "媒体发布阶段\nmedia_publications" as media_publications <<跨域�
     id : TEXT [PK1]
 }
 }
+online_downloads --> tracks : "source_id / CASCADE"
 asset_evidence --> source_assets : "asset_id"
 hash_jobs --> source_assets : "asset_id"
 hash_conflicts --> asset_evidence : "verified_evidence_id"

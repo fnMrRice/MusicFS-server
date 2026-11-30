@@ -184,7 +184,7 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 			c.Plugins[i].Instances[j].Enabled = false
 		}
 	}
-	c.AdminToken = domain.NewID() // Validation only: AdminToken is excluded from YAML.
+	c.AccessToken = domain.NewID() // Validation only: AccessToken is excluded from YAML.
 	if err = c.Validate(); err != nil {
 		return err
 	}

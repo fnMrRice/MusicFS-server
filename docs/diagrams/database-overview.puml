@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库核心关系\n基于工作区迁移 001—045
+title MusicFS 数据库核心关系\n基于工作区迁移 001—055
 top to bottom direction
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -115,7 +115,7 @@ package "作品与本地副本" as WorkGroup #F4ECFF {
   }
 }
 
-package "用户歌单" as PlaylistGroup #E9F8F8 {
+package "曲库歌单" as PlaylistGroup #E9F8F8 {
   entity "personal_playlists\n普通歌单定义与绑定" as Playlist {
     * id : TEXT <<PK>>
     --

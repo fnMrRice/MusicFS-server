@@ -3,21 +3,20 @@ package api
 import (
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 )
 
 func (s *Server) registerDownloadDirectory(service *playback.Service) {
 	const path = "/api/v1/admin/online-download-directory"
-	s.Handle("GET "+path, true, false, requireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("GET "+path, true, false, func(w http.ResponseWriter, r *http.Request) error {
 		directory, err := service.DownloadDirectory()
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, directory)
-	}))
-	s.Handle("PUT "+path, true, true, requireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	})
+	s.Handle("PUT "+path, true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var body struct {
 			Path *string `json:"path"`
 		}
@@ -32,5 +31,5 @@ func (s *Server) registerDownloadDirectory(service *playback.Service) {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, directory)
-	}))
+	})
 }

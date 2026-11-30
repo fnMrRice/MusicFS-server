@@ -32,7 +32,7 @@ func TestRealVBRMetadataEvidenceDoesNotBlockOriginalPlayback(t *testing.T) {
 	}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	track := scanNCM(t, c)["VBR 中文.mp3"]
 	if track.Asset == nil || track.Asset.BitrateBps == nil || *track.Asset.BitrateBps <= 0 || track.Asset.BitrateOrigin == nil || track.Asset.HashStatus != "unknown" || track.Asset.FileSHA512 != nil || track.Asset.HashComputedAt != nil {
 		t.Fatalf("real metadata evidence incomplete or invented a hash: %+v", track.Asset)

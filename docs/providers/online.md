@@ -37,7 +37,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 ## 查询接口
 
-以下接口均需要 MusicFS 登录 Cookie。所有 ID 是平台不透明编号，不能使用 URL 或服务器文件路径。未知实例和其他用户实例统一404。参数区分大小写，未知或重复参数、非法类型和超过限制均400。
+以下接口均需要 MusicFS 登录 Cookie。所有 ID 是平台不透明编号，不能使用 URL 或服务器文件路径。未知实例和失效的实例统一404。参数区分大小写，未知或重复参数、非法类型和超过限制均400。
 
 | 方法与路径（均以 `/api/v1` 开头） | 输入 | 返回 |
 | --- | --- | --- |
@@ -48,19 +48,19 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 | GET `/online-instances/{id}/albums/{externalId}/tracks` | limit默认20、1—50；可选cursor | `kind=tracks`的页；游标绑定本次专辑完整观察摘要，最后一页truncated表明观察不完整 |
 | GET `/online-instances/{id}/artists/{externalId}/albums` | limit默认20、1—50；可选cursor | `kind=albums`的页，保留上游专辑顺序，不固定远端快照 |
 | GET `/online-instances/{id}/artists/{externalId}/tracks` | limit默认20、1—50；可选cursor | `kind=tracks`的页，固定上游hot排序，不固定远端快照 |
-| POST `/online-instances/{id}/tracks/lookup` | `externalIds` 数组，1—50项；允许Origin和CSRF，无幂等键 | 保持输入顺序与重复，缺失逐项`NOT_FOUND`；只使用一次上游批量详情请求 |
+| POST `/online-instances/{id}/tracks/lookup` | `externalIds` 数组，1—50项；允许Origin，无幂等键 | 保持输入顺序与重复，缺失逐项`NOT_FOUND`；只使用一次上游批量详情请求 |
 | GET `/online-instances/{id}/recommendations` | limit默认20、1—50 | 推荐歌单、观测时间和120秒有效期。网易云在日推可用时返回账号的日推歌单及 `personalized=true`，当前无下一页 |
 | GET `/online-instances/{id}/daily-songs` | limit 默认 50，范围 1—50 | 供声明 `recommendations.tracks` 的实例返回当前账号的推荐曲目。网易云通过推荐歌单接口提供日推 |
 | GET `/online-instances/{id}/playlists/{externalId}` | 可访问的歌单编号，含网易云当前账号自建的私密歌单 | 条目、`complete/consistency/metadataDigest/observedAt` |
 | GET `/online-instances/{id}/playlists/{externalId}/tracks` | limit默认20、1—50；可选cursor | 按位置返回来源 ID、标题、歌手、时长及可选的逐曲封面 `items[].track.coverUrl`，缺失曲目保留占位 |
-| POST `/source-refs/lookup` | `sources` 是1—50项个人歌单`SourceRef`；允许Origin和CSRF，无幂等键 | 本地`SourceTrack`或远程来源及资料；顺序、重复和单项错误保留，不遍历整个曲库 |
-| POST `/online-instances/{id}/tracks/{externalId}/resolve` | `{}`；另需允许Origin和CSRF，无幂等键 | 具备 `stream.resolve` 的来源返回用于播放的曲目身份；未实现的来源返回415 UNSUPPORTED，不返回上游音频地址 |
+| POST `/source-refs/lookup` | `sources` 是1—50项个人歌单`SourceRef`；允许Origin，无幂等键 | 本地`SourceTrack`或远程来源及资料；顺序、重复和单项错误保留，不遍历整个曲库 |
+| POST `/online-instances/{id}/tracks/{externalId}/resolve` | `{}`；另需允许Origin，无幂等键 | 具备 `stream.resolve` 的来源返回用于播放的曲目身份；未实现的来源返回415 UNSUPPORTED，不返回上游音频地址 |
 
-搜索游标绑定用户、实例、平台账号、登录代次、kind、规范查询和 limit；有效期5分钟，过期返回 `CURSOR_EXPIRED`，进程重启后签名失效。伪造、跨实例或改查询使用返回 `INVALID_ARGUMENT`。游标不固定远端快照；调用方须检查 `nextCursor` 和 `truncated`。歌单曲目分页另绑定本次完整条目观测摘要；观测改变须刷新首屏，不拼接新旧结果。
+搜索游标绑定曲库、实例、平台账号、登录代次、kind、规范查询和 limit；有效期5分钟，过期返回 `CURSOR_EXPIRED`，进程重启后签名失效。伪造、跨实例或改查询使用返回 `INVALID_ARGUMENT`。游标不固定远端快照；调用方须检查 `nextCursor` 和 `truncated`。歌单曲目分页另绑定本次完整条目观测摘要；观测改变须刷新首屏，不拼接新旧结果。
 
 专辑和歌手外部身份必须与实例ID一起使用，不能仅按同名合并。歌单含可空创建者和封面；专辑含歌手、曲目数、封面，歌手含作品计数和头像。图像引用只保留插件 `resources.imageHosts` 声明主机的 HTTPS 地址，拒绝用户信息、端口、查询串和片段；Server 不会据此后台抓取文件。内置 Web 的 CSP 从受信任装配工厂的有效图片声明生成，远端 Worker 响应和 HTTP 请求不能扩大图片来源；独立部署的 Web 需同步自己的 CSP。专辑／歌手详情与关联作品的三条分页均已提供接口，仍不代表 Web 已经接入详情页面。专辑与歌单分页成员摘要忽略封面 CDN 域名轮换，避免同一观察被误判为集合变化。
 
-来源引用批量展示先按当前用户查询，未知和其他用户来源均为`NOT_FOUND`；在线条目按实例分组，一组一次批量调用，不逐首访问上游。在线离线、禁用、限流等错误保留在对应条目，不影响本地条目。资料是当前读取值，不声称与过去的个人歌单快照具有相同修订。本人歌单`GET /playlists?q=...`同时支持Unicode小写后的名称包含匹配；过滤作用于完整本人歌单集，沿用`after` ID键集分页，实时更新可能影响后续页，改变关键词时应从第一页开始。
+来源引用批量展示先按曲库查询，未知和失效的来源均为`NOT_FOUND`；在线条目按实例分组，一组一次批量调用，不逐首访问上游。在线离线、禁用、限流等错误保留在对应条目，不影响本地条目。资料是当前读取值，不声称与过去的个人歌单快照具有相同修订。本人歌单`GET /playlists?q=...`同时支持Unicode小写后的名称包含匹配；过滤作用于完整本人歌单集，沿用`after` ID键集分页，实时更新可能影响后续页，改变关键词时应从第一页开始。
 
 曲目 `metadataDigest` 是规范元数据的摘要，不能当作音频资产版本、文件 SHA-512 或识别证据。`playbackAvailability=unknown`，`sourceUrl` 是固定平台资料页。接口不返回 SourceAsset、streamUrl、请求私密头或播放SDK句柄，不把目录preview当作完整裸流。
 
@@ -76,7 +76,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 宿主同时最多4个在线查询，每次最多10秒；超额返回429和秒单位的 `retryAfter/Retry-After`，不创建无界等待。每个工作进程允许2个普通查询并发，平台网络请求共用每秒一次的准入限制。已打开的音频流独立读取和关闭，每个工作进程最多打开2条流，每条流按偏移顺序读取。上游429/业务限流会维持冷却，不隐藏重试；调用方应按提示有界重试。断连或取消传递到工作进程请求。
 
-网络仅使用程序固定的 HTTPS 主机与路径，校验DNS公网地址、固定已校验目标连接并验证TLS，不跟随重定向、不继承代理/Cookie和账号环境。正式入口不能通过配置或RPC替换测试Transport。程序仍是管理员选择的受信任本地可执行文件，进程生命周期隔离不等于操作系统网络/文件沙箱。
+网络仅使用程序固定的 HTTPS 主机与路径，校验DNS公网地址、固定已校验目标连接并验证TLS，不跟随重定向、不继承代理/Cookie和账号环境。正式入口不能通过配置或RPC替换测试Transport。程序仍是部署者选择的受信任本地可执行文件，进程生命周期隔离不等于操作系统网络/文件沙箱。
 
 离线为503 SOURCE_OFFLINE，上游异常为503 TEMPORARY_FAILURE，当前未实现能力为415 UNSUPPORTED，平台未登录或待校验为403 PLATFORM_AUTH_REQUIRED；不会退出 MusicFS 会话。公开错误不携带上游原始正文、网络地址参数或账号秘密；已有本地曲库和播放流程保持独立。
 
@@ -88,4 +88,4 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 停用只保存开关，当前实例继续接收查询，已准入请求与整项歌单同步照常执行；重启 Server 后才返回 `PLUGIN_DISABLED`。旧 drain/force 参数不排空或取消在线请求。配置修改仍可排空重建；同步从运行校验、上游观测到快照发布或失败记录共用一次任务租约，正常退出须回收这些资源。
 
-重启前重新启用可撤销停用意图，不因此更换健康 Worker 或运行代次。实际启动或配置重建才产生新的运行代次，旧运行时不能借用新代次准入。保存停用不清理当前推荐缓存和共享请求；实际运行变化只清理目标实例，迟到旧结果不能覆盖新资料，重启后已禁用或进程死亡的实例不把旧成功缓存标成可用。`GET /api/v1/control` 的 `musicfs.control.v1` WebSocket 通过 Cookie/Origin 和首帧 CSRF 鉴权后提供 `capabilities.changed` 事件，首连及重连会收到当前修订，调用方据此重新读取实例和能力列表；事件本身不携带部署路径或完整配置，连接规则见[控制协议](../contracts/control-channel.md)。
+重启前重新启用可撤销停用意图，不因此更换健康 Worker 或运行代次。实际启动或配置重建才产生新的运行代次，旧运行时不能借用新代次准入。保存停用不清理当前推荐缓存和共享请求；实际运行变化只清理目标实例，迟到旧结果不能覆盖新资料，重启后已禁用或进程死亡的实例不把旧成功缓存标成可用。`GET /api/v1/control` 的 `musicfs.control.v1` WebSocket 通过 Cookie/Origin 和auth 首帧 鉴权后提供 `capabilities.changed` 事件，首连及重连会收到当前修订，调用方据此重新读取实例和能力列表；事件本身不携带部署路径或完整配置，连接规则见[控制协议](../contracts/control-channel.md)。

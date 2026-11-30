@@ -43,7 +43,7 @@ func (p neteaseLinkTransport) RoundTrip(r *http.Request) (*http.Response, error)
 
 func TestAddingAccountTrackToLinkedPlaylist(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	const instance = "7fe223d0-a3bd-5e87-87f8-305dc26d9041"
 	upstream := neteaseLinkTransport{make(chan string, 3)}
 	client, err := onlineplugins.New(online.Netease, online.Scope{UserID: "admin", InstanceID: instance}, onlineplugins.Options{Transport: testkit.OnlineAccountTransport(upstream)})
@@ -69,7 +69,6 @@ func TestAddingAccountTrackToLinkedPlaylist(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "test-linked-playlist")
 		w := httptest.NewRecorder()

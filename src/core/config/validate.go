@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
-	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -20,28 +19,6 @@ func (c Config) Validate() error {
 	}
 	if err := c.Storage.Validate(); err != nil {
 		return err
-	}
-	if err := c.AudioDSP.Validate(); err != nil {
-		return err
-	}
-	if err := c.AudioChannels.Validate(); err != nil {
-		return err
-	}
-	if c.AudioDSP.Enabled && len(c.AudioDSP.Chain) > 0 || c.AudioChannels.RequiresProcessing() {
-		ready := false
-		for _, plugin := range c.Plugins {
-			if pluginconfig.ProcessesAudio(plugin.PluginID) {
-				if c.AudioChannels.RequiresProcessing() && !plugin.InProcess() {
-					return errors.New("surround output requires builtin audio execution")
-				}
-				for _, instance := range plugin.Instances {
-					ready = ready || plugin.CanStart(instance)
-				}
-			}
-		}
-		if !ready {
-			return errors.New("configured DSP or surround output requires an enabled audio instance")
-		}
 	}
 	if c.ConfigVersion != 1 {
 		return errors.New("configVersion must be 1")
@@ -56,8 +33,8 @@ func (c Config) Validate() error {
 	}
 	ip := net.ParseIP(host)
 	loopback := ip != nil && ip.IsLoopback()
-	if len(c.AdminToken) < 24 {
-		return errors.New("administrator credential must have at least 24 characters")
+	if len(c.AccessToken) < 24 || len(c.AccessToken) > 4096 || strings.ContainsAny(c.AccessToken, " \t\r\n") {
+		return errors.New("access token must be 24 to 4096 bytes without whitespace")
 	}
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		return errors.New("tlsCert and tlsKey must be set together")
@@ -68,7 +45,7 @@ func (c Config) Validate() error {
 	if c.TLSCert == "" && (!loopback || !c.AllowLoopbackHTTP) {
 		return errors.New("HTTP requires explicit loopback-only configuration; otherwise configure TLS")
 	}
-	if c.MaxSessions < 1 || c.MaxSessions > 128 || c.MaxProcessing < 1 || c.MaxProcessing > 8 || c.MaxCacheBytes < 1<<20 || c.SessionTTLSeconds < 60 || c.SessionTTLSeconds > 86400 {
+	if c.MaxSessions < 1 || c.MaxSessions > 128 || c.MaxProcessing < 1 || c.MaxProcessing > 8 || c.MaxCacheBytes < 1<<20 {
 		return errors.New("invalid resource limits")
 	}
 	if c.Hashing.MaxConcurrent < 1 || c.Hashing.MaxConcurrent > 4 || c.Hashing.BytesPerSecond < 1<<16 || c.Hashing.BytesPerSecond > 1<<30 {
@@ -165,9 +142,6 @@ func (c Config) validatePlugins(writable []string) error {
 			}
 		}
 		for _, instance := range plugin.Instances {
-			if instance.OwnerUserID != "" && (OnlinePlatform(plugin.PluginID) == "" || !pluginproto.OnlineIdentity(instance.OwnerUserID)) {
-				return errors.New("ownerUserId requires an online plugin and a valid user identity")
-			}
 			if instance.Permissions != nil {
 				if !pluginconfig.SupportsDirectories(plugin.PluginID) || len(instance.Permissions.ReadDirectories) > 256 {
 					return errors.New("invalid filesystem permissions")

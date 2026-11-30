@@ -49,11 +49,9 @@ type Range struct {
 	Growing bool  `json:"growing,omitempty"`
 }
 type Processing struct {
-	Type       string             `json:"type"`
-	GainDB     float64            `json:"gainDb"`
-	Version    string             `json:"version"`
-	Execution  string             `json:"execution"`
-	Parameters map[string]float64 `json:"parameters,omitempty"`
+	Type      string `json:"type"`
+	Version   string `json:"version"`
+	Execution string `json:"execution"`
 }
 type Description struct {
 	SourceTrackID        string        `json:"sourceTrackId"`

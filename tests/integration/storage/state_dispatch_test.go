@@ -54,7 +54,7 @@ plugins:
         enabled: false
         config: {}
 `
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"})
+	doc, err := config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 	if err != nil {
 		t.Fatal(err)
 	}

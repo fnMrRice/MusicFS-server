@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
@@ -17,7 +16,7 @@ func matchingRevision(revision *int64) error {
 }
 
 func (s *Server) registerMatchingMutations(service matchingAPI) {
-	s.Handle("POST /api/v1/matching/links", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/matching/links", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision  *int64                  `json:"expectedRevision"`
 			SourceTrackIDs    []string                `json:"sourceTrackIds"`
@@ -37,13 +36,13 @@ func (s *Server) registerMatchingMutations(service matchingAPI) {
 		} else if err := matchingSourceIDs(input.SourceTrackIDs); err != nil {
 			return err
 		}
-		result, err := service.ManualLink(r.Context(), session.User.ID, matching.LinkRequest{ExpectedRevision: *input.ExpectedRevision, SourceTrackIDs: input.SourceTrackIDs, Selection: input.Selection, TargetRecordingID: input.TargetRecordingID}, r.Header.Get("Idempotency-Key"))
+		result, err := service.ManualLink(r.Context(), domain.LibraryScope, matching.LinkRequest{ExpectedRevision: *input.ExpectedRevision, SourceTrackIDs: input.SourceTrackIDs, Selection: input.Selection, TargetRecordingID: input.TargetRecordingID}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/matching/unlinks", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/matching/unlinks", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`
 			SourceTrackID    string `json:"sourceTrackId"`
@@ -54,13 +53,13 @@ func (s *Server) registerMatchingMutations(service matchingAPI) {
 		if err := matchingRevision(input.ExpectedRevision); err != nil {
 			return err
 		}
-		result, err := service.Unlink(r.Context(), session.User.ID, matching.UnlinkRequest{ExpectedRevision: *input.ExpectedRevision, SourceTrackID: input.SourceTrackID}, r.Header.Get("Idempotency-Key"))
+		result, err := service.Unlink(r.Context(), domain.LibraryScope, matching.UnlinkRequest{ExpectedRevision: *input.ExpectedRevision, SourceTrackID: input.SourceTrackID}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/matching/splits", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/matching/splits", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64   `json:"expectedRevision"`
 			RecordingID      string   `json:"recordingId"`
@@ -75,13 +74,13 @@ func (s *Server) registerMatchingMutations(service matchingAPI) {
 		if err := matchingSourceIDs(input.SourceTrackIDs); err != nil {
 			return err
 		}
-		result, err := service.Split(r.Context(), session.User.ID, matching.SplitRequest{ExpectedRevision: *input.ExpectedRevision, RecordingID: input.RecordingID, SourceTrackIDs: input.SourceTrackIDs}, r.Header.Get("Idempotency-Key"))
+		result, err := service.Split(r.Context(), domain.LibraryScope, matching.SplitRequest{ExpectedRevision: *input.ExpectedRevision, RecordingID: input.RecordingID, SourceTrackIDs: input.SourceTrackIDs}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/matching/exclusions", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/matching/exclusions", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision   *int64 `json:"expectedRevision"`
 			LeftSourceTrackID  string `json:"leftSourceTrackId"`
@@ -97,7 +96,7 @@ func (s *Server) registerMatchingMutations(service matchingAPI) {
 		if input.Excluded == nil {
 			return domain.Fail("INVALID_ARGUMENT", "An explicit excluded decision is required")
 		}
-		result, err := service.SetExclusion(r.Context(), session.User.ID, matching.ExclusionRequest{ExpectedRevision: *input.ExpectedRevision, LeftSourceTrackID: input.LeftSourceTrackID, RightSourceTrackID: input.RightSourceTrackID, Excluded: *input.Excluded}, r.Header.Get("Idempotency-Key"))
+		result, err := service.SetExclusion(r.Context(), domain.LibraryScope, matching.ExclusionRequest{ExpectedRevision: *input.ExpectedRevision, LeftSourceTrackID: input.LeftSourceTrackID, RightSourceTrackID: input.RightSourceTrackID, Excluded: *input.Excluded}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

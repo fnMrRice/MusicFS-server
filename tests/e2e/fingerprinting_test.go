@@ -96,7 +96,7 @@ func TestYAMLFingerprintsActualToolsMediaAuthorizationAndPlayback(t *testing.T) 
 	t.Run("enabled", func(t *testing.T) {
 		cfg, base := configuration(t)
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		if len(tracks) != 4 {
 			t.Fatalf("expected 4 sources, got %d", len(tracks))
@@ -215,7 +215,7 @@ func TestYAMLFingerprintsActualToolsMediaAuthorizationAndPlayback(t *testing.T) 
 				cfg.Fingerprinting.FpcalcSHA256 = strings.Repeat("0", 64)
 			}
 			startNCMServer(t, cfg, base)
-			c := login(t, base, cfg.AdminToken)
+			c := login(t, base, cfg.AccessToken)
 			tracks := scanNCM(t, c)
 			code, raw, _ := c.request(t, "POST", "/api/v1/source-tracks/"+tracks["source.wav"].ID+"/fingerprint-jobs", map[string]int64{"startMs": 0, "durationMs": 10000}, "fingerprint-disabled")
 			if code != 415 || !bytes.Contains(raw, []byte("UNSUPPORTED")) {

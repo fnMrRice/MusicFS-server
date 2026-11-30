@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
@@ -19,12 +18,12 @@ type enrichmentAPI interface {
 }
 
 func (s *Server) RegisterEnrichment(service enrichmentAPI) {
-	s.Handle("GET /api/v1/scraper-instances", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/scraper-instances", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, http.StatusOK, struct {
 			Items []enrichment.Instance `json:"items"`
-		}{service.Instances(r.Context(), session.User.ID)})
+		}{service.Instances(r.Context(), domain.LibraryScope)})
 	})
-	s.Handle("POST /api/v1/metadata-jobs", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/metadata-jobs", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input metadataJobInput
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -38,7 +37,7 @@ func (s *Server) RegisterEnrichment(service enrichmentAPI) {
 		if input.Query != nil {
 			request.Query = &enrichment.Query{Title: input.Query.Title, Artists: input.Query.Artists}
 		}
-		job, merged, err := service.Submit(r.Context(), session.User.ID, request, r.Header.Get("Idempotency-Key"))
+		job, merged, err := service.Submit(r.Context(), domain.LibraryScope, request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
@@ -47,24 +46,24 @@ func (s *Server) RegisterEnrichment(service enrichmentAPI) {
 			Merged bool   `json:"merged"`
 		}{job.JobID, merged})
 	})
-	s.Handle("GET /api/v1/metadata-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		job, err := service.Get(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/metadata-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		job, err := service.Get(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, job)
 	})
-	s.Handle("POST /api/v1/metadata-jobs/{id}/cancel", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/metadata-jobs/{id}/cancel", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		if err := DecodeJSON(w, r, &struct{}{}); err != nil {
 			return err
 		}
-		job, err := service.Cancel(r.Context(), session.User.ID, r.PathValue("id"))
+		job, err := service.Cancel(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, job)
 	})
-	s.Handle("POST /api/v1/metadata-candidates/{id}/apply", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/metadata-candidates/{id}/apply", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`
 		}
@@ -74,7 +73,7 @@ func (s *Server) RegisterEnrichment(service enrichmentAPI) {
 		if input.ExpectedRevision == nil || *input.ExpectedRevision < 0 {
 			return domain.Fail("INVALID_ARGUMENT", "Expected media revision is required")
 		}
-		selection, err := service.Apply(r.Context(), session.User.ID, r.PathValue("id"), *input.ExpectedRevision, r.Header.Get("Idempotency-Key"))
+		selection, err := service.Apply(r.Context(), domain.LibraryScope, r.PathValue("id"), *input.ExpectedRevision, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

@@ -17,7 +17,7 @@ import (
 
 func TestDefaultSourceHTTPRequiredChoiceRevisionAndGroupedResult(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	server.RegisterMatching(matching.New(store, nil, standard.Plugin{}))
 	ctx := t.Context()
 	provider := "316664dc-7106-5acd-8df7-88c9d0d9baef"
@@ -53,7 +53,6 @@ func TestDefaultSourceHTTPRequiredChoiceRevisionAndGroupedResult(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -77,7 +76,7 @@ func TestDefaultSourceHTTPRequiredChoiceRevisionAndGroupedResult(t *testing.T) {
 		mutate          func(*http.Request)
 	}{
 		{"anonymous", valid, "default-http-change", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, "default-http-change", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, "default-http-change", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, "default-http-change", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"no-key", valid, "", 400, nil},
 		{"missing-revision", fmt.Sprintf(`{"recordingId":%q,"sourceTrackId":null}`, *linked.RecordingID), "default-http-change", 400, nil},

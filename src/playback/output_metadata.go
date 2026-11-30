@@ -10,13 +10,15 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audiocodecs"
 )
 
-func (p *preparedInput) inspectOriginalProfile(ctx context.Context, track *library.Track) error {
+func (p *preparedInput) inspectOriginalProfile(ctx context.Context, track *library.Track, transcoding bool) error {
 	if track.MIME == "audio/wav" {
-		return inspectWave(p.path, track, &p.profile)
+		if err := inspectWave(p.path, track, &p.profile); err == nil || !transcoding {
+			return err
+		}
 	}
 	if track.MIME == "audio/flac" {
 		info, err := audiocodecs.InspectNative("audio/flac", p.path, p.size)
-		if err != nil {
+		if err != nil && !transcoding {
 			return err
 		}
 		p.profile.Channels = info.Channels

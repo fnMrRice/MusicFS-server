@@ -85,7 +85,7 @@ func TestSourceTrackDetailsUsesOwnedPluginObservationAndRejectsStaleFiles(t *tes
 	service := library.New(store, jobs.New(store), []library.Runtime{{ID: instance, Owner: "admin", Worker: worker}}, nil)
 	server, _ := testServer()
 	server.RegisterLibrary(service)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	request := func(id string, authenticated bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/source-tracks/"+id+"/details", nil)
 		if authenticated {

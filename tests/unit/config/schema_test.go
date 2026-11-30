@@ -80,7 +80,7 @@ func TestOfficialYAMLExampleMatchesLoaderAndSchema(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "official-example-test-credential-only")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "official-example-test-credential-only")
 	path := filepath.Join(testkit.RepositoryRoot(), "configs", "server.example.yaml")
 	raw, err := os.ReadFile(path)
 	if err != nil {

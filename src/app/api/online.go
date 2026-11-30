@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlinehost"
 )
@@ -16,31 +15,31 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 	s.registerOnlineDisplay(service)
 	s.registerOnlineEntities(service)
 	s.registerOnlinePlaylists(service)
-	s.Handle("GET /api/v1/online-instances/{id}/download-qualities", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/download-qualities", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		options, err := service.DownloadQualities(r.Context(), session.User.ID, r.PathValue("id"))
+		options, err := service.DownloadQualities(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, options)
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/tracks/{externalId}/details", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/tracks/{externalId}/details", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		details, err := service.TrackDetails(r.Context(), session.User.ID, r.PathValue("id"), r.PathValue("externalId"))
+		details, err := service.TrackDetails(r.Context(), domain.LibraryScope, r.PathValue("id"), r.PathValue("externalId"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, details)
 	})
-	s.Handle("GET /api/v1/online-instances", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		items, err := service.Instances(r.Context(), session.User.ID)
+		items, err := service.Instances(r.Context(), domain.LibraryScope)
 		if err != nil {
 			return err
 		}
@@ -48,7 +47,7 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 			Items []onlinehost.Instance `json:"items"`
 		}{items})
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/search", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/search", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "q", "kind", "limit", "cursor")
 		if err != nil {
 			return err
@@ -57,23 +56,23 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.Search(r.Context(), session.User.ID, r.PathValue("id"), online.SearchRequest{Kind: query.Get("kind"), Query: query.Get("q"), Limit: limit, Cursor: query.Get("cursor")})
+		page, err := service.Search(r.Context(), domain.LibraryScope, r.PathValue("id"), online.SearchRequest{Kind: query.Get("kind"), Query: query.Get("q"), Limit: limit, Cursor: query.Get("cursor")})
 		if err != nil {
 			return err
 		}
-		return s.writeOnlineSearchPage(w, r, session.User.ID, page)
+		return s.writeOnlineSearchPage(w, r, domain.LibraryScope, page)
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/tracks/{externalId}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/tracks/{externalId}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		track, err := service.Metadata(r.Context(), session.User.ID, r.PathValue("id"), r.PathValue("externalId"))
+		track, err := service.Metadata(r.Context(), domain.LibraryScope, r.PathValue("id"), r.PathValue("externalId"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, track)
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/playlists/{externalId}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/playlists/{externalId}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "refresh")
 		if err != nil {
 			return err
@@ -82,13 +81,13 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.BrowsePlaylist(r.Context(), session.User.ID, r.PathValue("id"), r.PathValue("externalId"), refresh)
+		page, err := service.BrowsePlaylist(r.Context(), domain.LibraryScope, r.PathValue("id"), r.PathValue("externalId"), refresh)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/recommendations", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/recommendations", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "limit")
 		if err != nil {
 			return err
@@ -97,13 +96,13 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.PublicRecommendations(r.Context(), session.User.ID, r.PathValue("id"), limit)
+		page, err := service.PublicRecommendations(r.Context(), domain.LibraryScope, r.PathValue("id"), limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/online-instances/{id}/daily-songs", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-instances/{id}/daily-songs", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "limit")
 		if err != nil {
 			return err
@@ -112,11 +111,11 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.DailySongs(r.Context(), session.User.ID, r.PathValue("id"), limit)
+		page, err := service.DailySongs(r.Context(), domain.LibraryScope, r.PathValue("id"), limit)
 		if err != nil {
 			return err
 		}
-		downloads, err := s.pageDownloads(r, session.User.ID, externalTrackIDs(page.Tracks))
+		downloads, err := s.pageDownloads(r, domain.LibraryScope, externalTrackIDs(page.Tracks))
 		if err != nil {
 			return err
 		}
@@ -125,7 +124,7 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 			pageDownloads
 		}{page, downloads})
 	})
-	s.Handle("POST /api/v1/online-instances/{id}/tracks/{externalId}/resolve", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/online-instances/{id}/tracks/{externalId}/resolve", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
@@ -133,7 +132,7 @@ func (s *Server) RegisterOnline(service *onlinehost.Service) {
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		track, err := service.Resolve(r.Context(), session.User.ID, r.PathValue("id"), r.PathValue("externalId"))
+		track, err := service.Resolve(r.Context(), domain.LibraryScope, r.PathValue("id"), r.PathValue("externalId"))
 		if err != nil {
 			return err
 		}

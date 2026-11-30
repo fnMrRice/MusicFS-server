@@ -7,13 +7,13 @@
 | 帧、握手、来源、音频与本地刮削 | [公共 Schema](protocol.schema.json) · [消息样本](fixtures/) |
 | 在线来源描述与账号 | [在线来源 Schema](online.schema.json) · [账号 Schema](account.schema.json) · [账号作用域](account.md) |
 | 目录来源身份 | [目录身份与重新绑定](directory-identity.md) |
-| 专用工作进程 | [DSP 帧协议](../../../plugins/dsp-plugins.md) · [存储后端协议](../../../plugins/storage-plugins.md) |
+| 专用工作进程 | [存储后端协议](../../../plugins/storage-plugins.md) |
 
 ## 帧与握手
 
 - 每帧以 `Content-Length: <UTF-8 正文字节数>\r\n\r\n` 开头，后跟一个 JSON 请求、响应或取消通知。单帧最多 1 MiB，每页最多 200 项。外部进程的 stdout 专用于协议，英文诊断写 stderr。音频、PCM、图片等正文使用二进制通道。
 - 宿主请求的 ID 前缀为 `h-`，Worker 请求为 `w-`。协议不接受 batch。帧间 EOF 表示对端结束，帧内 EOF 表示协议失败。握手与调用均有截止时间，取消或超时通过关闭受控通道唤醒读取。
-- `host.hello` 绑定实例 UUID、配置修订和本次随机 nonce。响应须回显 `instanceId` 与 nonce，并在清单中声明 `protocolVersion=1.0`。每个角色实例使用独立 Worker，用户和账号取自固定的启动上下文。
+- `host.hello` 绑定实例 UUID、配置修订和本次随机 nonce。响应须回显 `instanceId` 与 nonce，并在清单中声明 `protocolVersion=1.0`。每个角色实例使用独立 Worker，曲库范围和平台授权实例取自固定的启动上下文。
 - 清单中的 `pluginVersion` 为至多 128 字符的有效 SemVer。宿主分别校验协议、插件发行版本和配置修订。管理接口优先返回有效握手版本，未取得握手结果时使用[随包版本声明](../../../../sdk/bundledplugin/releases.go)。
 
 ## 身份、能力与展示
@@ -48,7 +48,7 @@ Manifest 的 `configuration` 为插件提供的导入选项声明；不支持导
 
 观测字段中必需但可为 `null` 的 `bitrateMode` 与 `providerSha512`：模式仅接受 `cbr/vbr/unknown`，摘要必须是 128 个小写十六进制字符。`bitrateBps` 仅接受正整数或 `null`，质量档位不能作为数值。Provider 的摘要与码率属于申报证据，不能自行声明 `verified` 或选择 `bitrateOrigin`；Host 单独记录其实际探测来源，并将证据绑定到当前资产、版本、扫描代次和算法配置。未知值须显式发送 `null`。
 
-`track.details` 能力使用 `provider.trackDetails`，请求为 `ResolveRequest`，结果为插件提供的 `TrackDetails` 有序纯文本分组。在线版本使用 `provider.online.trackDetails` 与 `OnlineReference`。宿主只在曲目所有者和来源实例权限校验后调用；本地详情额外校验当前文件版本。此详情接口允许用户查看自己来源内的相对路径和根标识，仍不暴露服务器绝对路径。结构、上限与错误语义见[来源曲目详情](../../../library/source-track-details.md)。
+`track.details` 能力使用 `provider.trackDetails`，请求为 `ResolveRequest`，结果为插件提供的 `TrackDetails` 有序纯文本分组。在线版本使用 `provider.online.trackDetails` 与 `OnlineReference`。宿主只在校验曲库内的来源实例后调用；本地详情额外校验当前文件版本。此详情接口允许用户查看来源内的相对路径和根标识，仍不暴露服务器绝对路径。结构、上限与错误语义见[来源曲目详情](../../../library/source-track-details.md)。
 
 ## 取消、错误与 Host 服务
 
@@ -62,15 +62,13 @@ Host 的 `host.entries` 返回固定根身份的 Entry 页；`host.state.get/com
 
 ## 音频处理
 
-音频 Worker 的 hello 额外接收已由 Host 探测的 capabilities。`audio.describe` 返回实际工具摘要、profile 和 PCM；`audio.prepare/start` 接收固定计划与 loopback input/output 任务通道。音频二进制由任务限定的 loopback HTTP 传输，不写入控制面。宿主注入的 FFmpeg 绝对路径和可执行文件摘要仅在受信任配置边界使用，不发送给 Web。取消仍使用统一取消通知；具体字段是插件内的 `gainDB`，HTTP 用户偏好是 `gainDb`，两者在边界显式转换。
+音频 Worker 的 hello 额外接收已由 Host 探测的 capabilities。`audio.describe` 返回实际工具摘要、profile 和 PCM；`audio.prepare/start` 接收固定计划与 loopback input/output 任务通道。音频二进制由任务限定的 loopback HTTP 传输，不写入控制面。宿主注入的 FFmpeg 绝对路径和可执行文件摘要仅在受信任配置边界使用，不发送给 Web。取消仍使用统一取消通知。
 
-`audio.prepare/start` 还可接收 `dspChain`（最多 15 个 `{name,version:1,params}` 节点）与 `dspPlugins`（最多 16 个外部可执行节点注册配置）。`disableEffects=true` 时跳过用户 gain、全部效果与外部节点，仅保留编解码及按开关执行的声道转换；`disableChannelMix=true` 进一步禁止声道插件和其历史链节点，宿主按来源选择输出档案，必要编码兼容适配由 FFmpeg 完成；否则用户 gain 位于首位，配置链按数组顺序执行。内建 `gain` 接受唯一的 `gainDB` 参数，范围 -96—12 dB；`bypass` 不接受参数。外部节点配置包含 `name/executable/sha256` 和可选 `args/timeoutMs`，宿主解析绝对路径并验证摘要，名称不能覆盖内建节点；这些执行配置属于受信任部署边界，不发送给 Web。
+服务端调用音频 Worker 时始终设置 `disableEffects=true` 和 `disableChannelMix=true`。Worker 只完成必要的编解码及输出格式适配。
 
-安装包的 `release.json` 记录官方 FFmpeg Worker 的实现版本，Host 对其 pluginId 与 pluginVersion 作精确匹配。旧版本在发送音频请求前被拒绝，不因配置链为空而放宽。`plan.profile` 包含实际目标码率：MP3 立体声使用 `mp3-<kbit/s>`、单声道使用 `mp3-mono-<kbit/s>`，Opus 的非默认目标使用 `opus-<布局>-<bit/s>`；Host 与 Worker 从同一 ID 解析确切编码参数，动态 Opus ID 的码率后缀必须等于描述中的 `bitrateBps`。范围与默认值见[音频处理](../../../playback/audio-processing.md)。内置 equalizer/compressor/reverb 支持有状态及多声道处理，定位从曲首重建后裁切；声道转换位于效果链前，具体见[效果与布局](../../../plugins/dsp-effects.md)。Server 与显式外部音频 Worker 必须配套升级；其他 Provider/NCM/Scraper 的 Worker 版本不因本扩展改变。
+安装包的 `release.json` 记录官方 FFmpeg Worker 的实现版本，Host 对其 pluginId 与 pluginVersion 作精确匹配。旧版本在发送音频请求前被拒绝。`plan.profile` 包含实际目标码率：MP3 立体声使用 `mp3-<kbit/s>`、单声道使用 `mp3-mono-<kbit/s>`，Opus 的非默认目标使用 `opus-<布局>-<bit/s>`；Host 与 Worker 从同一 ID 解析确切编码参数，动态 Opus ID 的码率后缀必须等于描述中的 `bitrateBps`。范围与默认值见[音频处理](../../../playback/audio-processing.md)。Server 与显式外部音频 Worker 必须配套升级；其他 Provider/NCM/Scraper 的 Worker 版本不因本扩展改变。
 
-`plan.decodeOutput` 可省略以沿用 `pcm_f32le`，也可指定 `pcm_s16le`。实际解码输出使用 WAV 携带原声道掩码，整数 PCM 在进入 DSP 前适配为 float32；此字段不改变播放编码 profile。`capabilities.decodeOutputs` 声明实际可用的 PCM 输出，`transcodeFormats` 声明显式转码支持的格式。`audio.decode` 与 `audio.transcode` 使用 `AudioCodecRequest`：前者只接受两种 PCM，后者接受 MP3、FLAC、Opus/WebM 或 WAV；两者均不执行播放 DSP，正文通过任务通道传输。`maxOutputBytes` 在宿主与 Worker 两端校验，上限为 1 GiB，SDK 调用省略时为 256 MiB；随机读取结果由任务临时文件承载，关闭、取消或错误时回收，不能改写来源文件。完整链式语义见[音频编解码插件](../../../plugins/audio-codecs.md)。
-
-外部 DSP 使用独立的 [DSP v1 二进制帧协议](../../../plugins/dsp-plugins.md)，不是 JSON-RPC 子方法；PCM 不进入控制协议。外部节点仍必须声明并遵守 `f32le/48000/stereo`、无状态、保持帧数和时标、零延迟与无追加尾音；多声道输出拒绝使用这些节点。新内置效果使用直接 Go 接口，不改变外部帧协议。宿主检查握手、身份、有限数值和时标，超时或取消回收进程；任意图、动态库加载与自动旁路仍不支持。
+`plan.decodeOutput` 可省略以沿用 `pcm_f32le`，也可指定 `pcm_s16le`。实际解码输出使用 WAV 携带原声道掩码；此字段不改变播放编码 profile。`capabilities.decodeOutputs` 声明实际可用的 PCM 输出，`transcodeFormats` 声明显式转码支持的格式。`audio.decode` 与 `audio.transcode` 使用 `AudioCodecRequest`：前者只接受两种 PCM，后者接受 MP3、FLAC、Opus/WebM 或 WAV；两者均不执行播放 DSP，正文通过任务通道传输。`maxOutputBytes` 在宿主与 Worker 两端校验，上限为 1 GiB，SDK 调用省略时为 256 MiB；随机读取结果由任务临时文件承载，关闭、取消或错误时回收，不能改写来源文件。完整链式语义见[音频编解码插件](../../../plugins/audio-codecs.md)。
 
 Capabilities 的 `normalization` 明确报告是否具备指纹 PCM 规范化能力。`audio.normalize` 使用单独计划 `taskId/assetId/startMs/durationMs` 与宿主限定的输入、输出通道；起点范围为0—86400000毫秒，请求长度10000—120000毫秒，拒绝增益或其他 DSP 参数。输出固定为11025 Hz、单声道、s16le，规范化版本为 `s16le-mono-11025-floor-range-v1`，两端点按绝对样本位置向下量化。控制响应只含实际格式、样本起点/数量和解码器版本/摘要，不含 PCM 字节；宿主复核实际字节数、范围和工具身份。尾部不足请求长度不能补零扩窗，后续指纹质量判断与实际覆盖分开记录。
 

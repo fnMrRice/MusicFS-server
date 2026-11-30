@@ -4,18 +4,17 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 )
 
 func (s *Server) registerMatchingBulkMerge(service matchingAPI) {
-	s.Handle("POST /api/v1/matching/bulk-merge", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/matching/bulk-merge", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		request, err := readBulkMergeRequest(w, r)
 		if err != nil {
 			return err
 		}
-		result, err := service.BulkMerge(r.Context(), session.User.ID, request, r.Header.Get("Idempotency-Key"))
+		result, err := service.BulkMerge(r.Context(), domain.LibraryScope, request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

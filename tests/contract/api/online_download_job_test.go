@@ -112,7 +112,7 @@ func finishDownloadJob(t *testing.T, s *downloadjobs.Service, id string) downloa
 
 func TestOnlineDownloadJobHTTPAndLargeIdempotentBatch(t *testing.T) {
 	server, _ := testServer()
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	gate := make(chan struct{})
 	f := downloadFixture{binding: onlinehost.DownloadBinding{AccountID: "account", Revision: "v1", ConfigRevision: "cfg"}, save: func(ctx context.Context, id, quality string) (onlinecache.Version, error) {
 		select {
@@ -140,7 +140,7 @@ func TestOnlineDownloadJobHTTPAndLargeIdempotentBatch(t *testing.T) {
 		req.AddCookie(cookie)
 		req.Header.Set("Origin", origin)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-CSRF-Token", cs)
+		req.Header.Set("Origin", cs)
 		req.Header.Set("Idempotency-Key", key)
 		res := httptest.NewRecorder()
 		server.ServeHTTP(res, req)
@@ -167,26 +167,26 @@ func TestOnlineDownloadJobHTTPAndLargeIdempotentBatch(t *testing.T) {
 	ids[1] = "denied"
 	input := downloadjobs.Request{ExternalIDs: ids, Quality: "lossless", AccountID: "account", AccountRevision: "v1"}
 	call("POST", path, key, input, "", http.StatusForbidden)
-	call("POST", path, "", input, session.CSRFToken, http.StatusBadRequest)
+	call("POST", path, "", input, origin, http.StatusBadRequest)
 	stale := input
 	stale.AccountRevision = "old"
-	call("POST", path, key, stale, session.CSRFToken, http.StatusConflict)
+	call("POST", path, key, stale, origin, http.StatusConflict)
 	invalid := input
 	invalid.Quality = "unsupported"
-	call("POST", path, key, invalid, session.CSRFToken, http.StatusBadRequest)
-	first := call("POST", path, key, input, session.CSRFToken, http.StatusAccepted)
+	call("POST", path, key, invalid, origin, http.StatusBadRequest)
+	first := call("POST", path, key, input, origin, http.StatusAccepted)
 	if first.Total != 2 || first.State != "queued" {
 		t.Fatal(first)
 	}
 	if _, err := s.Get("different-owner", first.ID); err == nil {
 		t.Fatal("other owner read download receipt")
 	}
-	if next := call("POST", path, key, input, session.CSRFToken, http.StatusAccepted); next.ID != first.ID {
+	if next := call("POST", path, key, input, origin, http.StatusAccepted); next.ID != first.ID {
 		t.Fatal("idempotent replay started another job")
 	}
 	conflict := input
 	conflict.ExternalIDs = []string{"different"}
-	call("POST", path, key, conflict, session.CSRFToken, http.StatusConflict)
+	call("POST", path, key, conflict, origin, http.StatusConflict)
 	close(gate)
 	finishDownloadJob(t, s, first.ID)
 	result := call("GET", "/api/v1/online-download-jobs/"+first.ID, "", nil, "", http.StatusOK)

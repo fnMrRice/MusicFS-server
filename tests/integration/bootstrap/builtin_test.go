@@ -21,11 +21,10 @@ func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 		}
 		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: id, Enabled: true, Executable: filepath.Join(t.TempDir(), "must-not-exist.exe"), Instances: []config.Instance{instance}})
 	}
-	cookies := withSessions(t, &cfg)
 	base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 	defer stop()
 	var snapshot plugincontrol.Snapshot
-	if status := readJSON(t, base, "/api/v1/admin/plugins", cookies["admin"], &snapshot); status != 200 {
+	if status := readJSON(t, base, "/api/v1/admin/plugins", browserCookie(t, base, cfg.AccessToken), &snapshot); status != 200 {
 		t.Fatal(status)
 	}
 	seen := map[string]bool{}
@@ -35,9 +34,6 @@ func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 			if p.Storage.Mode != "builtin" || p.Storage.RuntimeState != "ready" {
 				t.Fatal("storage left the main process", p.Storage)
 			}
-			continue
-		}
-		if p.DSP != nil {
 			continue
 		}
 		if p.Execution != "builtin" {

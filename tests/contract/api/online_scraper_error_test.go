@@ -29,7 +29,7 @@ func TestOnlineScraperHTTPReportsPlatformStatus(t *testing.T) {
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			server, _ := testServer()
-			cookie, session := login(t, server)
+			cookie := login(t, server)
 			attempts := 0
 			client := &http.Client{Transport: lyricsTransport(func(req *http.Request) (*http.Response, error) {
 				attempts++
@@ -47,7 +47,6 @@ func TestOnlineScraperHTTPReportsPlatformStatus(t *testing.T) {
 			req := httptest.NewRequest("POST", "/api/v1/scrapers/musicfs.scraper.bangumi/search", strings.NewReader(`{"field":"albumDetails","query":{"album":"Music"}}`))
 			req.AddCookie(cookie)
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("X-CSRF-Token", session.CSRFToken)
 			req.Header.Set("Origin", origin)
 			w := httptest.NewRecorder()
 			server.ServeHTTP(w, req)

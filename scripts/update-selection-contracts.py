@@ -67,7 +67,7 @@ update_entries(schema_path, "$defs", {
 
 def post(operation, request, response, description, status="200", idempotent=True):
     result = {"operationId": operation, "description": description,
-              "parameters": [{"$ref": "#/components/parameters/CSRF"}],
+              "parameters": [],
               "requestBody": {"required": True, "content": {"application/json": {"schema": {"$ref": f"./http.schema.json#/$defs/{request}"}}}},
               "responses": {status: {"description": "成功", "content": {"application/json": {"schema": {"$ref": f"./http.schema.json#/$defs/{response}"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
     if idempotent:
@@ -79,7 +79,7 @@ def post(operation, request, response, description, status="200", idempotent=Tru
 
 paths = {
     "/source-tracks/selection": post("selectSourceTracks", "TrackSelection", "TrackSelectionResult", "播放队列按选择读取紧凑引用；只在真正需要播放清单时调用，不用于收藏、歌单或关联。整个选择在同一事务内校验来源、账号和修订。", idempotent=False),
-    "/me/favorites/batch": post("setFavoritesSelection", "FavoritesSelectionRequest", "FavoritesSelectionResult", "所选来源按规范曲目去重后原子收藏或取消收藏；一次最多20000行，先校验收藏总限额，失败不写入。保留原收藏时间和指定来源，affected为实际变化的曲目数，sourceTrackIds为全部所选代表来源ID，二者数量可能不同。", idempotent=False),
+    "/library/favorites/batch": post("setFavoritesSelection", "FavoritesSelectionRequest", "FavoritesSelectionResult", "所选来源按规范曲目去重后原子收藏或取消收藏；一次最多20000行，先校验收藏总限额，失败不写入。保留原收藏时间和指定来源，affected为实际变化的曲目数，sourceTrackIds为全部所选代表来源ID，二者数量可能不同。", idempotent=False),
     "/playlists/selection": post("createPlaylistSelection", "CreatePlaylistSelectionRequest", "PlaylistSelectionResult", "按选择原子新建个人歌单local绑定；只保存每行代表来源，最多10000条，要求幂等键。响应count为本次加入条数，不返回完整绑定。", "201"),
     "/playlists/{id}/selection": post("appendPlaylistSelection", "AppendPlaylistSelectionRequest", "PlaylistSelectionResult", "同一事务内按expectedRevision校验个人歌单并追加local绑定；保留现有绑定，检查绑定及条目上限。要求幂等键，响应count为本次加入条数。"),
 }

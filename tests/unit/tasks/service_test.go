@@ -57,7 +57,7 @@ func TestTaskCancellationWaitsForResourcesAndOutlivesRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	task, err := service.Cancel(ctx, "owner", "refresh")
 	cancel()
-	if err != nil || task.Status != "cancelling" || task.OwnerName != "owner" || task.ProviderName != "Local music" || task.Roots[0].Name != "Music" {
+	if err != nil || task.Status != "cancelling" || task.ProviderName != "Local music" || task.Roots[0].Name != "Music" {
 		t.Fatal("invalid cancelling task", task, err)
 	}
 	if _, err := service.Cancel(context.Background(), "owner", "refresh"); err != nil {

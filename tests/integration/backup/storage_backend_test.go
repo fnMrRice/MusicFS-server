@@ -50,7 +50,7 @@ func TestRealStorageWorkerBackupRestoresWithoutItsExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := config.Load(result.Configuration, map[string]string{"ADMIN_TOKEN": domain.NewID()})
+	cfg, err := config.Load(result.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
 	if err != nil || cfg.Storage.Backend != "sqlite" || len(cfg.AudioDSP.Plugins) != 0 || len(cfg.AudioDSP.Chain) != 0 {
 		t.Fatalf("unsafe restored runtime configuration: %+v %v", cfg.Storage, err)
 	}
@@ -102,7 +102,7 @@ func TestBackupUsesSelectedBackendAndRestoresWithoutExecutingIt(t *testing.T) {
 	if maintenanceCalls != 1 || runtimeCalls != 0 {
 		t.Fatalf("backup verification or restore invoked custom backend: maintenance=%d, runtime=%d", maintenanceCalls, runtimeCalls)
 	}
-	loaded, err := config.Load(restored.Configuration, map[string]string{"ADMIN_TOKEN": domain.NewID()})
+	loaded, err := config.Load(restored.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
 	if err != nil {
 		t.Fatal(err)
 	}

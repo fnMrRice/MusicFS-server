@@ -46,7 +46,7 @@ await writeFile(join(run, 'config.yaml'), config);
 const token = randomBytes(32).toString('hex');
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('MUSICFS_')));
 const child = spawn(resolve(binary), ['serve', '--config', join(run, 'config.yaml')], {
-  cwd: run, windowsHide: true, env: { ...env, MUSICFS_ADMIN_TOKEN: token }, stdio: ['ignore', 'ignore', 'pipe'],
+  cwd: run, windowsHide: true, env: { ...env, MUSICFS_ACCESS_TOKEN: token }, stdio: ['ignore', 'ignore', 'pipe'],
 });
 let stderr = '';
 child.stderr.on('data', b => { stderr = (stderr + b.toString()).slice(-12000); });
@@ -80,13 +80,13 @@ try {
     await delay(150);
   }
   assert.ok(ready, 'Server did not become ready: ' + stderr);
-  const login = await fetch(origin + '/api/v1/auth/session', { method: 'POST', headers: { Authorization: 'Bearer ' + token, Origin: origin } });
+  const login = await fetch(origin + '/api/v1/auth/status', { method: 'GET', headers: { Authorization: 'Bearer ' + token, Origin: origin } });
   assert.equal(login.status, 200, 'Isolated login failed');
   cookie = login.headers.getSetCookie().map(line => line.split(';')[0]).join('; ');
   assert.ok(cookie);
   let startCursor = suppliedCursor;
   let equivalent = false;
-  const fav = c => '/me/favorites?limit=100' + (c ? '&cursor=' + encodeURIComponent(c) : '');
+  const fav = c => '/library/favorites?limit=100' + (c ? '&cursor=' + encodeURIComponent(c) : '');
   async function favoritesPair(round) {
     let first;
     try { first = await request('favorites@' + cursor.position, fav(startCursor), round); }

@@ -1,19 +1,19 @@
 package api
 
 import (
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
 
 func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 	s.registerPlaylistSelection(service)
-	s.Handle("POST /api/v1/playlists", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/playlists", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input playlistInput
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -21,19 +21,19 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 		if input.Name == nil || input.Bindings == nil {
 			return playlists.Invalid()
 		}
-		result, err := service.CreatePlaylist(r.Context(), session.User.ID, playlists.CreatePlaylistRequest{Name: *input.Name, Bindings: *input.Bindings}, r.Header.Get("Idempotency-Key"))
+		result, err := service.CreatePlaylist(r.Context(), domain.LibraryScope, playlists.CreatePlaylistRequest{Name: *input.Name, Bindings: *input.Bindings}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, result)
 	})
-	s.Handle("GET /api/v1/playlists", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/playlists", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		page, err := remotePagination(r, false, true)
 		if err != nil {
 			return err
 		}
 		if personal.ValidKind(page.kind) {
-			p, err := service.Playlist(r.Context(), session.User.ID, page.kind)
+			p, err := service.Playlist(r.Context(), domain.LibraryScope, page.kind)
 			if err != nil {
 				return err
 			}
@@ -43,7 +43,7 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 			}
 			return WriteJSON(w, http.StatusOK, albumPage{items, nil})
 		}
-		items, err := service.SearchPlaylists(r.Context(), session.User.ID, page.query, page.after, page.limit+1)
+		items, err := service.SearchPlaylists(r.Context(), domain.LibraryScope, page.query, page.after, page.limit+1)
 		if err != nil {
 			return err
 		}
@@ -54,14 +54,14 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 		}
 		return WriteJSON(w, http.StatusOK, albumPage{items, next})
 	})
-	s.Handle("GET /api/v1/playlists/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		result, err := service.Playlist(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/playlists/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		result, err := service.Playlist(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("PUT /api/v1/playlists/{id}", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/playlists/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			playlistInput
 			Expected *int64 `json:"expectedRevision"`
@@ -72,13 +72,13 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 		if input.Name == nil || input.Bindings == nil || input.Expected == nil || *input.Expected < 1 {
 			return playlists.Invalid()
 		}
-		result, err := service.EditPlaylist(r.Context(), session.User.ID, r.PathValue("id"), playlists.EditPlaylistRequest{ExpectedRevision: *input.Expected, Name: *input.Name, Bindings: *input.Bindings}, r.Header.Get("Idempotency-Key"))
+		result, err := service.EditPlaylist(r.Context(), domain.LibraryScope, r.PathValue("id"), playlists.EditPlaylistRequest{ExpectedRevision: *input.Expected, Name: *input.Name, Bindings: *input.Bindings}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/playlists/{id}/rebuild", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/playlists/{id}/rebuild", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			Expected *int64 `json:"expectedRuleRevision"`
 		}
@@ -88,13 +88,13 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 		if input.Expected == nil || *input.Expected < 1 {
 			return playlists.Invalid()
 		}
-		result, err := service.RebuildPlaylist(r.Context(), session.User.ID, r.PathValue("id"), playlists.RebuildRequest{ExpectedRuleRevision: *input.Expected}, r.Header.Get("Idempotency-Key"))
+		result, err := service.RebuildPlaylist(r.Context(), domain.LibraryScope, r.PathValue("id"), playlists.RebuildRequest{ExpectedRuleRevision: *input.Expected}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, playlistSnapshotReceipt{result.PlaylistID, result.Revision, result.RuleRevision, result.HideRevision, result.MatchingRevision, result.Dependencies, result.NeedsConfirmation, result.CreatedAt})
 	})
-	s.Handle("GET /api/v1/playlists/{id}/snapshots/{revision}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/playlists/{id}/snapshots/{revision}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		revision, err := remoteInteger(r.PathValue("revision"), 1, 1<<63-1)
 		if err != nil {
 			return err
@@ -103,13 +103,13 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 		if err != nil {
 			return err
 		}
-		result, err := service.Page(r.Context(), session.User.ID, r.PathValue("id"), revision, page.offset, page.limit)
+		result, err := service.Page(r.Context(), domain.LibraryScope, r.PathValue("id"), revision, page.offset, page.limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("GET /api/v1/playlists/{id}/changes", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/playlists/{id}/changes", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		page, err := remotePagination(r, false)
 		if err != nil {
 			return err
@@ -121,7 +121,7 @@ func (s *Server) RegisterPlaylists(service *playlists.AggregateService) {
 				return err
 			}
 		}
-		items, err := service.PlaylistChanges(r.Context(), session.User.ID, r.PathValue("id"), after, page.limit+1)
+		items, err := service.PlaylistChanges(r.Context(), domain.LibraryScope, r.PathValue("id"), after, page.limit+1)
 		if err != nil {
 			return err
 		}

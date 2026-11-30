@@ -213,7 +213,7 @@ def update_openapi():
         base + "/tracks/{externalId}": "读取曲目元数据；Bilibili 接受规范 video:<BV>:<cid> 或 audio:<sid>，不要求平台账号。metadataDigest 不是音频资产版本，playbackAvailability 固定 unknown，sourceUrl 仅指官方资料页；读取元数据不读取音频正文。上游访问限制按结构化错误返回。",
         base + "/playlists/{externalId}": "读取一次 unversioned 观察，保留视频分 P、重复位置及 unavailable:<type>:<aid> 失效占位，最多10000项。Bilibili 接受 favorite:<media_id> 或 audio-menu:<menu_id>，不要求平台账号；占位不能作为可播放曲目。complete 不保证远端固定快照，也不自动导入曲库或删除本地条目。",
         base + "/playlists/{externalId}/tracks": "分页读取集合的完整观察，保留分 P、顺序、重复项与 NOT_FOUND 失效占位。Bilibili 使用匿名收藏夹/音频歌单命名空间；游标绑定实例、集合和五分钟内的内存快照。complete 描述整次观察，不能把当前页当作全部；读取不导入曲库、不读取音频正文。",
-        base + "/tracks/lookup": "只读 POST，按会话及 CSRF 校验。接受1..50个规范曲目或失效占位身份，保留顺序及重复；缺失和 unavailable:<type>:<aid> 逐项返回 NOT_FOUND。Bilibili 匿名来源无需平台账号；不接受任意网络地址，不返回音频 URL。",
+        base + "/tracks/lookup": "只读 POST，校验令牌或同源票据。接受1..50个规范曲目或失效占位身份，保留顺序及重复；缺失和 unavailable:<type>:<aid> 逐项返回 NOT_FOUND。Bilibili 匿名来源无需平台账号；不接受任意网络地址，不返回音频 URL。",
         base + "/tracks/{externalId}/details": "读取当前用户可见来源的只读插件详情。Bilibili 为匿名公开内容，其他平台检查账号及请求前后登录代次；字段仅用于纯文本展示，不授予音频资源。",
     }
     changes = {}
@@ -235,7 +235,7 @@ def update_openapi():
     imported["post"]["description"] = "记录明确导入意图，不访问远端音频。Bilibili 使用空 accountId 与规范 favorite:<media_id> / audio-menu:<menu_id>，其他平台固定当前已校验账号；不能借匿名来源指定其他账号。相同数字的两类 Bilibili 集合保持独立身份。"
     changes["/remote-playlists"] = imported
     resolve = paths[base + "/tracks/{externalId}/resolve"]
-    resolve["post"]["description"] = "按来源能力将公开完整音轨建立为本地 SourceTrack 描述，成功返回200；未支持或受限制内容返回结构化错误，不使用试看或视频混合流替代。Bilibili 当前仅交付公开独立音频。元数据查询、解析及创建播放会话不读取音频正文；GET stream 才按需代理读取。在线表示为 proxy/none，采样率、声道、长度未知时保留未知，不承诺 ETag、Range 或跨请求字节一致性。请求体为{}，校验会话、CSRF和Origin。"
+    resolve["post"]["description"] = "按来源能力将公开完整音轨建立为本地 SourceTrack 描述，成功返回200；未支持或受限制内容返回结构化错误，不使用试看或视频混合流替代。Bilibili 当前仅交付公开独立音频。元数据查询、解析及创建播放会话不读取音频正文；GET stream 才按需代理读取。在线表示为 proxy/none，采样率、声道、长度未知时保留未知，不承诺 ETag、Range 或跨请求字节一致性。请求体为{}，校验令牌或同源票据。"
     resolve["post"]["responses"]["200"] = {"description": "可用于播放协商的来源曲目", "content": {"application/json": {"schema": {"$ref": "./http.schema.json#/$defs/SourceTrack"}}}}
     changes[base + "/tracks/{externalId}/resolve"] = resolve
     error = doc["components"]["responses"]["Error"]

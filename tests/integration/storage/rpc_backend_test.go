@@ -20,7 +20,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginrpc"
@@ -77,14 +76,13 @@ func TestPersistenceWorkerCrashAfterCommitReportsUnknownOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireStorageAvailable(t, store, true)
-	session := auth.Session{ID: "committed-before-crash", User: auth.User{ID: "admin", Role: "admin"}, ExpiresAt: time.Now().Add(time.Hour)}
-	err = store.SaveAuth(ctx, session)
+	err = store.SaveResult(ctx, "admin", "crash", "test-key", "digest", []byte("saved"))
 	matchingError(t, err, "TEMPORARY_FAILURE")
 	if !strings.Contains(err.Error(), "verify") {
 		t.Fatalf("uncertain commit not reported: %v", err)
 	}
 	requireStorageAvailable(t, store, false)
-	if _, err = store.FindAuth(ctx, session.ID); err == nil {
+	if _, err = store.Result(ctx, "admin", "crash", "test-key", "digest"); err == nil {
 		t.Fatal("crashed worker was silently restarted")
 	}
 	if state := store.ProviderScanState(ctx, "admin", "source"); state != "failed" {
@@ -97,7 +95,7 @@ func TestPersistenceWorkerCrashAfterCommitReportsUnknownOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer local.Close()
-	if got, err := local.FindAuth(ctx, session.ID); err != nil || got.ID != session.ID {
+	if got, err := local.Result(ctx, "admin", "crash", "test-key", "digest"); err != nil || string(got) != "saved" {
 		t.Fatalf("committed outcome was not recoverable: %+v %v", got, err)
 	}
 }
@@ -129,16 +127,6 @@ func remoteFixture(t *testing.T, local *sqlite.Store, options storage.Options) s
 
 func TestRealPersistenceWorker(t *testing.T) {
 	options := storageWorker(t)
-	t.Run("renew-auth", func(t *testing.T) {
-		options := options
-		options.DataRoot = t.TempDir()
-		store, err := storage.Open(t.Context(), "plugin", options)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		checkSessionRenewal(t, store)
-	})
 	t.Run("large-atomic-publish-and-internal-fields", func(t *testing.T) {
 		options := options
 		options.DataRoot = t.TempDir()
@@ -209,7 +197,7 @@ func TestRealPersistenceWorker(t *testing.T) {
 		if state := store.ProviderScanState(ctx, "admin", "rpc-fixture"); state != "succeeded" {
 			t.Fatalf("scan state: %q", state)
 		}
-		if _, err = store.FindAuth(ctx, "missing"); !errors.Is(err, sql.ErrNoRows) {
+		if _, err = store.Claim(ctx); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("SQL sentinel lost: %v", err)
 		}
 		page, err := store.ListTracks(ctx, "admin", "rpc-fixture", "", 200)

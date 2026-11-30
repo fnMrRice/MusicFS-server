@@ -20,7 +20,7 @@ func TestDefaultAndSplitReleasePrograms(t *testing.T) {
 		b := builder{splitPlugins: split}
 		want := []string{"musicfs", "musicfs-plugins"}
 		if split {
-			want = append(want, "musicfs-plugin-storage-sqlite", "musicfs-plugin-dsp-gain",
+			want = append(want, "musicfs-plugin-storage-sqlite",
 				"musicfs-plugin-netease", "musicfs-plugin-qqmusic", "musicfs-plugin-applemusic", "musicfs-plugin-bilibili", "musicfs-plugin-online")
 		}
 		if !slices.Equal(b.programNames(), want) {
@@ -56,7 +56,7 @@ func TestDefaultAndSplitReleasePrograms(t *testing.T) {
 }
 
 func TestReleaseCatalogSeparatesBuiltinsAndOptionalProcessRoles(t *testing.T) {
-	expected := []string{"local", "audio-ffmpeg", "ncm", "scraper-local", "netease", "qqmusic", "applemusic", "bilibili", "storage-sqlite", "dsp-gain"}
+	expected := []string{"local", "audio-ffmpeg", "ncm", "scraper-local", "netease", "qqmusic", "applemusic", "bilibili", "storage-sqlite"}
 	raw, err := os.ReadFile(filepath.Join("..", "..", "sdk", "bundledplugin", "releases.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -96,16 +96,18 @@ func TestReleaseCatalogSeparatesBuiltinsAndOptionalProcessRoles(t *testing.T) {
 				if item.Required || item.PluginID != "musicfs.plugin.storage.sqlite" {
 					t.Fatalf("standalone SQLite must remain an optional alternative: %+v", item)
 				}
-			case "dsp-gain":
-				if item.Required || !slices.Contains(item.Requirements, "disabled by default") {
-					t.Fatalf("DSP must remain optional: %+v", item)
-				}
 			}
 		}
 		if len(roles) != len(expected) {
 			t.Fatalf("split=%v bundled roles = %d, want %d", split, len(roles), len(expected))
 		}
 		for id := range declared.Plugins {
+			if strings.HasPrefix(id, "musicfs.dsp.") || id == "musicfs.plugin.decoder.channelmix" {
+				if builtins[id] {
+					t.Errorf("release advertises a playback-device effect: %s", id)
+				}
+				continue
+			}
 			if !builtins[id] {
 				t.Errorf("release omits builtin plugin %s", id)
 			}

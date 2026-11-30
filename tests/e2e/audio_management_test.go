@@ -54,7 +54,7 @@ func TestManagedAudioPendingDisableSeekAndServerRestart(t *testing.T) {
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer func() { stop() }()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	tracks := scanNCM(t, c)
 	flacTrack, ncmTrack := tracks["source.flac"], tracks["source.ncm"]
 	if flacTrack.ID == "" || ncmTrack.ID == "" {
@@ -150,7 +150,7 @@ func TestManagedAudioPendingDisableSeekAndServerRestart(t *testing.T) {
 	waitLibraryOperation(t, c, pending.ID)
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	for _, id := range []string{"16b003e5-1bab-52bb-be10-0e83ec1c40ea", "96412f52-9ff4-5a82-9eaa-7644a5837cda"} {
 		state = managedAudioInstance(t, c, id)
 		if state.EffectiveEnabled || state.AcceptingNewWork || state.ActiveLeases != 0 || state.RuntimeState != "disabled" {

@@ -54,7 +54,7 @@ func (c *controlConnection) readLoop() {
 		var header struct {
 			Type string `json:"type"`
 		}
-		if kind != websocket.MessageText || json.Unmarshal(data, &header) != nil || !c.authorized() {
+		if kind != websocket.MessageText || json.Unmarshal(data, &header) != nil {
 			_ = c.conn.Close(websocket.StatusPolicyViolation, "Invalid control message")
 			return
 		}

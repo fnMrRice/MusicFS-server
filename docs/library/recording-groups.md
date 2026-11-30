@@ -19,7 +19,7 @@ GET /api/v1/source-tracks?groupBy=recording&limit=50
 
 ## 分页与人工修订
 
-首次查询在同一事务中固定曲库、人工关联修订和所有组成员。游标绑定用户、来源过滤和 `groupBy=recording` 模式，不能用于普通曲目页或其他用户。后续页面继续读取相同快照，保存十分钟；过期或绑定不符返回 `CURSOR_EXPIRED`，应从首屏重新读取。
+首次查询在同一事务中固定曲库、人工关联修订和所有组成员。游标绑定曲库、来源过滤和 `groupBy=recording` 模式，不能用于普通曲目页或其他曲库。后续页面继续读取相同快照，保存十分钟；过期或绑定不符返回 `CURSOR_EXPIRED`，应从首屏重新读取。
 
 人工合并使用既有 `POST /matching/links` 与 `expectedRevision`。客户端可采用聚合页的 `matchingRevision`；操作成功后重新加载聚合曲库。旧页仍保持其原修订，新决定不会悄悄混入旧游标；提交旧修订时返回 `CONFLICT`，应重新读取并由用户确认。解除和拆分也遵循同样规则。
 

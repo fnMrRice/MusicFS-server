@@ -61,18 +61,18 @@ MusicFS Server 扫描音乐目录，管理曲库、歌词与封面，并为客�
 **Windows PowerShell**
 
 ~~~powershell
-$env:MUSICFS_ADMIN_TOKEN = (& ./bin/musicfs.exe token).Trim()
+$env:MUSICFS_ACCESS_TOKEN = (& ./bin/musicfs.exe token).Trim()
 ./bin/musicfs.exe serve --config ./configs/server.yaml
 ~~~
 
 **Linux**
 
 ~~~sh
-export MUSICFS_ADMIN_TOKEN="$(./bin/musicfs token)"
+export MUSICFS_ACCESS_TOKEN="$(./bin/musicfs token)"
 ./bin/musicfs serve --config ./configs/server.yaml
 ~~~
 
-上述第一行生成管理员令牌。已有令牌时，在环境变量 MUSICFS_ADMIN_TOKEN 中设置原值即可。启动前请将令牌保存在自己的密码管理器中，用于登录。
+上述第一行生成登录令牌。已有令牌时，在环境变量 MUSICFS_ACCESS_TOKEN 中设置原值即可。启动前请将令牌保存在自己的密码管理器中，用于登录。
 
 默认地址为 <http://127.0.0.1:8080>，可通过[就绪检查](http://127.0.0.1:8080/api/v1/health/ready)确认服务状态。带 Web 的安装包可以直接在该地址登录，进入「设置 → 音乐源 → 本地音乐」添加音乐目录。需要格式探测和转码时，请安装并配置 FFmpeg 和 ffprobe。
 

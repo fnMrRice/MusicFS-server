@@ -113,7 +113,7 @@ func TestManagedOnlineWorkerConfigurationAndRestartRequiredDisable(t *testing.T)
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer func() { stop() }()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	authenticateManagedOnline(t, c, "a0462a4b-8754-5747-a8cf-29cf4d0a874f", "18caca33-4b0c-57b7-8248-2cf8781c2448")
 	before := managedRecommendations(t, c)
 	for _, source := range before.Sources {
@@ -217,7 +217,7 @@ func TestManagedOnlineWorkerConfigurationAndRestartRequiredDisable(t *testing.T)
 	}
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	if state = managedOnlineInstance(t, c, "a0462a4b-8754-5747-a8cf-29cf4d0a874f"); state.RuntimeState != "disabled" || state.EffectiveEnabled || state.AcceptingNewWork || state.ActiveLeases != 0 {
 		t.Fatal("server restart did not apply persisted disable", state)
 	}

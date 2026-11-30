@@ -102,7 +102,7 @@ func registerWebPolicySource(t *testing.T) {
 // 本测试保留启动日志和最后一次就绪响应，避免静态页面错误被隐藏为启动超时。
 func startWebPolicyServer(t *testing.T, cfg config.Config, base string) {
 	t.Helper()
-	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ADMIN_TOKEN": cfg.AdminToken})
+	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 	if err != nil {
 		t.Fatal(err)
 	}

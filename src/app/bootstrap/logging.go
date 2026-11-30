@@ -50,15 +50,11 @@ func startLogging(c config.Config, output io.Writer) (*logging.Manager, func(), 
 	}
 	ids := []string{
 		"musicfs.plugin.source.localfiles", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili",
-		"musicfs.plugin.decoder.ffmpeg", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.dsp.gain", "musicfs.plugin.storage.sqlite",
+		"musicfs.plugin.decoder.ffmpeg", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.storage.sqlite",
 		"musicfs.plugin.analysis.chromaprint", "musicfs.plugin.tags.flac", "musicfs.plugin.matching.standard", "musicfs.plugin.transform.thumbnail",
-		"musicfs.dsp.equalizer", "musicfs.dsp.compressor", "musicfs.dsp.reverb", "musicfs.plugin.decoder.channelmix",
 	}
 	for _, p := range c.Plugins {
 		ids = append(ids, p.PluginID)
-	}
-	for _, p := range c.AudioDSP.Plugins {
-		ids = append(ids, p.Name)
 	}
 	if c.Storage.Backend != "" && c.Storage.Backend != "sqlite" {
 		ids = append(ids, "musicfs.plugin.storage."+c.Storage.Backend)

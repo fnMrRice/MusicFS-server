@@ -38,19 +38,12 @@ func authorizeProcessedCache(ctx context.Context, tx *sql.Tx, r processedcache.R
 	if err := r.Validate(); err != nil {
 		return domain.Fail("INVALID_ARGUMENT", "Invalid completed processing output")
 	}
-	if r.Identity.Owner != a.Owner || a.AuthID == "" || a.SessionID == "" || a.AttemptID == "" {
-		return domain.Fail("ACCESS_DENIED", "Processing cache scope differs")
+	if a.SessionID == "" || a.AttemptID == "" {
+		return domain.Fail("ACCESS_DENIED", "A playback session and attempt are required")
 	}
 	var expiry string
-	if err := tx.QueryRowContext(ctx, "SELECT expires_at FROM auth_sessions WHERE id=? AND user_id=?", a.AuthID, a.Owner).Scan(&expiry); err != nil {
-		return domain.Fail("AUTH_REQUIRED", "Authentication session is unavailable")
-	}
-	until, err := time.Parse(time.RFC3339Nano, expiry)
-	if err != nil || !time.Now().Before(until) {
-		return domain.Fail("AUTH_REQUIRED", "Authentication session expired")
-	}
 	i := r.Identity
-	t, err := timelineTarget(ctx, tx, a.Owner, timeline.Target{SourceTrackID: i.SourceTrackID, AssetID: i.AssetID, Version: i.Version})
+	t, err := timelineTarget(ctx, tx, domain.LibraryScope, timeline.Target{SourceTrackID: i.SourceTrackID, AssetID: i.AssetID, Version: i.Version})
 	if err != nil {
 		return err
 	}
@@ -58,10 +51,10 @@ func authorizeProcessedCache(ctx context.Context, tx *sql.Tx, r processedcache.R
 		return domain.Fail("RESOURCE_CHANGED", "Processing provider identity changed")
 	}
 	var raw []byte
-	if err = tx.QueryRowContext(ctx, "SELECT description,expires_at FROM playback_sessions WHERE id=? AND auth_session=? AND user_id=? AND state='active'", a.SessionID, a.AuthID, a.Owner).Scan(&raw, &expiry); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT description,expires_at FROM playback_sessions WHERE id=? AND state='active'", a.SessionID).Scan(&raw, &expiry); err != nil {
 		return domain.Fail("SESSION_EXPIRED", "Playback session is unavailable")
 	}
-	until, err = time.Parse(time.RFC3339Nano, expiry)
+	until, err := time.Parse(time.RFC3339Nano, expiry)
 	var d struct {
 		AttemptID        string `json:"attemptId"`
 		AssetID          string `json:"assetId"`
@@ -97,7 +90,7 @@ func (s *Store) PublishProcessedCache(ctx context.Context, r processedcache.Reco
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO processed_cache VALUES(?,?,?,?,?,?,?,?,?,?)", r.ID, r.Key, a.Owner, r.Identity.AssetID, r.Identity.Version, r.Size, r.SHA256, r.CreatedAt.UTC().Format(time.RFC3339Nano), r.LastUsedAt.UTC().Format(time.RFC3339Nano), raw)
+	_, err = tx.ExecContext(ctx, "INSERT INTO processed_cache VALUES(?,?,?,?,?,?,?,?,?)", r.ID, r.Key, r.Identity.AssetID, r.Identity.Version, r.Size, r.SHA256, r.CreatedAt.UTC().Format(time.RFC3339Nano), r.LastUsedAt.UTC().Format(time.RFC3339Nano), raw)
 	if err != nil {
 		return err
 	}
@@ -121,7 +114,7 @@ func (s *Store) CheckProcessedCache(ctx context.Context, r processedcache.Record
 	if err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE processed_cache SET last_used_at=?,document=? WHERE id=? AND cache_key=? AND owner=? AND asset_id=? AND asset_version=? AND size_bytes=? AND sha256=?", r.LastUsedAt.Format(time.RFC3339Nano), raw, r.ID, r.Key, a.Owner, r.Identity.AssetID, r.Identity.Version, r.Size, r.SHA256)
+	result, err := tx.ExecContext(ctx, "UPDATE processed_cache SET last_used_at=?,document=? WHERE id=? AND cache_key=? AND asset_id=? AND asset_version=? AND size_bytes=? AND sha256=?", r.LastUsedAt.Format(time.RFC3339Nano), raw, r.ID, r.Key, r.Identity.AssetID, r.Identity.Version, r.Size, r.SHA256)
 	if err != nil {
 		return err
 	}

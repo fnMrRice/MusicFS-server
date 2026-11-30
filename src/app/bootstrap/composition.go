@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/postgres"
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
@@ -32,7 +31,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/downloadjobs"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/codecsettings"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/dspsettings"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlineartwork"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -143,10 +141,6 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 		closeMedia()
 		store.Close()
 	}
-	if (c.AudioDSP.Enabled && len(c.AudioDSP.Chain) > 0 || c.AudioChannels.RequiresProcessing()) && processor == nil {
-		cleanup()
-		return nil, nil, fmt.Errorf("Configured DSP pipeline is unavailable")
-	}
 	policy := writeBackPolicy(c, runtimes, ffprobe != nil)
 	probeState := &managedProbe{}
 	probeState.update(ffprobe, decoder, runtimeAudioGate(pluginManager, processor), runtimeAudioGate(pluginManager, decoder))
@@ -205,12 +199,12 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	}
 	closeBeforeRemotePlaylists := cleanup
 	cleanup = func() { remotePlaylists.Close(); closeBeforeRemotePlaylists() }
-	sessions := auth.New(store, c.AdminToken, c.AllowedOrigins, time.Duration(c.SessionTTLSeconds)*time.Second)
+	access := auth.New(c.AccessToken, c.AllowedOrigins)
 	availability, hasAvailability := store.(storage.Availability)
 	isReady := func() bool {
 		return (ready == nil || ready()) && (!hasAvailability || availability.Available())
 	}
-	handler := api.New(api.Options{Auth: sessions, InstanceID: instance, Ready: isReady, SecureCookie: c.TLSCert != "", Logger: log, OnlineDownloads: store})
+	handler := api.New(api.Options{Auth: access, InstanceID: instance, Ready: isReady, SecureCookie: c.TLSCert != "", Logger: log, OnlineDownloads: store})
 	queue.OnChanged = handler.NotifyScan
 	metadata.OnRefreshChanged = handler.NotifyRefreshTask
 	handler.RegisterLibrary(lib)
@@ -267,19 +261,16 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	handler.RegisterPluginSettings(settings.New(store, settingsProviders...))
 	beforeMatching := cleanup
 	cleanup = func() { matchingAutomation.Close(); beforeMatching() }
-	player, err := playback.New(ctx, store, lib, processor, playback.Config{CacheRoot: c.CacheRoot, ValidateDownloadDirectory: c.ValidateDownloadDirectory, MaxSessions: c.MaxSessions, MaxCacheBytes: c.MaxCacheBytes, Decoder: decoder, RequireDSP: c.AudioDSP.Enabled && len(c.AudioDSP.Chain) > 0 || c.AudioChannels.RequiresProcessing(), DisableEffects: !c.AudioDSP.Enabled, DisableChannelMix: !c.AudioChannels.Enabled})
+	player, err := playback.New(ctx, store, lib, processor, playback.Config{CacheRoot: c.CacheRoot, ValidateDownloadDirectory: c.ValidateDownloadDirectory, MaxSessions: c.MaxSessions, MaxCacheBytes: c.MaxCacheBytes, Decoder: decoder})
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	sessions.OnRevoke = player.Revoke
 	if len(lifecycleManagers) > 0 && lifecycleManagers[0] != nil {
 		manager := lifecycleManagers[0]
 		handler.RegisterLifecycle(manager)
-		sessions.OnRevoke = func(id string) { manager.RevokeSession(id); player.Revoke(id) }
 	}
 	handler.RegisterPlayback(player)
-	handler.RegisterDSPSettings(dspsettings.New(store, player.DSPSettingsConfig))
 	previousCleanup := cleanup
 	cleanup = func() { player.Close(); previousCleanup() }
 	closeManagedOnline, err = registerOnlineManagement(ctx, c, pluginManager, online, onlineRuntimes, recommendations)

@@ -69,7 +69,7 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 			address := listener.Addr().String()
 			listener.Close()
 			base := "http://" + address
-			cfg := config.Config{ConfigVersion: 1, Listen: address, AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, AdminToken: domain.NewID(), DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: cacheBudget, SessionTTLSeconds: 3600,
+			cfg := config.Config{ConfigVersion: 1, Listen: address, AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, AccessToken: domain.NewID(), DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: cacheBudget,
 				Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
 				Plugins: []config.Plugin{
 					{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "NCM test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "NCM test", Path: music}}}}}},
@@ -77,7 +77,7 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 				}}
 			disableLocalLyricsImport(&cfg)
 			startNCMServer(t, cfg, base)
-			c := login(t, base, cfg.AdminToken)
+			c := login(t, base, cfg.AccessToken)
 			tracks := scanNCM(t, c)
 			if len(tracks) != 4 {
 				t.Fatalf("expected four source files, got %d", len(tracks))
@@ -104,9 +104,11 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 					t.Fatalf("unexpected NCM playback description: %s", raw)
 				}
 				verifyRanges(t, c, description, payload)
-				other := login(t, base, cfg.AdminToken)
-				if status, _, _ := other.request(t, "GET", description.StreamURL, nil, ""); status != 404 {
-					t.Fatalf("NCM stream leaked to another session: %d", status)
+				other := login(t, base, cfg.AccessToken)
+				verifyRanges(t, other, description, payload)
+				anonymous := &client{http: http.DefaultClient, base: base}
+				if status, _, _ := anonymous.request(t, "GET", description.StreamURL, nil, ""); status != http.StatusUnauthorized {
+					t.Fatalf("anonymous NCM stream returned HTTP %d", status)
 				}
 				code, replay, _ := c.request(t, "POST", "/api/v1/playback/sessions", request, "ncm-play-0001")
 				if code != 201 || !bytes.Equal(raw, replay) {
@@ -156,7 +158,7 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 
 func startNCMServer(t *testing.T, cfg config.Config, base string) {
 	t.Helper()
-	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ADMIN_TOKEN": cfg.AdminToken})
+	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 	if err != nil {
 		t.Fatal(err)
 	}

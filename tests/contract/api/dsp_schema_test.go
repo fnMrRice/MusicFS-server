@@ -11,7 +11,7 @@ import (
 )
 
 func TestDSPTimelineProfileContract(t *testing.T) {
-	profile := timeline.Profile{OutputProfile: "mp3-128", ProcessingRevision: "dsp-v1:" + strings.Repeat("a", 64), DecoderSHA256: strings.Repeat("b", 64), GainDB: -6}
+	profile := timeline.Profile{OutputProfile: "mp3-128", ProcessingRevision: "dsp-v1:" + strings.Repeat("a", 64), DecoderSHA256: strings.Repeat("b", 64), GainDB: 0}
 	raw, err := json.Marshal(profile)
 	if err != nil {
 		t.Fatal(err)
@@ -35,8 +35,7 @@ func TestDSPProcessingDescriptionContract(t *testing.T) {
 		}
 		value := sample["value"].(map[string]any)
 		raw, err := json.Marshal([]playback.Processing{
-			{Type: "gain", GainDB: -3, Version: "1", Execution: "server"},
-			{Type: "channelmix", Version: "2", Execution: "server", Parameters: map[string]float64{"width": .5}},
+			{Type: "ncmDecrypt", Version: "1", Execution: "server"},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -45,9 +44,9 @@ func TestDSPProcessingDescriptionContract(t *testing.T) {
 		if err = testkit.ContractSchema(t, "http", "Playback").Validate(value); err != nil {
 			t.Fatal(err)
 		}
-		value["effectiveProcessing"].([]any)[1].(map[string]any)["parameters"] = map[string]any{"width": "not-a-number"}
+		value["effectiveProcessing"].([]any)[0].(map[string]any)["parameters"] = map[string]any{"width": "not-a-number"}
 		if testkit.ContractSchema(t, "http", "Playback").Validate(value) == nil {
-			t.Fatal("non-numeric DSP parameters passed HTTP contract")
+			t.Fatal("server effect parameters passed HTTP contract")
 		}
 		return
 	}

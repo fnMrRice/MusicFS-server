@@ -8,9 +8,9 @@
 
 - `GET /api/v1/plugin-settings/{pluginId}`：读取声明、本人持久设置修订、有效值和后台任务状态。
 - `PUT /api/v1/plugin-settings/{pluginId}`：提交 `expectedRevision`、`schemaRevision` 和 `values`，验证字段类型、范围、选项和未知字段，再调用插件提供的可选 `Validate` 校验，全部通过才写入。成功推进修订，过期写入返回 `CONFLICT`。相同原修订重试不会再次写入，设置保存不按 `Idempotency-Key` 成功重放；响应不确定时重新读取当前设置确认。省略的字段恢复插件默认值，因此客户端保存时应提交完整表单。
-- `POST /api/v1/plugin-settings/{pluginId}/actions/{actionId}`：提交空对象，使用 CSRF 与 `Idempotency-Key`。宿主拒绝未声明动作与任意附加请求字段。
+- `POST /api/v1/plugin-settings/{pluginId}/actions/{actionId}`：提交空对象，使用 `Idempotency-Key`。宿主拒绝未声明动作与任意附加请求字段。
 
-插件管理条目的 `settingsAvailable` 表示存在可显示的设置页面。设置按用户和插件 ID 分隔，保存在服务器数据库；其他用户不会读取本人的值或识别任务。内置录音匹配、编解码及在线刮削插件提供上述页面；进程外插件的自定义设置声明和动作 RPC 尚未实现，不应把此接口描述为允许第三方脚本执行。
+插件管理条目的 `settingsAvailable` 表示存在可显示的设置页面。各设备共享保存在曲库中的插件设置。内置录音匹配、编解码及在线刮削插件提供上述页面；进程外插件的自定义设置声明和动作 RPC 尚未实现。
 
 具备 `stream.resolve` 的在线来源提供缓存容量和边下边播两个设置。网易云插件还声明七档播放音质。设置保存后用于新建的播放会话，详见[网络来源播放](../playback/network-sources.md)。
 

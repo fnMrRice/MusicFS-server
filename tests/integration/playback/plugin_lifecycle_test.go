@@ -19,7 +19,7 @@ func TestPlaybackPluginLeaseSurvivesRequestAndDrainsUntilStop(t *testing.T) {
 	processor.SetGate(gate)
 	f := recoverySetup(t, processor, 0)
 	ctx, cancel := context.WithCancel(context.Background())
-	d, err := f.player.Create(ctx, f.who, f.request, "admitted-playback")
+	d, err := f.player.Create(ctx, f.request, "admitted-playback")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,10 +28,10 @@ func TestPlaybackPluginLeaseSurvivesRequestAndDrainsUntilStop(t *testing.T) {
 		t.Fatal("session did not retain processing lease", gate.Active())
 	}
 	gate.SetAccepting(false, false)
-	if _, err = f.player.Create(context.Background(), f.who, f.request, "disabled-new-playback"); err == nil {
+	if _, err = f.player.Create(context.Background(), f.request, "disabled-new-playback"); err == nil {
 		t.Fatal("disabled processor accepted new session")
 	}
-	stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false)
+	stream, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal("graceful drain interrupted admitted session", err)
 	}
@@ -41,7 +41,7 @@ func TestPlaybackPluginLeaseSurvivesRequestAndDrainsUntilStop(t *testing.T) {
 	}
 	lease.Close()
 	stream.Close()
-	if err = f.player.Stop(context.Background(), f.who, d.SessionID); err != nil {
+	if err = f.player.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	if gate.Active() != 0 {
@@ -54,11 +54,11 @@ func TestPlaybackPluginForceCancelsStreamAndReleasesAfterCleanup(t *testing.T) {
 	processor := &audioffmpeg.Processor{Capabilities: syntheticAudioCapabilities(strings.Repeat("a", 64))}
 	processor.SetGate(gate)
 	f := recoverySetup(t, processor, 0)
-	d, err := f.player.Create(context.Background(), f.who, f.request, "force-playback")
+	d, err := f.player.Create(context.Background(), f.request, "force-playback")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false)
+	stream, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestPlaybackPluginForceCancelsStreamAndReleasesAfterCleanup(t *testing.T) {
 	if gate.Active() != 0 {
 		t.Fatal("forced session did not release processing lease")
 	}
-	if _, err = f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false); err == nil {
+	if _, err = f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false); err == nil {
 		t.Fatal("forced session remained usable")
 	}
 }
@@ -86,7 +86,7 @@ func TestPlaybackSessionKeepsItsProcessorWhenNewSessionsAreReconfigured(t *testi
 	old := &audioffmpeg.Processor{Capabilities: syntheticAudioCapabilities(strings.Repeat("a", 64))}
 	old.SetGate(oldGate)
 	f := recoverySetup(t, old, 0)
-	d, err := f.player.Create(context.Background(), f.who, f.request, "old-generation")
+	d, err := f.player.Create(context.Background(), f.request, "old-generation")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestPlaybackSessionKeepsItsProcessorWhenNewSessionsAreReconfigured(t *testi
 	next.SetGate(plugincontrol.NewGate(false))
 	f.player.UpdateAudio(next, nil)
 	oldGate.SetAccepting(false, false)
-	stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false)
+	stream, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +113,13 @@ func TestPlaybackSessionKeepsItsProcessorWhenNewSessionsAreReconfigured(t *testi
 }
 
 func TestPlaybackSourcePluginLeaseSurvivesRequestAndForceCancelsProxy(t *testing.T) {
-	player, repo, who, request, _ := playbackService(t)
+	player, repo, request, _ := playbackService(t)
 	gate := plugincontrol.NewGate(true)
 	if err := repo.library.SetGate("root", gate); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	d, err := player.Create(ctx, who, request, "proxy-source-lease")
+	d, err := player.Create(ctx, request, "proxy-source-lease")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +128,10 @@ func TestPlaybackSourcePluginLeaseSurvivesRequestAndForceCancelsProxy(t *testing
 		t.Fatal("proxy did not retain source plugin lease", gate.Active())
 	}
 	gate.SetAccepting(false, false)
-	if _, err = player.Create(context.Background(), who, request, "proxy-disabled-source"); err == nil {
+	if _, err = player.Create(context.Background(), request, "proxy-disabled-source"); err == nil {
 		t.Fatal("disabled source created new playback")
 	}
-	stream, err := player.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+	stream, err := player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal("source drain interrupted proxy playback", err)
 	}
@@ -142,7 +142,7 @@ func TestPlaybackSourcePluginLeaseSurvivesRequestAndForceCancelsProxy(t *testing
 	case <-time.After(time.Second):
 		t.Fatal("forced source stop did not cancel proxy playback")
 	}
-	if err = player.Stop(context.Background(), who, d.SessionID); err != nil {
+	if err = player.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	if gate.Active() != 0 {

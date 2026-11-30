@@ -45,7 +45,7 @@ func TestYAMLCLIStartsWithDisabledPlugin(t *testing.T) {
 			cmd.Env = append(cmd.Env, value)
 		}
 	}
-	cmd.Env = append(cmd.Env, "MUSICFS_ADMIN_TOKEN="+cfg.AdminToken)
+	cmd.Env = append(cmd.Env, "MUSICFS_ACCESS_TOKEN="+cfg.AccessToken)
 	if err := cmd.Start(); err != nil {
 		cancel()
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestYAMLCLIStartsWithDisabledPlugin(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	code, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
 	var providers struct {
 		Items []library.Provider `json:"items"`
@@ -121,7 +121,7 @@ func TestYAMLAudioPluginEnableBoundaries(t *testing.T) {
 			}
 			disableLocalLyricsImport(&cfg)
 			startNCMServer(t, cfg, base)
-			c := login(t, base, cfg.AdminToken)
+			c := login(t, base, cfg.AccessToken)
 			tracks := scanNCM(t, c)
 			track, ok := tracks["source.flac"]
 			if !ok {
@@ -160,7 +160,7 @@ func yamlServiceConfig(t *testing.T) (config.Config, string) {
 	address := listener.Addr().String()
 	listener.Close()
 	base := "http://" + address
-	return config.Config{ConfigVersion: 1, Listen: address, AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, AdminToken: domain.NewID(), DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 8 << 20, SessionTTLSeconds: 3600, Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20}}, base
+	return config.Config{ConfigVersion: 1, Listen: address, AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, AccessToken: domain.NewID(), DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 8 << 20, Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20}}, base
 }
 
 func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
@@ -186,11 +186,11 @@ func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
 	duplicate := cfg
 	duplicate.Plugins = append([]config.Plugin{}, cfg.Plugins...)
 	duplicate.Plugins[0].Instances = append(append([]config.Instance{}, cfg.Plugins[0].Instances...), config.Instance{InstanceID: "c6007445-c664-49bd-b697-c8af9b606d04"})
-	if _, err := config.Load(writeYAMLConfiguration(t, duplicate), map[string]string{"ADMIN_TOKEN": cfg.AdminToken}); err == nil {
+	if _, err := config.Load(writeYAMLConfiguration(t, duplicate), map[string]string{"ACCESS_TOKEN": cfg.AccessToken}); err == nil {
 		t.Fatal("local music accepted a second configured instance")
 	}
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	code, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
 	var providers struct {
 		Items []library.Provider `json:"items"`

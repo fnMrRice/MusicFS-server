@@ -36,11 +36,11 @@ func TestTranscodeBitrateUsesInnerSourceReferenceBeforePCMConversion(t *testing.
 			f.request.Preferences.ForceProcessing = true
 			if pcm {
 				service := settings.New(f.repo, codecsettings.Providers()...)
-				page, err := service.Read(t.Context(), f.who.User.ID, codecsettings.FFmpegID)
+				page, err := service.Read(t.Context(), "admin", codecsettings.FFmpegID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err = service.Update(t.Context(), f.who.User.ID, codecsettings.FFmpegID, settings.Request{ExpectedRevision: &page.Revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": "pcm_s16le"}}); err != nil {
+				if _, err = service.Update(t.Context(), "admin", codecsettings.FFmpegID, settings.Request{ExpectedRevision: &page.Revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": "pcm_s16le"}}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -91,7 +91,7 @@ func TestSelectedBitratePersistsAcrossCacheSeekAndRecovery(t *testing.T) {
 	if err != nil || !bytes.Equal(firstBytes, cached) {
 		t.Fatal("old session did not retain its bitrate cache", err)
 	}
-	seek, err := f.player.Control(t.Context(), f.who, first.SessionID, "seek", playback.ControlRequest{AttemptID: first.AttemptID, PositionMs: 1000}, "selected-bitrate-seek")
+	seek, err := f.player.Control(t.Context(), first.SessionID, "seek", playback.ControlRequest{AttemptID: first.AttemptID, PositionMs: 1000}, "selected-bitrate-seek")
 	if err != nil || seek.OutputProfile.ID != first.OutputProfile.ID {
 		t.Fatal("seek changed the active session bitrate", seek, err)
 	}
@@ -105,11 +105,11 @@ func TestSelectedBitratePersistsAcrossCacheSeekAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile.OutputProfile = first.OutputProfile.ID
-	evidence, err := f.player.AddTimeline(t.Context(), f.who.User.ID, timeline.Request{RecordingID: f.recording, From: timelineTarget(f.tracks[0]), To: timelineTarget(f.tracks[1]), Range: timeline.Range{EndMs: 6000}, OffsetMs: 1000, Profile: profile}, "selected-bitrate-evidence")
+	evidence, err := f.player.AddTimeline(t.Context(), timeline.Request{RecordingID: f.recording, From: timelineTarget(f.tracks[0]), To: timelineTarget(f.tracks[1]), Range: timeline.Range{EndMs: 6000}, OffsetMs: 1000, Profile: profile}, "selected-bitrate-evidence")
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.player.RecoverSource(t.Context(), f.who, seek.SessionID, recoveryRequest(seek, f.tracks[1].ID, &evidence), "selected-bitrate-recovery")
+	result, err := f.player.RecoverSource(t.Context(), seek.SessionID, recoveryRequest(seek, f.tracks[1].ID, &evidence), "selected-bitrate-recovery")
 	if err != nil || result.Decision != "continue" || result.Playback == nil || result.Playback.OutputProfile.ID != first.OutputProfile.ID {
 		t.Fatal("cross-source recovery changed the selected session bitrate", result, err)
 	}
@@ -118,7 +118,7 @@ func TestSelectedBitratePersistsAcrossCacheSeekAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEncodedMP3Bitrate(t, recovered, 192000)
-	result, err = f.player.RecoverSource(t.Context(), f.who, original.SessionID, recoveryRequest(original, f.tracks[1].ID, &evidence), "selected-original-first-transcode")
+	result, err = f.player.RecoverSource(t.Context(), original.SessionID, recoveryRequest(original, f.tracks[1].ID, &evidence), "selected-original-first-transcode")
 	if err != nil || result.Decision != "continue" || result.Playback == nil || result.Playback.OutputProfile.ID != first.OutputProfile.ID {
 		t.Fatal("first transcode during original playback recovery lost the source bitrate reference", result, err)
 	}
@@ -131,20 +131,20 @@ func TestSelectedBitratePersistsAcrossCacheSeekAndRecovery(t *testing.T) {
 
 func publishFixtureBitrate(t *testing.T, f recoveryFixture, bitrate int64) {
 	t.Helper()
-	page, err := f.repo.ListTracks(t.Context(), f.who.User.ID, "root", "", 50)
+	page, err := f.repo.ListTracks(t.Context(), "admin", "root", "", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
 	observations := []library.Observation{}
 	for _, public := range page.Items {
-		track, err := f.repo.FindTrack(t.Context(), f.who.User.ID, public.ID)
+		track, err := f.repo.FindTrack(t.Context(), "admin", public.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		observations = append(observations, library.Observation{Observation: pluginproto.Observation{ExternalID: track.ExternalID, RootID: track.RootID, RelativePath: track.Path, ObservedVersion: track.Version,
 			DisplayName: track.DisplayName, MIME: track.MIME, SizeBytes: track.Size, Codec: track.Codec, DurationMs: track.DurationMs, BitrateBps: &bitrate}, Container: track.Container, Artists: track.Artists})
 	}
-	if _, _, err = f.repo.Enqueue(t.Context(), f.who.User.ID, "root", testkit.ScanPlan("root"), domain.NewID()); err != nil {
+	if _, _, err = f.repo.Enqueue(t.Context(), "admin", "root", testkit.ScanPlan("root"), domain.NewID()); err != nil {
 		t.Fatal(err)
 	}
 	job, err := f.repo.Claim(t.Context())

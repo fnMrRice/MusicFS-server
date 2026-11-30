@@ -34,14 +34,14 @@ func TestControlChannelContract(t *testing.T) {
 		name, schema, raw string
 		valid             bool
 	}{
-		{"auth", "ClientMessage", `{"type":"auth","csrfToken":"0123456789abcdef"}`, true},
-		{"no-auth-secret", "ClientMessage", `{"type":"auth"}`, false},
+		{"auth", "ClientMessage", `{"type":"auth"}`, true},
+		{"unexpected-auth-field", "ClientMessage", `{"type":"auth","extra":true}`, false},
 		{"heartbeat", "ClientMessage", `{"type":"ping"}`, true},
 		{"heartbeat-does-not-renew", "ClientMessage", `{"type":"ping","leaseId":"lease-one"}`, false},
 		{"ready", "ServerMessage", `{"type":"ready","instanceId":"instance-one","heartbeatIntervalMs":10000,"heartbeatTimeoutMs":30000}`, true},
 		{"pong", "ServerMessage", `{"type":"pong"}`, true},
 		{"status", "Request", `{"type":"request","id":"request-one","method":"GET","path":"/lifecycle"}`, true},
-		{"subscribe", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/tasks/subscription","body":{"subscriptionId":"subscription-one","scope":"mine"}}`, true},
+		{"subscribe", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/tasks/subscription","body":{"subscriptionId":"subscription-one"}}`, true},
 		{"unknown-task-scope", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/tasks/subscription","body":{"subscriptionId":"subscription-one","scope":"owner-name"}}`, false},
 		{"task-snapshot", "Event", `{"type":"event","event":"tasks.snapshot","data":{"subscriptionId":"subscription-one","page":{"items":[],"nextCursor":null,"activeCount":0},"changed":[],"reset":true}}`, true},
 		{"renew", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/lifecycle/leases/lease-one/renew","body":{"instanceId":"instance-one","sequence":1}}`, true},

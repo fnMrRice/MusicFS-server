@@ -29,7 +29,7 @@ Linux 使用 `../build/linux/musicfs-plugins`，保留相同 `args`。可选 `sh
 
 ## 搜索和预览
 
-所有修改需要登录 Cookie、允许的 Origin 和 CSRF。创建任务另需8—128字符的 `Idempotency-Key`：
+所有修改需要登录 Cookie、允许的 Origin。创建任务另需8—128字符的 `Idempotency-Key`：
 
 ```http
 POST /api/v1/metadata-jobs
@@ -69,7 +69,7 @@ Content-Type: application/json
 
 ## 导入歌词与自动补缺
 
-目录刷新和 Web 自动歌词搜索使用当前用户保存的歌词刮削顺序。默认先读本地音频的内嵌歌词和同名的 `.lrc`、`.txt`，缺失时依次查询网易云音乐、QQ 音乐。首个有匹配歌词的来源会结束搜索。用户可以调整顺序、移除来源或加入 LRCLIB；清空顺序会停用自动歌词搜索。指定单个来源的手动搜索可独立使用。目录刷新仍会处理本地封面。
+目录刷新和 Web 自动歌词搜索使用曲库保存的歌词刮削顺序。默认先读本地音频的内嵌歌词和同名的 `.lrc`、`.txt`，缺失时依次查询网易云音乐、QQ 音乐。首个有匹配歌词的来源会结束搜索。用户可以调整顺序、移除来源或加入 LRCLIB；清空顺序会停用自动歌词搜索。指定单个来源的手动搜索可独立使用。目录刷新仍会处理本地封面。
 
 Windows 刮削音频和封面时，宿主先取得禁止写入的文件句柄并校验一次内容版本，所有分块复用该句柄。发布时检查受保护的文件、授权路径和曲库当前的资产版本。
 
@@ -79,13 +79,13 @@ Local Files 的当前配置声明为 `local-import-v7`，默认开启 `importLyr
 
 封面直接从内嵌图片或同名旁置文件提取并写入媒体对象存储，默认路径为部署配置 `dataRoot/media/objects`，由已解析的 `mediaRoot` 管理；可显式配置独立媒体根。不会向源码目录或音乐原件写文件。已有历史曲目重新扫描后补齐；异步任务完成后刷新曲目列表，即可通过 `coverObjectId` 展示。缺少可用本地 Scraper、没有图片或提取失败均按实际任务结果记录。
 
-`GET /api/v1/scan-jobs/{id}/metadata-results?limit=50&cursor=...` 返回 `{items,nextCursor}`，只限当前用户；limit 为1—200，默认50。游标只可用于原扫描，错误或跨扫描游标为410，别人的扫描为404。扫描状态 succeeded 只表示曲库扫描完成，应继续查看此接口各项的 `state`（queued/preparing/running/completed/skipped/failed）、`jobId`、`failureCode` 和 `actions`；`jobId` 可进一步读取原候选任务与问题。没有可用Scraper时，显式导入明确 failed，不报告空的成功。
+`GET /api/v1/scan-jobs/{id}/metadata-results?limit=50&cursor=...` 返回 `{items,nextCursor}`，限定当前曲库；limit 为1—200，默认50。游标只可用于原扫描，错误或跨扫描游标为410，别人的扫描为404。扫描状态 succeeded 只表示曲库扫描完成，应继续查看此接口各项的 `state`（queued/preparing/running/completed/skipped/failed）、`jobId`、`failureCode` 和 `actions`；`jobId` 可进一步读取原候选任务与问题。没有可用Scraper时，显式导入明确 failed，不报告空的成功。
 
 每项 action 说明字段/语言、applied/skipped/failed 等状态及原因，成功时给出 bindingId；不泄漏源路径、内部策略、资源票据或内部修订。completed 仍可能包含跳过或失败的 action，不能仅看总状态。常见跳过原因：manualLocked（人工锁）、existingContent（已有可用内容）、ambiguous（同优先实例的同槽候选摘要冲突）、noEligibleCandidate（没有明确属于当前来源的候选）。
 
 自动选用仅接受本地音频标签、容器内嵌封面或同名旁置内容，不自动选目录通用封面。容器候选须满足 `origin=container`、`basis=containerEmbedded` 且字段为 artwork，仍绑定当前资产版本。封面优先像素面积较大的图片，面积相同时优先短边较大的图片，再按稳定候选编号决定；尺寸由服务端验证图片正文取得。歌词仍按实例顺序选择，同级内容歧义时跳过。只补空或不可用且未锁定的字段/语言，不覆盖现有可用内容，也不自动加人工锁。人工选用后再扫描，即使旁置文件变化，也保留已选对象和人工锁。任务发布复核资产、候选与文件状态，重启不会把已成功选用重复执行成新修订。源音频和旁置文件始终只读。
 
-合并版本的 Recording 封面通过 `GET/PUT /api/v1/recordings/{id}/cover` 读取和选择。默认在当前成员有效封面中按像素面积、短边降序及对象编号升序选择，历史未知尺寸排在已知尺寸之后。Web 可预览各来源图片及尺寸并人工选用，`objectId:null` 恢复自动。人工偏好独立保存，不修改来源图片绑定或默认播放来源；被选图片失效或移出后暂时回退自动结果，偏好编号仍保留。写入须携带当前封面修订、CSRF 和幂等键。
+合并版本的 Recording 封面通过 `GET/PUT /api/v1/recordings/{id}/cover` 读取和选择。默认在当前成员有效封面中按像素面积、短边降序及对象编号升序选择，历史未知尺寸排在已知尺寸之后。Web 可预览各来源图片及尺寸并人工选用，`objectId:null` 恢复自动。人工偏好独立保存，不修改来源图片绑定或默认播放来源；被选图片失效或移出后暂时回退自动结果，偏好编号仍保留。写入须携带当前封面修订、幂等键。
 
 保存停用 Scraper 后当前任务及新导入仍按运行状态执行；重启后新导入按不可用失败，已有内容和结果仍可读取，普通播放保持独立。
 

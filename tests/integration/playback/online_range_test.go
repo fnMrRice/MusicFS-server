@@ -16,7 +16,6 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
@@ -90,7 +89,7 @@ func TestOnlineRangeSharesGrowingAudioAndReleasesTemporaryFiles(t *testing.T) {
 			sent := make(chan struct{})
 			ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { close(sent) }})
 			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, f.api.URL+d.StreamURL, nil)
-			req.AddCookie(&http.Cookie{Name: api.CookieName, Value: f.cookie})
+			req.Header.Set("Authorization", "Bearer fixture-token")
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", len(wave)/2))
 			waited := make(chan struct{})
 			go func() {

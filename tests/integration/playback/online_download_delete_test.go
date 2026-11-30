@@ -45,7 +45,7 @@ func TestDeleteOnlineDownloadPreservesOtherQualityAndTrafficSavings(t *testing.T
 			t.Fatalf("delete version: %s, want %d", res.Status, want)
 		}
 	}
-	remove(f.track.ID, ids["standard"], map[string]string{"X-CSRF-Token": "wrong"}, http.StatusForbidden)
+	remove(f.track.ID, ids["standard"], map[string]string{"Authorization": "Bearer wrong"}, http.StatusUnauthorized)
 	remove("wrong-source", ids["standard"], nil, http.StatusNotFound)
 	remove(f.track.ID, ids["standard"], nil, http.StatusNoContent)
 	remove(f.track.ID, ids["standard"], nil, http.StatusNotFound)

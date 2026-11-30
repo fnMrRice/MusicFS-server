@@ -20,7 +20,7 @@ func TestOnlinePlaybackSettingsPersistAcrossRestart(t *testing.T) {
 	}
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	plugins := pluginDisplaySnapshot(t, c)
 	saved := map[string]settings.Values{
 		netease:  {"playbackQuality": "hires", "cacheLimitMiB": float64(32), "streamWhileDownloading": false},
@@ -56,7 +56,7 @@ func TestOnlinePlaybackSettingsPersistAcrossRestart(t *testing.T) {
 	}
 	stop()
 	startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	for id, want := range saved {
 		if page := readPluginSettings(t, c, id); page.Revision != 1 || !maps.Equal(page.Values, want) {
 			t.Fatalf("restart lost %s settings: %+v", id, page)

@@ -24,20 +24,20 @@ Linux 使用 `sh scripts/build.sh`，将示例中的 ../build/windows/ 改为 ..
 Windows：
 
 ```powershell
-$env:MUSICFS_ADMIN_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
+$env:MUSICFS_ACCESS_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
 ./build/windows/musicfs.exe serve --config ./configs/server.local.yaml --web-root (Resolve-Path ../web/dist).Path
 ```
 
 Linux：
 
 ```sh
-export MUSICFS_ADMIN_TOKEN="$(./build/linux/musicfs token)"
+export MUSICFS_ACCESS_TOKEN="$(./build/linux/musicfs token)"
 ./build/linux/musicfs serve --config ./configs/server.local.yaml --web-root "$(realpath ../web/dist)"
 ```
 
-将生成的管理员凭据用于 Web 登录，保存在自己的凭据管理中，不写入配置、URL 或 Git。服务保持前台运行，Ctrl+C 正常退出；默认独立启动，客户端托管模式见[生命周期](lifecycle.md)。
+将生成的登录令牌用于 Web 登录，保存在自己的凭据管理中，不写入配置、URL 或 Git。服务保持前台运行，Ctrl+C 正常退出；默认独立启动，客户端托管模式见[生命周期](lifecycle.md)。
 
-默认 `info` 日志同时写控制台与 `dataRoot/logs/server.log`，插件各自写入 `dataRoot/logs/plugins/<pluginId>.log`。同一 UTC 日期的服务端与插件历史切片合并压缩为 `dataRoot/logs/logs-YYYY-MM-DD.tar.gz`，保留30天；临时排错可通过管理员接口开启 `debug/trace`，目录、等级配置与接口说明见[日志](logging.md)。
+默认 `info` 日志同时写控制台与 `dataRoot/logs/server.log`，插件各自写入 `dataRoot/logs/plugins/<pluginId>.log`。同一 UTC 日期的服务端与插件历史切片合并压缩为 `dataRoot/logs/logs-YYYY-MM-DD.tar.gz`，保留30天；临时排错可通过管理接口开启 `debug/trace`，目录、等级配置与接口说明见[日志](logging.md)。
 
 ## 在局域网发现 Server
 
@@ -55,7 +55,7 @@ discovery:
 
 客户端在本地链路浏览 `_musicfs._tcp.local.`。SRV 记录包含当前监听器端口，TXT 提供 `api=1`、`scheme=https` 和选定的 `origin`。每块参与发布的网卡只通告自身监听地址。DNS-SD 记录公开可见，只帮助选定地址，登录仍需通过 HTTPS 校验证书、Server 身份和凭据。仅监听回环时跳过发布。没有匹配端口的允许 HTTPS Origin 时也跳过发布，并记录配置诊断；HTTP 服务正常运行。退出时撤销已发布的服务。
 
-允许同一链路的 mDNS 多播 UDP 5353 及所配置的 HTTPS TCP 端口。Wi-Fi 客户端隔离、组播过滤或跨网段时，可以手工输入相同的 HTTPS Origin。反向代理外的用户使用管理员提供的公开地址；本机广播使用 Server 实际监听端口。
+允许同一链路的 mDNS 多播 UDP 5353 及所配置的 HTTPS TCP 端口。Wi-Fi 客户端隔离、组播过滤或跨网段时，可以手工输入相同的 HTTPS Origin。反向代理外的用户使用部署时配置的公开地址；本机广播使用 Server 实际监听端口。
 
 ## 选择音乐目录与扫描
 
@@ -65,14 +65,14 @@ discovery:
 
 需要手动重扫时，点击「音乐源 → 本地音乐」标题行的「扫描音乐」。自动和手动扫描均覆盖当前实例所有已添加目录，沿用各目录查找设置；页面展示排队、已发现曲目数和最终结果，完整成功后刷新曲库。没有已添加目录或来源尚未就绪时不可提交。连接中断可继续确认原任务，服务端重试等待不需要重复提交；暂停或失败时按提示处理后重新扫描。直接调用配置 API 只保存配置，需要调用扫描 API 或脚本完成导入。
 
-也可在另一个设置了相同 MUSICFS_ADMIN_TOKEN 的终端中运行：
+也可在另一个设置了相同 MUSICFS_ACCESS_TOKEN 的终端中运行：
 
 ```powershell
 ./scripts/scan.ps1 -ProviderID b1548e96-3081-5c9c-8376-bf290e369d51
 ./scripts/scan.ps1 -ProviderID b1548e96-3081-5c9c-8376-bf290e369d51 -RootIDs local -Recursive:$true -MaxDepth 2
 ```
 
-ProviderID 使用实际实例 UUID；RootIDs 来自 Provider 的 roots，不是磁盘路径。默认扫描该实例可导入的全部根；MaxDepth 0 表示不限深度，Recursive false 表示只查根本层。脚本以临时登录会话读取导入声明和根，提交完整扫描请求并等待，结束后退出该会话。Linux 可使用 PowerShell 7，或按 OpenAPI 调用相同接口。
+ProviderID 使用实际实例 UUID；RootIDs 来自 Provider 的 roots，不是磁盘路径。默认扫描该实例可导入的全部根；MaxDepth 0 表示不限深度，Recursive false 表示只查根本层。脚本以临时浏览器票据读取导入声明和根，提交完整扫描请求并等待，结束后退出该会话。Linux 可使用 PowerShell 7，或按 OpenAPI 调用相同接口。
 
 排除规则、单次歌词导入、监听与周期复核见[扫描](../library/scanning.md)。retry_wait 等待原任务调度；paused 先处理依赖或权限原因，再显式重提。脚本超时不等于任务取消，应按返回的任务 ID 查询。
 

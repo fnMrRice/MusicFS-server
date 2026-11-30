@@ -37,4 +37,4 @@
 
 收藏与音乐最近播放是账号的特殊歌单。浏览器确认音频开始播放后，上报实际来源、会话和尝试。Server 校验归属并为该次播放保存回执。CD 专辑、ASMR、电台在内容类型声明中启用 `library.separateHistory`，所以各有独立标签。CD 专辑曲目即使已勾选普通列表展示，播放记录仍归入 CD 专辑。
 
-内容插件通过 SDK 的 `History` 接口记录和读取本类型的历史；宿主提供每个插件独立的私有状态空间。当前 CD 和 ASMR 按作品保留最近播放的音轨，电台按节目中的单集保留。三个插件各为每个账号最多保留最近 100 项。读取端点为 `GET /api/v1/me/content-history/{type}`。[HTTP Schema](../contracts/http.schema.json) · [OpenAPI](../contracts/openapi.yaml)
+内容插件通过 SDK 的 `History` 接口记录和读取本类型的历史；宿主提供每个插件独立的私有状态空间。当前 CD 和 ASMR 按作品保留最近播放的音轨，电台按节目中的单集保留。三个插件各为每个账号最多保留最近 100 项。读取端点为 `GET /api/v1/library/content-history/{type}`。[HTTP Schema](../contracts/http.schema.json) · [OpenAPI](../contracts/openapi.yaml)

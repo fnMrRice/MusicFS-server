@@ -11,7 +11,7 @@ import (
 func TestLibraryTasksExecuteThroughHTTP(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	revision := albumRequest[struct{ Revision int }](t, c, "GET", "/matching/revision", nil, "", 200, "MatchingRevision").Revision
 	for _, tc := range []struct {
 		path, kind, status string

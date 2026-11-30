@@ -93,7 +93,7 @@ func startServer(t *testing.T) fixture {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
-	cmd.Env = append(cmd.Env, "MUSICFS_ADMIN_TOKEN="+f.token)
+	cmd.Env = append(cmd.Env, "MUSICFS_ACCESS_TOKEN="+f.token)
 	log, err := os.Create(filepath.Join(dir, "server.log"))
 	check(t, err)
 	cmd.Stdout, cmd.Stderr = log, log

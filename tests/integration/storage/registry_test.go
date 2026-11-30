@@ -6,10 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 )
@@ -47,8 +45,8 @@ func TestRegisteredBackendOwnsRuntimeAndMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := auth.Session{ID: "test-session", User: auth.User{ID: "admin", Role: "admin"}, CSRFToken: "test-csrf", ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	if err = store.SaveAuth(ctx, session); err != nil {
+
+	if _, err = store.PutPluginSettings(ctx, "admin", "sample", 0, map[string]any{"value": "saved"}); err != nil {
 		t.Fatal(err)
 	}
 	if err = store.Close(); err != nil || opened.closed != 1 {
@@ -58,9 +56,9 @@ func TestRegisteredBackendOwnsRuntimeAndMaintenance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.FindAuth(ctx, session.ID)
-	if err != nil || got.User != session.User || got.CSRFToken != session.CSRFToken {
-		t.Fatalf("persisted session: %+v, %v", got, err)
+	got, err := store.GetPluginSettings(ctx, "admin", "sample")
+	if err != nil || got.Values["value"] != "saved" {
+		t.Fatalf("persisted settings: %+v, %v", got, err)
 	}
 	if err = store.Close(); err != nil {
 		t.Fatal(err)
@@ -84,8 +82,8 @@ func TestRegisteredBackendOwnsRuntimeAndMaintenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err = store.FindAuth(ctx, session.ID); err == nil {
-		t.Fatal("restored authentication must be revoked")
+	if got, err := store.GetPluginSettings(ctx, "admin", "sample"); err != nil || got.Values["value"] != "saved" {
+		t.Fatal("settings lost on restore")
 	}
 }
 

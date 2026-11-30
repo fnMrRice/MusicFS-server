@@ -72,7 +72,7 @@ func (p lyricsCatalog) Search(_ context.Context, field string, q scraper.Query) 
 
 func TestLyricsAutoSettingsAndOrderedSearch(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	const local, netease, qq, lrc = onlinescrape.LocalLyricsPluginID, "musicfs.scraper.netease", "musicfs.scraper.qqmusic", "musicfs.scraper.lrclib"
 	var calls []string
 	right := scraper.Item{ID: "right", Title: "One", Artist: "First / Second", Lyrics: "[00:01]Test"}
@@ -101,7 +101,7 @@ func TestLyricsAutoSettingsAndOrderedSearch(t *testing.T) {
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
+		r.Header.Set("Origin", origin)
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

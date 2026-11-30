@@ -21,7 +21,7 @@ import (
 
 func TestRecordingCoverHTTPSelectionAndAuthorization(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	provider := "316664dc-7106-5acd-8df7-88c9d0d9baef"
 	if _, _, err := store.Enqueue(ctx, "admin", provider, testkit.ScanPlan(provider), "cover-scan"); err != nil {
@@ -91,7 +91,6 @@ func TestRecordingCoverHTTPSelectionAndAuthorization(t *testing.T) {
 		r := httptest.NewRequest(method, path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -123,7 +122,7 @@ func TestRecordingCoverHTTPSelectionAndAuthorization(t *testing.T) {
 	}
 	valid := map[string]any{"expectedRevision": initial.Revision, "objectId": objects["small"].ID}
 	request("GET", nil, "", 401, func(r *http.Request) { r.Header.Del("Cookie") })
-	request("PUT", valid, "cover-choice", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") })
+	request("PUT", valid, "cover-choice", 403, func(r *http.Request) { r.Header.Del("Origin") })
 	request("PUT", valid, "", 400, nil)
 	for _, body := range []any{
 		map[string]any{"expectedRevision": initial.Revision},

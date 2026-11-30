@@ -18,7 +18,7 @@ import (
 
 func TestMatchingHTTPManualDecisionsCandidatesPrivacyAndAudit(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	tracks := map[string]library.Track{}
 	for _, owner := range []string{"admin", "other"} {
@@ -71,7 +71,6 @@ func TestMatchingHTTPManualDecisionsCandidatesPrivacyAndAudit(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -115,7 +114,7 @@ func TestMatchingHTTPManualDecisionsCandidatesPrivacyAndAudit(t *testing.T) {
 		mutate func(*http.Request)
 	}{
 		{"anonymous", valid, "matching-test-key", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, "matching-test-key", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, "matching-test-key", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, "matching-test-key", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"revision-required", map[string]any{"sourceTrackIds": ids}, "matching-test-key", 400, nil},
 		{"null-revision", map[string]any{"expectedRevision": nil, "sourceTrackIds": ids}, "matching-test-key", 400, nil},

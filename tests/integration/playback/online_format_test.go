@@ -10,11 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/sdk/provider"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	streamhttp "github.com/fnMrRice/MusicFS-server/src/playback/stream"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
@@ -24,11 +22,8 @@ import (
 func TestOnlinePlaybackFormatFollowsCurrentRendition(t *testing.T) {
 	f := newExplicitDownload(t)
 	ctx := t.Context()
-	accounts := auth.New(f.store, "fixture-token", []string{"http://client.test"}, time.Hour)
-	who, _, err := accounts.Login(ctx, "fixture-token", "http://client.test", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
+
+	var err error
 	type rendition struct {
 		mime, codec, file string
 		bitrate           int64
@@ -72,7 +67,7 @@ func TestOnlinePlaybackFormatFollowsCurrentRendition(t *testing.T) {
 			t.Fatal(err)
 		}
 		caps := playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: mp3.mime, CanPlay: "probably"}, {MIME: flac.mime, CanPlay: "probably"}}}
-		d, err := f.player.Create(ctx, who, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: caps}, fmt.Sprintf("play-format-%d", i))
+		d, err := f.player.Create(ctx, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: caps}, fmt.Sprintf("play-format-%d", i))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +87,7 @@ func TestOnlinePlaybackFormatFollowsCurrentRendition(t *testing.T) {
 		} else if d.OutputProfilePending || out.SampleRate != 48000 || out.Channels != 2 || !closeBitrate(out.BitrateBps, want.measuredBitrate) || out.BitDepth != want.bitDepth {
 			t.Fatalf("cached rendition reported %+v", d)
 		}
-		s, err := f.player.OpenStream(ctx, who, d.SessionID, d.AttemptID, false)
+		s, err := f.player.OpenStream(ctx, d.SessionID, d.AttemptID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,19 +98,19 @@ func TestOnlinePlaybackFormatFollowsCurrentRendition(t *testing.T) {
 		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != want.mime || !bytes.Equal(w.Body.Bytes(), want.content) || f.opened.Load() != step.opens {
 			t.Fatalf("wrong %s response or cache selection: status=%d type=%s opens=%d", step.quality, w.Code, w.Header().Get("Content-Type"), f.opened.Load())
 		}
-		got, err := f.player.AttemptOutputProfile(ctx, who, d.SessionID, d.AttemptID)
+		got, err := f.player.AttemptOutputProfile(ctx, d.SessionID, d.AttemptID)
 		if err != nil || got.MIME != want.mime || got.Codec == nil || *got.Codec != want.codec || got.Channels != 2 || f.opened.Load() != step.opens {
 			t.Fatalf("online output probe returned %+v, %v; upstream requests: %d", got, err, f.opened.Load())
 		}
-		_, err = f.player.AttemptOutputProfile(ctx, who, d.SessionID, "stale-attempt")
+		_, err = f.player.AttemptOutputProfile(ctx, d.SessionID, "stale-attempt")
 		recoveryError(t, err, "CONFLICT")
-		_, err = f.player.AttemptOutputProfile(ctx, auth.Session{}, d.SessionID, d.AttemptID)
+		_, err = f.player.AttemptOutputProfile(ctx, "missing", d.AttemptID)
 		recoveryError(t, err, "NOT_FOUND")
-		if err = f.player.Stop(ctx, who, d.SessionID); err != nil {
+		if err = f.player.Stop(ctx, d.SessionID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err = f.player.Create(ctx, who, playback.CreateRequest{SourceTrackID: f.track.ID,
+	_, err = f.player.Create(ctx, playback.CreateRequest{SourceTrackID: f.track.ID,
 		Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: mp3.mime, CanPlay: "probably"}}}}, "unsupported-cached-flac")
 	recoveryError(t, err, "UNSUPPORTED")
 	if f.opened.Load() != 2 {
@@ -141,11 +136,8 @@ func TestOnlinePlaybackFormatRejectsChangedSampleRate(t *testing.T) {
 		t.Run(fmt.Sprintf("describe-call-%d", changeAt), func(t *testing.T) {
 			f := newExplicitDownload(t)
 			ctx := t.Context()
-			accounts := auth.New(f.store, "fixture-token", []string{"http://client.test"}, time.Hour)
-			who, _, err := accounts.Login(ctx, "fixture-token", "http://client.test", "fixture")
-			if err != nil {
-				t.Fatal(err)
-			}
+
+			var err error
 			describe, calls := f.describe, 0
 			f.describe = func(ctx context.Context, id string) (pluginproto.OnlineAudio, error) {
 				audio, err := describe(ctx, id)
@@ -156,12 +148,12 @@ func TestOnlinePlaybackFormatRejectsChangedSampleRate(t *testing.T) {
 				}
 				return audio, err
 			}
-			d, err := f.player.Create(ctx, who, playback.CreateRequest{SourceTrackID: f.track.ID,
+			d, err := f.player.Create(ctx, playback.CreateRequest{SourceTrackID: f.track.ID,
 				Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/flac", CanPlay: "probably"}}}}, "changing-sample-rate")
 			if err != nil {
 				t.Fatal(err)
 			}
-			stream, err := f.player.OpenStream(ctx, who, d.SessionID, d.AttemptID, false)
+			stream, err := f.player.OpenStream(ctx, d.SessionID, d.AttemptID, false)
 			if err != nil {
 				t.Fatal(err)
 			}

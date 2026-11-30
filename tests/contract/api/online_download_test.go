@@ -52,7 +52,7 @@ func seedDownloadedSource(t *testing.T, store *sqlite.Store, cache *onlinecache.
 
 func TestDeleteOnlineDownloadVersion(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	cacheRoot := t.TempDir()
 	cache, err := onlinecache.New(t.Context(), filepath.Join(cacheRoot, "playback", "online"), store)
 	if err != nil {
@@ -92,14 +92,13 @@ func TestDeleteOnlineDownloadVersion(t *testing.T) {
 	if versions["standard"] == "" || versions["lossless"] == "" {
 		t.Fatalf("missing actual download qualities: %v", versions)
 	}
-	remove := func(sourceID, versionID string, authCookie *http.Cookie, originHeader, csrf string, wantStatus int) {
+	remove := func(sourceID, versionID string, authCookie *http.Cookie, originHeader string, wantStatus int) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodDelete, "/api/v1/source-tracks/"+sourceID+"/downloads/"+versionID, nil)
 		if authCookie != nil {
 			r.AddCookie(authCookie)
 		}
 		r.Header.Set("Origin", originHeader)
-		r.Header.Set("X-CSRF-Token", csrf)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
 		if w.Code != wantStatus {
@@ -112,23 +111,22 @@ func TestDeleteOnlineDownloadVersion(t *testing.T) {
 		}
 	}
 	lossless := versions["lossless"]
-	csrf := session.CSRFToken
-	remove(source.ID, lossless, nil, origin, csrf, http.StatusUnauthorized)
-	remove(source.ID, lossless, cookie, origin, "", http.StatusForbidden)
-	remove(source.ID, lossless, cookie, "https://other.invalid", csrf, http.StatusForbidden)
-	remove(source.ID, "invalid", cookie, origin, csrf, http.StatusBadRequest)
-	remove(strings.Repeat("s", 129), lossless, cookie, origin, csrf, http.StatusBadRequest)
-	remove(source.ID, strings.Repeat("0", 64), cookie, origin, csrf, http.StatusNotFound)
-	remove(otherSource.ID, lossless, cookie, origin, csrf, http.StatusNotFound)
-	remove(foreign.ID, foreign.DownloadVersions[0].ID, cookie, origin, csrf, http.StatusNotFound)
+	remove(source.ID, lossless, nil, origin, http.StatusUnauthorized)
+	remove(source.ID, lossless, cookie, "", http.StatusForbidden)
+	remove(source.ID, lossless, cookie, "https://other.invalid", http.StatusForbidden)
+	remove(source.ID, "invalid", cookie, origin, http.StatusBadRequest)
+	remove(strings.Repeat("s", 129), lossless, cookie, origin, http.StatusBadRequest)
+	remove(source.ID, strings.Repeat("0", 64), cookie, origin, http.StatusNotFound)
+	remove(otherSource.ID, lossless, cookie, origin, http.StatusNotFound)
+	remove(foreign.ID, foreign.DownloadVersions[0].ID, cookie, origin, http.StatusNotFound)
 
-	remove(source.ID, lossless, cookie, origin, csrf, http.StatusNoContent)
+	remove(source.ID, lossless, cookie, origin, http.StatusNoContent)
 	remaining := readSource()
 	if !remaining.Downloaded || len(remaining.DownloadVersions) != 1 || remaining.DownloadVersions[0].ID != versions["standard"] || remaining.DownloadVersions[0].Quality != "standard" {
 		t.Fatalf("remaining download: %+v", remaining.DownloadVersions)
 	}
-	remove(source.ID, lossless, cookie, origin, csrf, http.StatusNotFound)
-	remove(source.ID, versions["standard"], cookie, origin, csrf, http.StatusNoContent)
+	remove(source.ID, lossless, cookie, origin, http.StatusNotFound)
+	remove(source.ID, versions["standard"], cookie, origin, http.StatusNoContent)
 	if remaining := readSource(); remaining.Downloaded || len(remaining.DownloadVersions) != 0 {
 		t.Fatal("source still shows downloads after deleting its last version")
 	}

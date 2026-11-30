@@ -34,7 +34,7 @@ func TestMatchingActualServerManualRoundTripRestartAndPlayback(t *testing.T) {
 	var originalRecording, newRecording, linkOperation string
 	t.Run("manual-round-trip", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		if len(tracks) != 2 {
 			t.Fatal("missing independent sources")
@@ -117,7 +117,7 @@ func TestMatchingActualServerManualRoundTripRestartAndPlayback(t *testing.T) {
 			t.Fatal("initial operation sequence failed")
 		}
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		for i, id := range []string{originalRecording, newRecording} {
 			code, raw, _ := c.request(t, "GET", "/api/v1/recordings/"+id, nil, "")
 			var recording matching.Recording

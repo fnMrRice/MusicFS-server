@@ -10,14 +10,21 @@ import (
 
 func TestPlaybackRejectsMissingAndUnexpectedControlFields(t *testing.T) {
 	server, _ := testServer()
-	// Invalid inputs must fail before calling the playback application service.
+	// 无效的播放选项须在调用业务服务前被拒绝。
 	server.RegisterPlayback(nil)
-	cookie, session := login(t, server)
+	for _, path := range []string{"/api/v1/dsp/settings", "/api/v1/dsp/settings/global", "/api/v1/dsp/settings/validate"} {
+		w := httptest.NewRecorder()
+		server.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Fatalf("unexpected server effect endpoint %s: %d", path, w.Code)
+		}
+	}
+	cookie := login(t, server)
 	for _, test := range []struct {
 		path string
 		body string
 	}{
-		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{"dspExecution":"both"}}`},
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{"dspExecution":"server"}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","preferences":{}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"formats":[]},"preferences":{}}`},
@@ -37,7 +44,6 @@ func TestPlaybackRejectsMissingAndUnexpectedControlFields(t *testing.T) {
 		r := httptest.NewRequest("POST", test.path, strings.NewReader(test.body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "strict-contract-key")
 		w := httptest.NewRecorder()

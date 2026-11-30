@@ -48,8 +48,6 @@ func Select(args []string) (Worker, error) {
 		return func(ctx context.Context, input io.ReadCloser, output io.WriteCloser) error {
 			return rpcbackend.Serve(ctx, input, output, sqlite.Driver())
 		}, nil
-	case "dsp-gain":
-		return runGain, nil
 	default:
 		return nil, fmt.Errorf("Unsupported plugin role")
 	}

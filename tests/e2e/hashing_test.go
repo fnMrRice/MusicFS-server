@@ -103,7 +103,7 @@ func TestYAMLHashJobsOriginalBytesCancelAndPlayback(t *testing.T) {
 		Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Hash fixtures", Path: music}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	tracks := scanNCM(t, c)
 	if len(tracks) != 3 {
 		t.Fatalf("expected three hash fixtures, got %d", len(tracks))

@@ -20,7 +20,7 @@
 | 入库与查询 | [扫描](library/scanning.md) · [目录刷新任务](library/tasks.md) · [曲库查询](library/catalog-query.md) · [歌手、专辑、曲目与来源](library/music-catalog.md) · [批量选择](library/track-selection.md) |
 | 曲目与专辑 | [来源曲目详情](library/source-track-details.md) · [来源专辑](library/albums.md) · [录音聚合](library/recording-groups.md) · [自动重复识别](library/duplicate-detection.md) |
 | 作品库 | [内容类型与作品资料](library/works.md) · [本地作品包](library/work-packages.md) |
-| 收藏与歌单 | [个人资料与播放历史](library/personal-library.md) · [个人与聚合歌单](library/playlists.md) · [来源歌单](library/source-playlists.md) · [远程同步](library/remote-playlists.md) · [推荐](library/recommendations.md) |
+| 收藏与歌单 | [曲库收藏与播放历史](library/personal-library.md) · [个人与聚合歌单](library/playlists.md) · [来源歌单](library/source-playlists.md) · [远程同步](library/remote-playlists.md) · [推荐](library/recommendations.md) |
 | 识别与匹配 | [资产摘要与指纹](metadata/identification.md) · [录音匹配](metadata/matching.md) · [候选评分](../src/metadata/identification/candidates/README.md) · [指纹算法来源](../src/metadata/identification/fingerprint/REFERENCES.md) · [测试向量](../tests/testdata/identification/README.md) |
 | 歌词、封面与标签 | [资料补全](metadata/metadata.md) · [在线资料来源](metadata/online-scrapers.md) · [媒体对象](metadata/media.md) · [原件写回](metadata/writeback.md) · [补全任务](../src/metadata/enrichmentworker/README.md) |
 | 音频播放 | [音频处理](playback/audio-processing.md) · [网络来源播放](playback/network-sources.md) · [本地音效](playback/local-dsp.md) · [NCM 解密](playback/ncm.md) · [格式来源](../plugins/decoder/ncm/REFERENCES.md) · [处理缓存](playback/processed-cache.md) · [播放恢复](playback/recovery.md) |

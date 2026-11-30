@@ -2,9 +2,7 @@ package playback
 
 import (
 	"context"
-	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
@@ -28,28 +26,17 @@ func (s *Service) RecoveryProfile() (timeline.Profile, error) {
 	return recoveryProfile(s.processor)
 }
 
-// RecoveryProfileForUser 与新会话读取相同的插件偏好，避免跨量化格式复用对齐证据。
-func (s *Service) RecoveryProfileForUser(ctx context.Context, owner string, executions ...string) (timeline.Profile, error) {
-	execution := "server"
-	if len(executions) > 0 && executions[0] != "" {
-		execution = executions[0]
-	}
-	if execution != "server" && execution != "client" {
-		return timeline.Profile{}, domain.Fail("INVALID_ARGUMENT", "DSP execution must be server or client")
+// CurrentRecoveryProfile 与新会话读取相同的解码器偏好，避免跨量化格式复用对齐证据。
+func (s *Service) CurrentRecoveryProfile(ctx context.Context, executions ...string) (timeline.Profile, error) {
+	if len(executions) > 0 && executions[0] != "" && executions[0] != "client" {
+		return timeline.Profile{}, domain.Fail("INVALID_ARGUMENT", "Audio effects must run on the playback client")
 	}
 	current, _ := s.audioSnapshot()
-	output, err := codecsettings.DecodeOutput(ctx, s.repo, owner, current.AudioDecoder().PluginID)
+	output, err := codecsettings.DecodeOutput(ctx, s.repo, domain.LibraryScope, current.AudioDecoder().PluginID)
 	if err != nil {
 		return timeline.Profile{}, err
 	}
-	s.mu.Lock()
-	processor := s.processor
-	s.mu.Unlock()
-	processor, err = s.processorForUser(ctx, owner, processor, execution == "client")
-	if err != nil {
-		return timeline.Profile{}, err
-	}
-	return recoveryProfile(processor, output)
+	return recoveryProfile(current, output)
 }
 
 func decodePlanOutput(output string) string {
@@ -85,33 +72,22 @@ func recoveryProfile(processor audioruntime.Processor, outputs ...string) (timel
 	}
 	return p, nil
 }
-func (s *Service) AddTimeline(ctx context.Context, owner string, r timeline.Request, key string) (timeline.Evidence, error) {
-	profile, err := s.RecoveryProfileForUser(ctx, owner)
+func (s *Service) AddTimeline(ctx context.Context, r timeline.Request, key string) (timeline.Evidence, error) {
+	profile, err := s.CurrentRecoveryProfile(ctx)
 	profile = matchRecoveryBitrate(profile, r.Profile.OutputProfile)
 	processor, _ := s.audioSnapshot()
-	if s.config.DisableChannelMix || processor.ChannelMixDisabled() {
-		profile = matchRecoveryChannels(profile, r.Profile.OutputProfile, processor)
+	profile = matchRecoveryChannels(profile, r.Profile.OutputProfile, processor)
+	if err != nil {
+		return timeline.Evidence{}, err
 	}
-	if !s.config.DisableEffects && !processor.EffectsDisabled() {
-		profile.GainDB = r.Profile.GainDB
-	}
-	if err != nil || r.Profile != profile {
-		// 客户端模式的证据必须绑定无效果身份与零服务端增益。
-		clientProfile, clientErr := s.RecoveryProfileForUser(ctx, owner, "client")
-		clientProfile = matchRecoveryBitrate(clientProfile, r.Profile.OutputProfile)
-		clientProfile = matchRecoveryChannels(clientProfile, r.Profile.OutputProfile, processor)
-		if clientErr != nil || r.Profile != clientProfile {
-			if err != nil {
-				return timeline.Evidence{}, err
-			}
-			return timeline.Evidence{}, domain.Fail("INVALID_ARGUMENT", "Timeline profile differs from the current processing configuration")
-		}
+	if profile != r.Profile {
+		return timeline.Evidence{}, domain.Fail("INVALID_ARGUMENT", "Timeline profile differs from the current processing configuration")
 	}
 	repo, err := s.timelineRepo()
 	if err != nil {
 		return timeline.Evidence{}, err
 	}
-	return repo.CreateTimeline(ctx, owner, r, key)
+	return repo.CreateTimeline(ctx, domain.LibraryScope, r, key)
 }
 
 // 人工对齐证据可绑定会话所选码率，仍须匹配当前部署编码、布局和处理身份。
@@ -132,24 +108,17 @@ func matchRecoveryChannels(expected timeline.Profile, requested string, processo
 	}
 	return expected
 }
-func (s *Service) Timeline(ctx context.Context, owner, id string) (timeline.Evidence, error) {
+func (s *Service) Timeline(ctx context.Context, id string) (timeline.Evidence, error) {
 	repo, err := s.timelineRepo()
 	if err != nil {
 		return timeline.Evidence{}, err
 	}
-	return repo.Timeline(ctx, owner, id)
+	return repo.Timeline(ctx, domain.LibraryScope, id)
 }
-func (s *Service) RevokeTimeline(ctx context.Context, owner, id string, revision int64, key string) (timeline.Evidence, error) {
+func (s *Service) RevokeTimeline(ctx context.Context, id string, revision int64, key string) (timeline.Evidence, error) {
 	repo, err := s.timelineRepo()
 	if err != nil {
 		return timeline.Evidence{}, err
 	}
-	return repo.RevokeTimeline(ctx, owner, id, revision, key)
-}
-func (s *Service) liveAuth(ctx context.Context, who auth.Session) error {
-	fresh, err := s.repo.FindAuth(ctx, who.ID)
-	if err != nil || fresh.User.ID != who.User.ID || !time.Now().Before(fresh.ExpiresAt) {
-		return domain.Fail("AUTH_REQUIRED", "Authentication session expired or was revoked")
-	}
-	return nil
+	return repo.RevokeTimeline(ctx, domain.LibraryScope, id, revision, key)
 }

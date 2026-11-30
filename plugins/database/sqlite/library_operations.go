@@ -25,7 +25,6 @@ func readOperation(row rowScanner) (tasks.Operation, error) {
 	}
 	op.Payload = payload
 	t.RootIDs, t.Roots = []string{}, []tasks.Root{}
-	t.OwnerName = t.OwnerID
 	t.Cancellable, t.CancelRequested = t.Status == "queued", t.Status == "cancelled"
 	switch t.Status {
 	case "queued":

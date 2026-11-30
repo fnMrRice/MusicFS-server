@@ -5,13 +5,12 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
 )
 
 func (s *Server) RegisterCatalog(service *catalog.Service) {
-	s.Handle("GET /api/v1/library/categories", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/categories", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		values := r.URL.Query()
 		if values.Has("type") {
 			return invalidCatalogParameter()
@@ -21,24 +20,24 @@ func (s *Server) RegisterCatalog(service *catalog.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.Search(r.Context(), a.User.ID, query, cursor, limit)
+		page, err := service.Search(r.Context(), domain.LibraryScope, query, cursor, limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/library/search", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/search", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, cursor, limit, err := catalogSearchRequest(r.URL.Query())
 		if err != nil {
 			return err
 		}
-		page, err := service.Search(r.Context(), a.User.ID, query, cursor, limit)
+		page, err := service.Search(r.Context(), domain.LibraryScope, query, cursor, limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("POST /api/v1/library/queries", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/queries", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			Query *catalog.Query `json:"query"`
 			Limit int            `json:"limit"`
@@ -49,13 +48,13 @@ func (s *Server) RegisterCatalog(service *catalog.Service) {
 		if input.Query == nil {
 			return domain.Fail("INVALID_ARGUMENT", "Catalog query is required")
 		}
-		page, err := service.Create(r.Context(), a.User.ID, catalog.CreateRequest{Query: *input.Query, Limit: input.Limit}, r.Header.Get("Idempotency-Key"))
+		page, err := service.Create(r.Context(), domain.LibraryScope, catalog.CreateRequest{Query: *input.Query, Limit: input.Limit}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, page)
 	})
-	s.Handle("GET /api/v1/library/queries/{id}", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/queries/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query := r.URL.Query()
 		if err := catalogParameters(query, map[string]bool{"cursor": false, "limit": false}); err != nil {
 			return err
@@ -64,32 +63,32 @@ func (s *Server) RegisterCatalog(service *catalog.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := service.Page(r.Context(), a.User.ID, r.PathValue("id"), query.Get("cursor"), limit)
+		page, err := service.Page(r.Context(), domain.LibraryScope, r.PathValue("id"), query.Get("cursor"), limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("DELETE /api/v1/library/queries/{id}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		if err := service.Cancel(r.Context(), a.User.ID, r.PathValue("id")); err != nil {
+	s.Handle("DELETE /api/v1/library/queries/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		if err := service.Cancel(r.Context(), domain.LibraryScope, r.PathValue("id")); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
-	s.Handle("GET /api/v1/library/facets", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/facets", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query := r.URL.Query()
 		if err := catalogParameters(query, map[string]bool{"providerInstanceId": false}); err != nil {
 			return err
 		}
-		result, err := service.Facets(r.Context(), a.User.ID, query.Get("providerInstanceId"))
+		result, err := service.Facets(r.Context(), domain.LibraryScope, query.Get("providerInstanceId"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("GET /api/v1/source-artists/{id}", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		result, err := service.Artist(r.Context(), a.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/source-artists/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		result, err := service.Artist(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

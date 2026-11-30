@@ -38,7 +38,7 @@ func TestOnlineHTTPRelaysWorkerOwnedPluginIdentity(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = worker.Close() })
 	server, _, _ := libraryHTTP(t)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	r := onlinehost.Runtime{Owner: "admin", InstanceID: "ba8e4265-7617-542b-8ac7-fa5fbdff5c2e", Name: "Operator instance label", Platform: online.Netease, ConfigRevision: "r1", Enabled: true, Provider: worker}
 	service, err := onlinehost.New([]onlinehost.Runtime{r, {Owner: "admin", InstanceID: "5c49ff37-ff10-5500-837a-93479e4d7528", Platform: online.Netease, ConfigRevision: "r1"}})
 	if err != nil {

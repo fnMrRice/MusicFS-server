@@ -33,7 +33,7 @@ plugins:
 
 func prepare(t *testing.T) (string, *sqlite.Store) {
 	t.Helper()
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "test-secret-that-must-never-be-persisted")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-secret-that-must-never-be-persisted")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "配置 file.yaml")
 	if err := os.WriteFile(path, []byte(configuration), 0600); err != nil {
@@ -77,7 +77,7 @@ func TestStorePreservesCommentsAndNeverWritesEffectiveOverrides(t *testing.T) {
 	}
 	ctx := context.Background()
 	initial := s.Snapshot()
-	if !initial.Writable || initial.EnabledSource != "yaml" || initial.Config.AdminToken != "" || initial.Config.Listen != "127.0.0.1:9900" {
+	if !initial.Writable || initial.EnabledSource != "yaml" || initial.Config.AccessToken != "" || initial.Config.Listen != "127.0.0.1:9900" {
 		t.Fatalf("invalid snapshot: %+v", initial)
 	}
 	if err := s.MarkApplied(ctx, initial.Revision); err != nil {

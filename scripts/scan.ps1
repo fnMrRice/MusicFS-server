@@ -60,7 +60,7 @@ function Wait-ScanJob($JobID, $BaseURL, $Session, $Headers) {
                 }
                 $connection.CancelAfter(10000)
                 [void]$socket.ConnectAsync($endpoint.Uri, $connection.Token).GetAwaiter().GetResult()
-                Send-ControlMessage $socket @{type = 'auth'; csrfToken = $Headers['X-CSRF-Token']} $connection.Token
+                Send-ControlMessage $socket @{type = 'auth'} $connection.Token
                 $heartbeat = @{interval = 0; clock = [Diagnostics.Stopwatch]::StartNew()}
                 $ready = Read-ControlMessage $socket $connection $heartbeat
                 if ($ready.type -ne 'ready' -or $ready.heartbeatIntervalMs -le 0 -or $ready.heartbeatTimeoutMs -le $ready.heartbeatIntervalMs) {
@@ -96,12 +96,11 @@ function Wait-ScanJob($JobID, $BaseURL, $Session, $Headers) {
 }
 
 $BaseURL = $BaseURL.TrimEnd('/')
-if (-not $env:MUSICFS_ADMIN_TOKEN) { throw 'Set MUSICFS_ADMIN_TOKEN first' }
+if (-not $env:MUSICFS_ACCESS_TOKEN) { throw 'Set MUSICFS_ACCESS_TOKEN first' }
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-$headers = @{ Origin = $BaseURL; Authorization = "Bearer $env:MUSICFS_ADMIN_TOKEN" }
-$login = Invoke-RestMethod "$BaseURL/api/v1/auth/session" -Method Post -Headers $headers -WebSession $session -TimeoutSec 15
+$headers = @{ Origin = $BaseURL; Authorization = "Bearer $env:MUSICFS_ACCESS_TOKEN" }
+Invoke-RestMethod "$BaseURL/api/v1/auth/status" -Method Get -Headers $headers -WebSession $session -TimeoutSec 15 | Out-Null
 $headers.Remove('Authorization')
-$headers['X-CSRF-Token'] = $login.csrfToken
 try {
     $providers = (Invoke-RestMethod "$BaseURL/api/v1/provider-instances" -Headers $headers -WebSession $session -TimeoutSec 15).items
     if (-not $ProviderID) {
@@ -134,5 +133,5 @@ try {
     if ($job.status -ne 'succeeded') { throw "Scan ended with status $($job.status)" }
     $job | ConvertTo-Json -Depth 5
 } finally {
-    Invoke-RestMethod "$BaseURL/api/v1/auth/session" -Method Delete -Headers $headers -WebSession $session -TimeoutSec 15 | Out-Null
+    Invoke-RestMethod "$BaseURL/api/v1/auth/status" -Method Delete -Headers $headers -WebSession $session -TimeoutSec 15 | Out-Null
 }

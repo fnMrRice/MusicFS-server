@@ -34,7 +34,7 @@ func TestOfficialExampleEnablesBuiltinPluginsAndPreservesDisable(t *testing.T) {
 			}
 			// 使用全新安装路径，避免仓库运行数据影响示例的初始状态。
 			path := filepath.Join(t.TempDir(), "configs", "server.yaml")
-			document, err := config.ParseDocument([]byte(input), path, map[string]string{"ADMIN_TOKEN": "official-example-test-credential-only"})
+			document, err := config.ParseDocument([]byte(input), path, map[string]string{"ACCESS_TOKEN": "official-example-test-credential-only"})
 			if err != nil {
 				t.Fatal(err)
 			}

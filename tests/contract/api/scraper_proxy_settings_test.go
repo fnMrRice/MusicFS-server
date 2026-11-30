@@ -17,7 +17,7 @@ import (
 
 func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, ""), store)
 	if err != nil {
 		t.Fatal(err)
@@ -35,11 +35,10 @@ func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *test
 		if authenticated {
 			r.AddCookie(cookie)
 		}
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "proxy-configuration-save")
 		if csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

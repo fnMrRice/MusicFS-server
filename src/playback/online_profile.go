@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
 )
@@ -180,11 +179,11 @@ func (r *prefixObserver) Read(p []byte) (int, error) {
 }
 
 // AttemptOutputProfile 只读取当前尝试的格式。短暂等待已启动的本地探测，不触发音频读取。
-func (s *Service) AttemptOutputProfile(ctx context.Context, who auth.Session, id, attempt string) (OutputProfile, error) {
+func (s *Service) AttemptOutputProfile(ctx context.Context, id, attempt string) (OutputProfile, error) {
 	current := func() (OutputProfile, *networkFormat, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		a, err := s.find(who, id)
+		a, err := s.find(id)
 		if err != nil {
 			return OutputProfile{}, nil, err
 		}

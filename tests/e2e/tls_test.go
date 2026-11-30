@@ -23,12 +23,11 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 )
 
-func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
+func TestActualTLSCookieOriginRangeAndLogout(t *testing.T) {
 	cfg, plainBase := yamlServiceConfig(t)
 	base := strings.Replace(plainBase, "http:", "https:", 1)
 	cfg.AllowLoopbackHTTP = false
@@ -44,7 +43,7 @@ func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
 	}
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: build(t, "musicfs-plugin-local"), Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic", Path: music}}}}}}}
 	disableLocalLyricsImport(&cfg)
-	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ADMIN_TOKEN": cfg.AdminToken})
+	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +78,8 @@ func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	login, _ := http.NewRequest("POST", base+"/api/v1/auth/session", nil)
-	login.Header.Set("Authorization", "Bearer "+cfg.AdminToken)
+	login, _ := http.NewRequest("GET", base+"/api/v1/auth/status", nil)
+	login.Header.Set("Authorization", "Bearer "+cfg.AccessToken)
 	login.Header.Set("Origin", base)
 	response, err := c.http.Do(login)
 	if err != nil {
@@ -88,20 +87,19 @@ func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
 	}
 	raw, err := io.ReadAll(response.Body)
 	response.Body.Close()
-	var session auth.Session
-	if err != nil || response.StatusCode != 200 || json.Unmarshal(raw, &session) != nil {
+	var status struct{ Authenticated bool }
+	if err != nil || response.StatusCode != 200 || json.Unmarshal(raw, &status) != nil || !status.Authenticated {
 		t.Fatalf("TLS login failed: %d", response.StatusCode)
 	}
-	c.csrf = session.CSRFToken
 	cookies := response.Cookies()
 	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatal("TLS cookie protection missing")
 	}
 	for _, headers := range []map[string]string{
-		{"Origin": "https://untrusted.invalid", "X-CSRF-Token": c.csrf, "X-Forwarded-Proto": "https", "X-Forwarded-Host": strings.TrimPrefix(base, "https://")},
-		{"Origin": base},
+		{"Origin": "https://untrusted.invalid", "X-Forwarded-Proto": "https", "X-Forwarded-Host": strings.TrimPrefix(base, "https://")},
+		{},
 	} {
-		r, _ := http.NewRequest("DELETE", base+"/api/v1/auth/session", nil)
+		r, _ := http.NewRequest("DELETE", base+"/api/v1/auth/status", nil)
 		for name, value := range headers {
 			r.Header.Set(name, value)
 		}
@@ -111,7 +109,7 @@ func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
 		}
 		response.Body.Close()
 		if response.StatusCode != 403 {
-			t.Fatal("TLS mutation accepted without actual allowed Origin and CSRF")
+			t.Fatal("TLS mutation accepted without an allowed Origin")
 		}
 	}
 	track := scanNCM(t, c)["tls.wav"]
@@ -121,19 +119,18 @@ func TestActualTLSCookieCSRFRangeAndRevocation(t *testing.T) {
 		t.Fatalf("TLS playback: %d %s", code, raw)
 	}
 	verifyRanges(t, c, d, payload)
-	code, _, _ = c.request(t, "DELETE", "/api/v1/auth/session", nil, "")
+	code, _, _ = c.request(t, "DELETE", "/api/v1/auth/status", nil, "")
 	if code != 204 {
 		t.Fatal("TLS logout failed")
 	}
 	r, _ := http.NewRequest("GET", base+d.StreamURL, nil)
-	r.AddCookie(cookies[0])
 	response, err = c.http.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	response.Body.Close()
 	if response.StatusCode != 401 {
-		t.Fatalf("revoked TLS cookie remained readable: %d", response.StatusCode)
+		t.Fatalf("signed-out TLS client could read stream: %d", response.StatusCode)
 	}
 	got, err := os.ReadFile(filepath.Join(music, "tls.wav"))
 	if err != nil || string(got) != string(payload) {

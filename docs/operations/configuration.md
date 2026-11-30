@@ -1,20 +1,18 @@
 # Server YAML 配置
 
-部署配置使用 YAML；Local Files 的目录、名称、扫描默认值和监听设置通过管理接口保存到 Server 数据库。YAML 可显式提供目录授权上限；未配置权限时使用 Server 用户 Music 目录和首次启动探测的默认授权，详见[插件配置数据库与目录管理](../plugins/plugin-configuration.md)。动态启用、配置重建与设置应用已提供管理 API；停用只保存开关，重启 Server 生效；Web 管理员可浏览允许路径并选择音乐子目录，管理 CLI 尚未实现。
+部署配置使用 YAML；Local Files 的目录、名称、扫描默认值和监听设置通过管理接口保存到 Server 数据库。YAML 可显式提供目录授权上限；未配置权限时使用 Server 用户 Music 目录和首次启动探测的默认授权，详见[插件配置数据库与目录管理](../plugins/plugin-configuration.md)。动态启用、配置重建与设置应用已提供管理 API；停用只保存开关，重启 Server 生效；Web 可浏览允许路径并选择音乐子目录，管理 CLI 尚未实现。
 
 启动见[运行说明](running.md)；正式[示例配置](../../configs/server.example.yaml)和[编辑器 Schema](../../configs/server.schema.json)随代码维护。HTTP JSON、JSON-RPC、JSON Schema 和媒体清单继续使用各自格式。
 
-顶层 `storage.backend` 默认为 `sqlite`。选择 `postgres` 后，`storage.options` 指定连接参数，主库和插件实例私有状态均写入该 PostgreSQL 数据库。完整示例见[存储后端配置](../plugins/storage-plugins.md)。`audioDSP` 保留有序效果链及外部节点；`audioDSP.enabled` 默认 false，禁用服务端增益、均衡、压缩、混响及外部音效。Web 使用本地 DSP，即使服务端显式开启音效也通过 `dspExecution=client` 避免重复处理。`audioChannels.enabled` 同样默认 false，禁用声道插件并忽略历史输出布局；转码优先保留源声道，编码或客户端限制下才使用 FFmpeg 兼容降混。显式启用时 `outputLayout` 可选 `stereo`、`'5.1'` 或 `'7.1'`；这些都是启动配置，修改后重启生效。配置、范围与示例见[本地 DSP 边界](../playback/local-dsp.md)、[常见 DSP 与声道转换](../plugins/dsp-effects.md)、[DSP 协议](../plugins/dsp-plugins.md)及[存储插件](../plugins/storage-plugins.md)。显式启用的非空 DSP 链和环绕声输出要求可用音频实例；环绕声还要求内置音频执行与 Opus/WebM，客户端格式不兼容时明确拒绝。旧 MFD1 外部 DSP 只能用于双声道。
+顶层 `storage.backend` 默认为 `sqlite`。选择 `postgres` 后，`storage.options` 指定连接参数，主库和插件实例私有状态均写入该 PostgreSQL 数据库。完整示例见[存储后端配置](../plugins/storage-plugins.md)。服务器提供必要的解码与转码，音效在播放设备执行。
 
-网易云、QQ 音乐、Apple Music 及 Bilibili 的每个实例可在 `instanceId` 同级配置 `ownerUserId`，省略时兼容为 `admin`。每个 MusicFS 用户使用自己的实例，同一用户的不同平台账号也应配置不同 UUID `instanceId` 并分别登录；单实例只保留一个当前平台账号。Bilibili 当前使用匿名公开内容，仍受实例归属约束。其他插件不接受 `ownerUserId`。实例归属是部署配置，变更需重启；不要通过修改既有实例的归属转移凭据，分配新 UUID 后重新登录。凭据加密范围包含平台、用户及实例，跨用户不可恢复旧凭据。
-
-当前产品登录入口仍只创建 `admin` 会话，尚未实现多用户创建或注册；配置用户归属与服务隔离不代表已交付普通用户登录。`GET /admin/plugins` 及其插件实例列表默认仅展示当前用户的账号实例，保留共享插件实例；管理员显式传入 `allUsers=true` 可查看全部，返回 `ownerUserId` 和可选的已验证 `accountName`。该选项不扩大 `/online-instances`、平台登录/退出及资料请求的用户范围，也不会返回凭据；账号显示名只是展示快照，不用于授权。
+在线音乐来源按实例配置，单个实例绑定一个平台账号。每个平台账号使用独立的 UUID 实例并分别授权。
 
 ## 1. 文件与严格校验
 
 配置路径必须为 `.yaml` / `.yml`，建议复制示例为 `configs/server.local.yaml` 后编辑。只接受一个顶层 mapping 文档，`configVersion` 必须为整数 `1`；大小为1字节至1 MiB，嵌套最多32层。解析器拒绝未知字段、重复键、额外文档、anchor/alias、merge、自定义标签、null及不匹配的类型。
 
-布尔值只接受未加引号的小写 `true` / `false`；`"false"`、`yes`、`on`不替代布尔值。整数字段须为规范十进制，不接受浮点、十六进制、前导零或数值字符串；DSP `params` 单独允许有限数值，拒绝 NaN、Inf 和数值字符串。允许中文、注释、空格及带反斜线的Windows路径；Windows路径建议用单引号，如 `'D:\Music Files'`。语法和字段错误只返回位置与安全说明，不回显原始敏感值。
+布尔值只接受未加引号的小写 `true` / `false`；`"false"`、`yes`、`on`不替代布尔值。整数字段须为规范十进制，不接受浮点、十六进制、前导零或数值字符串。允许中文、注释、空格及带反斜线的Windows路径；Windows路径建议用单引号，如 `'D:\Music Files'`。语法和字段错误只返回位置与安全说明，不回显原始敏感值。
 
 相对路径以配置文件所在目录为基准，包括默认目录以及环境/命令行覆盖的相对路径。未指定 `mediaRoot` 时，它随生效的部署 `dataRoot` 解析为 `dataRoot/media`，提取的封面等媒体对象写入其中的 `objects` 子目录，不依赖源码仓库位置。显式 `mediaRoot` 仍作为存储覆盖，不自动搬迁已有对象；旧部署若曾显式配置媒体目录，继续使用原配置以保留已有引用。媒体根可为数据根的严格子目录，不能等于或包含数据根；缓存仍与两者分离，音乐根不得与任一可写根重叠。数据库仍放本地文件系统；音乐可来自已挂载目录。
 
@@ -31,13 +29,12 @@
 | `logging.plugins` | 默认 `{}`；按插件 ID 覆盖等级，最多128项；未列出的插件继承全局等级 |
 | `allowedOrigins` | 必须显式列出页面完整Origin，无路径、查询、片段或用户信息 |
 | `discovery.enabled` | 默认为 true，在非回环 HTTPS 监听的支持多播的活动网卡发布 `_musicfs._tcp.local.`。关闭后仍可手工输入地址。 |
-| `discovery.origin` | 可选。指定管理员希望客户端连接的完整 HTTPS Origin，必须在 `allowedOrigins` 内、端口与监听端口相同，且单个 `origin=…` TXT 字段不超过 255 字节。省略时按 `allowedOrigins` 顺序选第一个满足条件的地址。 |
+| `discovery.origin` | 可选。指定客户端连接的完整 HTTPS Origin，必须在 `allowedOrigins` 内、端口与监听端口相同，且单个 `origin=…` TXT 字段不超过 255 字节。省略时按 `allowedOrigins` 顺序选第一个满足条件的地址。 |
 | `allowLoopbackHttp` | 默认false；只有IP字面量loopback可显式使用HTTP，远程监听须TLS |
 | `tlsCert`、`tlsKey` | 同时配置；HTTPS部署还须匹配允许的Origin |
-| `maxSessions` | 默认8，范围1—128 |
+| `maxSessions` | 并发播放会话上限，默认8，范围1—128 |
 | `maxProcessing` | 默认2，范围1—8 |
 | `maxCacheBytes` | 默认1073741824，至少1048576，最大为有符号64位整数 |
-| `sessionTtlSeconds` | 登录会话的空闲超时秒数，默认 3600，范围 60–86400。已认证的 HTTP 请求延长会话并刷新 Cookie，WebSocket 心跳只校验会话。 |
 | `hashing.auto` | 默认false；是否自动排队完整原文件 SHA-512，关闭不影响手动任务 |
 | `hashing.maxConcurrent` | 默认1，范围1—4；后台哈希任务并发上限 |
 | `hashing.bytesPerSecond` | 默认4194304（4 MiB/s），范围65536—1073741824；所有哈希任务共享的读取预算，不是每任务额度 |
@@ -53,11 +50,15 @@
 | `writeBack.maxFileBytes` | 默认8589934592（8 GiB），范围1—1099511627776（1 TiB）；结构最小长度由标签插件验证 |
 | `writeBack.roots` | 默认空；最多256个不重复的`{instanceId,rootId,fields}`授权，字段限lyrics/artwork |
 
-优先级为内置默认值 → YAML → 支持的环境变量 → 显式CLI参数。支持 `MUSICFS_LISTEN`、`MUSICFS_DATA_ROOT`、`MUSICFS_MEDIA_ROOT`、`MUSICFS_CACHE_ROOT`、`MUSICFS_WEB_ROOT`、`MUSICFS_LOG_LEVEL` 和 `MUSICFS_ADMIN_TOKEN`；当前CLI仅为普通配置提供 `--web-root` 覆盖，`--config`选择文件。插件及实例开关不接受环境或CLI覆盖。
+优先级为内置默认值 → YAML → 支持的环境变量 → 显式CLI参数。支持 `MUSICFS_LISTEN`、`MUSICFS_DATA_ROOT`、`MUSICFS_MEDIA_ROOT`、`MUSICFS_CACHE_ROOT`、`MUSICFS_WEB_ROOT`、`MUSICFS_LOG_LEVEL` 和 `MUSICFS_ACCESS_TOKEN`；当前CLI仅为普通配置提供 `--web-root` 覆盖，`--config`选择文件。插件及实例开关不接受环境或CLI覆盖。
 
-`logging` 可省略或逐项覆盖。日志同时写控制台及文件：服务端 `server.log`，每个插件独立写入 `plugins/<pluginId>.log`；同插件多个实例通过日志字段区分。每天或单文件达到100 MiB轮转，同一 UTC 日期的服务端与插件历史切片合并为日志根目录下的 `logs-YYYY-MM-DD.tar.gz`，保留原切片名及插件目录层级，活动日志不入包；按归档 UTC 日期保留30天，运行中每小时清理。日志目录不得与音乐根重叠。配置文件变更在重启后生效；管理员可通过 `GET/PUT /api/v1/admin/logging` 读取或临时调整等级，PUT 须提供完整 `level` 与 `plugins`，并通过登录、Origin 与 CSRF 校验。运行时修改不写回 YAML，重启恢复启动值，具体等级用途及调用示例见[日志](logging.md)。
+`logging` 可省略或逐项覆盖。日志同时写控制台及文件：服务端 `server.log`，每个插件独立写入 `plugins/<pluginId>.log`；同插件多个实例通过日志字段区分。每天或单文件达到100 MiB轮转，同一 UTC 日期的服务端与插件历史切片合并为日志根目录下的 `logs-YYYY-MM-DD.tar.gz`，保留原切片名及插件目录层级，活动日志不入包；按归档 UTC 日期保留30天，运行中每小时清理。日志目录不得与音乐根重叠。配置文件变更在重启后生效；可通过 `GET/PUT /api/v1/admin/logging` 读取或临时调整等级，PUT 须提供完整 `level` 与 `plugins`，并通过登录、Origin 校验。运行时修改不写回 YAML，重启恢复启动值，具体等级用途及调用示例见[日志](logging.md)。
 
-管理员令牌至少24字符，只通过 `MUSICFS_ADMIN_TOKEN` 注入，不是YAML字段。读写服务的 `Snapshot` 清空该值；凭据、环境变量和CLI生效值不写回文件。不要把凭据放入URL、长期测试材料或Git。
+访问部署时，客户端发送 `Authorization: Bearer <令牌>`。浏览器调用 `GET /api/v1/auth/status` 取得同源 HttpOnly 票据。修改部署令牌并重启服务后，旧令牌和旧票据均失效。
+
+登录令牌至少24字符，只通过 `MUSICFS_ACCESS_TOKEN` 注入，不是YAML字段。读写服务的 `Snapshot` 清空该值；凭据、环境变量和CLI生效值不写回文件。不要把凭据放入URL、长期测试材料或Git。
+
+升级旧实例时将注入令牌的环境变量改为 `MUSICFS_ACCESS_TOKEN`，然后在各设备重新登录。旧版音效设置会在曲库升级时清除。曾为在线来源显式指定非默认 `ownerUserId` 的部署，如旧凭据无法解密，请在该来源实例上重新完成平台授权。
 
 `hashing` 可省略或只覆盖部分字段；其默认值会逐项补齐，显式0、超出上限、未知子字段或类型错误均拒绝。哈希使用独立后台队列和上述共享预算，默认自动关闭，以减少启动和扫描后的磁盘竞争。手动创建任务仍受归属、稳定完整读取能力及资源上限约束；它计算包含容器、标签、内嵌封面的原始文件字节，不能当作解码 PCM 或录音相同性证明。修改这些配置后需重启。
 
@@ -69,7 +70,7 @@
 
 每个插件包含 `pluginId`、`executable`、可选字符串数组 `args`、可选64位十六进制 `sha256`、`enabled` 和 `instances`。每个实例包含全局唯一 `instanceId`、可选 `name`、`enabled` 与 `config`。实例 ID 使用规范小写、非零 UUID，不由数组位置或显示名生成；音乐根 ID 继续使用1—128个ASCII字母、数字、连字符或下划线。读取旧配置时将旧实例标识稳定转换为 UUID，并同步转换写回授权与自动补齐优先级引用。
 
-实例配置的 `name` 作为旧管理员备注保留，示例配置与随包插件自动发现均不预填。所有插件必须返回显示别名 `plugin.name`，并可通过 `plugin.localizedNames` 提供译名；在线实例使用已验证账号的用户名，未登录或无用户名时回退插件别名。精确语义见[插件身份与显示名称](../plugins/plugin-identity.md)。
+实例配置的 `name` 作为原有部署备注保留，示例配置与随包插件自动发现均不预填。所有插件必须返回显示别名 `plugin.name`，并可通过 `plugin.localizedNames` 提供译名；在线实例使用已验证账号的用户名，未登录或无用户名时回退插件别名。精确语义见[插件身份与显示名称](../plugins/plugin-identity.md)。
 
 角色由插件握手的 `Manifest.roles` 声明，宿主校验其满足对应适配器的角色要求后才允许工作。尚未启动的官方插件使用与 Worker 共用的角色声明展示分类；部署配置不接受 `role`，旧配置升级时需删除实例下的该字段。管理 API 响应中的 `role` 保持不变，客户端无需调整。
 
@@ -84,7 +85,7 @@
 
 当前普通插件配置接受上述八个官方插件 ID，插件 ID 不可重复。插件通过 `supportsMultipleInstances` 声明是否支持多实例；本地音乐、FFmpeg、NCM 最多配置一个实例，已禁用实例也计数，多个本地目录放在同一实例中。四个在线来源与本地歌词/封面插件保留多实例。插件与实例的 `enabled` 省略时均默认false，只有两层都为true才在启动时启用。禁用不改写兄弟实例或删除已有库。有效启用必须配置可执行路径；禁用对象仍严格检查结构、身份、路径隔离与摘要格式，但不要求其程序或外部工具当前可运行。
 
-官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住管理员审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
+官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
 
 Local Files 的 `permissions.readDirectories` 限定授权上限，`[]` 禁止读取；未声明时使用 Server 用户 Music 目录、旧音乐根兼容授权和首次 Windows 默认目录探测结果。授权目录不会自动加入曲库，实际音乐目录由管理接口选择；详细默认值、探测和越界处理见[部署授权](../plugins/plugin-configuration.md#部署授权)。
 
@@ -166,7 +167,7 @@ Linux保留文件所有者/组与权限，同步文件及目录后rename；Windo
 
 ## 内置插件程序与自动发现
 
-默认运行只启动 Server `musicfs`，全部官方内置插件都在主进程。普通插件省略 `execution` 时采用 `builtin`；旧路径、参数、摘要可保留，但内置模式不会执行这些文件。安装包继续提供 `musicfs-plugins` 的九种兼容入口，只有显式 `execution: process` 才启动所选程序。存储是必需组件，默认由主进程直接打开 SQLite；官方 DSP gain 同进程运行，只有加入 `audioDSP` 链才参与处理。FFmpeg、ffprobe、fpcalc 工具可按任务外部执行。
+默认运行只启动 Server `musicfs`，全部官方内置插件都在主进程。普通插件省略 `execution` 时采用 `builtin`；旧路径、参数、摘要可保留，但内置模式不会执行这些文件。安装包继续提供 `musicfs-plugins` 的九种兼容入口，只有显式 `execution: process` 才启动所选程序。存储是必需组件，默认由主进程直接打开 SQLite；音效由播放端执行。FFmpeg、ffprobe、fpcalc 工具可按任务外部执行。
 
 内置发现从编译内的固定目录补齐普通插件，不依赖插件文件。省略 `plugins` 时补齐默认目录；显式 `plugins` 列表且未设置 `pluginBundle` 时，只保留列出的范围，`plugins: []` 不隐式开启来源。`pluginBundle` 继续承载兼容的全目录发现/外部入口选择语义，空字符串不再是关闭内置发现的方式。SQLite、DSP 及四类固定算法按各自组装路径管理，不参加普通账号实例发现；不扫描 PATH 或执行任意目录项。
 
@@ -180,10 +181,10 @@ plugins:
 
 缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。外部模式缺失程序也保持待配置；内置模式不因旧插件路径缺失而不可用。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程；默认授权和探测本身不会使实例就绪。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
 
-内置发现及旧配置迁移只展开内存配置，不因读取而修改 YAML；首次默认音乐目录探测仍将结果保存在插件数据库。管理接口保存开关时保留展开后的身份、执行方式和开关，重启后仍尊重显式禁用。实例 UUID、用户归属、账号状态及目录授权不因执行方式变化而重建或合并。未知插件 ID 仍不允许注册，接口与版本声明不构成第三方自动加载能力。
+内置发现及旧配置迁移只展开内存配置，不因读取而修改 YAML；首次默认音乐目录探测仍将结果保存在插件数据库。管理接口保存开关时保留展开后的身份、执行方式和开关，重启后仍尊重显式禁用。实例 UUID、平台账号状态及目录授权不因执行方式变化而重建或合并。未知插件 ID 仍不允许注册，接口与版本声明不构成第三方自动加载能力。
 
 显式 `execution: process` 保留原文件选择、摘要核验与握手机制：`pluginBundle` 指向全量统一程序；在线独立入口缺失且未固定摘要时可按既有规则选择平台或在线统一入口。固定摘要不自动清除，更新文件须同步审核摘要。统一入口的 `--plugin <用途>` / `--plugin=<用途>` 必须和平台或角色匹配；参数不经 shell，最多 64 项、每项最多 4096 UTF-8 字节，不得含 NUL 或凭据。外部兼容入口仍只有已支持的九种选择值，四类新增算法没有独立进程入口。
 
-内置来源、解码、Scraper 和 DSP 为实例或任务建立独立内存流并保留原协议，在线驱动由受信任装配层编入主进程；SDK 和在线实现仍是独立 Go 模块。内置代码共享地址空间，取消和退出是协作，不提供崩溃隔离或安全强停。只有外部模式回收插件进程。两种模式都继续检查用户、实例、账号和资源授权；升级内置代码需要升级并重启 Server。
+内置来源、解码、Scraper 和 DSP 为实例或任务建立独立内存流并保留原协议，在线驱动由受信任装配层编入主进程；SDK 和在线实现仍是独立 Go 模块。内置代码共享地址空间，取消和退出是协作，不提供崩溃隔离或安全强停。只有外部模式回收插件进程。两种模式都继续检查曲库、实例、账号和资源授权；升级内置代码需要升级并重启 Server。
 
 发布打包启用 `-ldflags="-s -w"`，开发构建保留调试信息。`release.json` 记录内置实现及兼容外部入口，SQLite 标为必需组件；生成配置默认 `storage.backend: sqlite`。旧官方 SQLite Worker 配置未显式选择 `storage.execution: process` 时映射为内置后端。各插件发行版本独立，依赖与许可证仍按 Server、SDK、在线插件模块共同收集。

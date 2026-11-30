@@ -33,7 +33,7 @@ func (s *Service) Page(ctx context.Context, owner string, request Request) (Resp
 	var result Response
 	if request.History > 0 {
 		var saved SavedPage
-		saved, err = s.config.Repository.ReadRecommendationPage(ctx, owner, scope.key, request.History)
+		saved, err = s.config.Repository.ReadRecommendationPage(ctx, scope.key, request.History)
 		if err == nil && saved.Sources == nil {
 			return Response{}, domain.Fail("NOT_FOUND", "Recommendation history was not found")
 		}
@@ -143,7 +143,7 @@ func (scope pageScope) checkSources(sources []Source) error {
 }
 
 func (s *Service) readOrRefresh(ctx context.Context, owner string, scope pageScope, day string, runtimes []Runtime, request Request) (Response, bool, error) {
-	saved, err := s.config.Repository.ReadRecommendationPage(ctx, owner, scope.key, 0)
+	saved, err := s.config.Repository.ReadRecommendationPage(ctx, scope.key, 0)
 	if err != nil {
 		return Response{}, false, err
 	}
@@ -180,6 +180,6 @@ func (s *Service) readOrRefresh(ctx context.Context, owner string, scope pageSco
 	if err := scope.checkSources(result.Sources); err != nil {
 		return Response{}, true, err
 	}
-	result.HistoryDepth, err = s.config.Repository.SaveRecommendationPage(ctx, owner, scope.key, day, result.Sources, successful)
+	result.HistoryDepth, err = s.config.Repository.SaveRecommendationPage(ctx, scope.key, day, result.Sources, successful)
 	return result, true, err
 }

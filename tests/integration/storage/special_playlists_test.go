@@ -43,7 +43,7 @@ func TestSpecialPlaylistCanonicalFavoriteSourcesAndPlaybackMember(t *testing.T) 
 	if _, err = s.SetFavoriteSource(ctx, "admin", track.ID, &sources[2].ID); err == nil {
 		t.Fatal("unrelated favorite source accepted")
 	}
-	if err = s.CommitPlayback(ctx, "playback", "login", "admin", []byte("{}"), time.Now().Add(time.Minute), "test", "member-bound-playback", "digest", track.ID, sources[2].ID); err == nil {
+	if err = s.CommitPlayback(ctx, "playback", []byte("{}"), time.Now().Add(time.Minute), "test", "member-bound-playback", "digest", track.ID, sources[2].ID); err == nil {
 		t.Fatal("unrelated playback source accepted")
 	}
 	if _, err = s.SetFavoriteSource(ctx, "admin", track.ID, nil); err != nil {

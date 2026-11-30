@@ -77,7 +77,7 @@ func TestConfigurationReadLeavesLegacyPluginDatabaseUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := config.ReadDocument(path, map[string]string{"ADMIN_TOKEN": "integration-configuration-test-token"})
+	doc, err := config.ReadDocument(path, map[string]string{"ACCESS_TOKEN": "integration-configuration-test-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestUnfinishedLegacyWritebackBlocksBeforePluginDatabaseMigration(t *testing
 func assertLegacyWritebackBlocksUpgrade(t *testing.T, state string) {
 	t.Helper()
 	path, database, _ := legacyLocalConfiguration(t)
-	c, err := config.Load(path, map[string]string{"ADMIN_TOKEN": "integration-configuration-test-token"})
+	c, err := config.Load(path, map[string]string{"ACCESS_TOKEN": "integration-configuration-test-token"})
 	if err != nil {
 		t.Fatal(err)
 	}

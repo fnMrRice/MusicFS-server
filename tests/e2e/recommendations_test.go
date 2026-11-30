@@ -33,7 +33,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 		cfg.Plugins[0].Args = []string{"recommendation-rate-limit", "2"}
 		path := writeYAMLConfiguration(t, cfg)
 		stop := startAudioYAMLServer(t, path, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		authenticateManagedOnline(t, c, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")
 		first := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?limit=1", nil, "", 200, "Recommendations")
 		if len(first.Sources) != 4 {
@@ -81,7 +81,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 		}
 		stop()
 		startAudioYAMLServer(t, path, cfg, base)
-		c = login(t, base, cfg.AdminToken)
+		c = login(t, base, cfg.AccessToken)
 		authenticateManagedOnline(t, c, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")
 		restored := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?instanceId=7fe223d0-a3bd-5e87-87f8-305dc26d9041&limit=1", nil, "", 200, "Recommendations")
 		if restored.HistoryDepth != 1 || restored.Sources[0].LastSuccessAt == nil || !restored.Sources[0].LastSuccessAt.Equal(*recovered.LastSuccessAt) {
@@ -94,7 +94,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 			cfg.Plugins[i].Enabled = false
 		}
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		response := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?limit=1", nil, "", 200, "Recommendations")
 		for _, source := range response.Sources {
 			if source.Error == nil || source.Error.Code != "PLUGIN_DISABLED" || source.LastSuccessAt != nil || len(source.Items) != 0 {
@@ -108,7 +108,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 		cfg.Plugins[0].Executable = filepath.Join(t.TempDir(), "missing-online-worker")
 		stop := startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base)
 		defer stop()
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		check := func(expected string) {
 			t.Helper()
 			source := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?instanceId=7fe223d0-a3bd-5e87-87f8-305dc26d9041&limit=1", nil, "", 200, "Recommendations").Sources[0]

@@ -65,7 +65,7 @@ func TestRecoveredOnlineTaskAcquiresGatesBeforeFirstObservation(t *testing.T) {
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer stop()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	var recovered playlists.SyncJob
 	for deadline := time.Now().Add(3 * time.Second); ; {
 		code, raw, _ := c.request(t, "GET", "/api/v1/remote-playlist-sync-jobs/"+queued.ID, nil, "")

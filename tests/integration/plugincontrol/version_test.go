@@ -19,7 +19,7 @@ func TestPluginManagementHTTPVerifiedVersionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer manager.Close()
-	server, cookies := managementHTTP(t, manager)
+	server, cookie := managementHTTP(t, manager)
 	version := ""
 	if err := manager.Register(ncmInstanceID, plugincontrol.Hooks{
 		PluginVersion: func() string { return version },
@@ -28,7 +28,7 @@ func TestPluginManagementHTTPVerifiedVersionMetadata(t *testing.T) {
 	}
 	for _, current := range []string{"", " ", "2.3.4-rc.1+fixture"} {
 		version = current
-		response := managementRequest(server, cookies["admin"], "GET", "/admin/plugins", "", "", "")
+		response := managementRequest(server, cookie, "GET", "/admin/plugins", "", "", "")
 		requireHTTP(t, response, 200, "")
 		testkit.ValidateHTTP(t, "PluginManagementSnapshot", response.Body.Bytes())
 		var snapshot struct {

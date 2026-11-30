@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"log/slog"
 	"path/filepath"
 
@@ -39,7 +40,7 @@ func configureOnline(ctx context.Context, c config.Config, log *slog.Logger) (*o
 			if enabled {
 				hash = pluginChecksum(plugin)
 			}
-			owner := instance.OnlineOwnerUserID()
+			owner := domain.LibraryScope
 			binding, _ := json.Marshal(struct{ Plugin, Instance, Owner, Binary, Schema string }{plugin.PluginID, instance.InstanceID, owner, hash, pluginproto.OnlineRevision})
 			r := onlinehost.Runtime{Owner: owner, InstanceID: instance.InstanceID, Name: name, Platform: platform, ConfigRevision: fmt.Sprintf("%x", sha256.Sum256(binding)), Enabled: enabled}
 			if enabled {

@@ -94,7 +94,7 @@ func TestFingerprintIdentityMigrationArchivesOldInputsAndAllowsRecompute(t *test
 	if err != nil || p.Status != "aborted" {
 		t.Fatal("old publication was not retired consistently", err)
 	}
-	if err = current.DB.QueryRow("SELECT COUNT(*) FROM users WHERE id='existing-user'").Scan(&count); err != nil || count != 1 {
+	if err = current.DB.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name='users'").Scan(&count); err != nil || count != 0 {
 		t.Fatal("unrelated data changed", err)
 	}
 	tracks, err := current.ListTracks(ctx, "admin", "local", "", 10)

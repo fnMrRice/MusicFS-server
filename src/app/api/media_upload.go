@@ -7,16 +7,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
 const MaxMediaUploadBytes int64 = 8 << 20
 const MediaUploadTimeout = 30 * time.Second
 
-// 媒体上传使用独立的大小与读取期限，先核验会话、Origin、CSRF 和服务状态。
+// 媒体上传使用独立的大小与读取期限，先核验令牌、Origin 和服务状态。
 func (s *Server) HandleMediaUpload(pattern string, handler Handler) {
-	s.register(pattern, true, true, 0, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.register(pattern, true, true, 0, func(w http.ResponseWriter, r *http.Request) error {
 		if r.ContentLength > MaxMediaUploadBytes {
 			return domain.Fail("INVALID_ARGUMENT", "Media upload exceeds the HTTP size limit")
 		}
@@ -30,7 +29,7 @@ func (s *Server) HandleMediaUpload(pattern string, handler Handler) {
 		defer controller.SetReadDeadline(time.Time{})
 		r = r.WithContext(ctx)
 		r.Body = http.MaxBytesReader(w, r.Body, MaxMediaUploadBytes)
-		err := handler(w, r, session)
+		err := handler(w, r)
 		if err != nil {
 			var oversized *http.MaxBytesError
 			var timeout net.Error

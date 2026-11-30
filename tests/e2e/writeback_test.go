@@ -67,7 +67,7 @@ func TestWriteBackActualServerPlaybackGateSelectionAndRestart(t *testing.T) {
 	}
 	t.Run("disabled-preserves-source", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		track := tracks["synthetic.flac"]
 		ungrantedTrack = tracks["ungranted.flac"]
@@ -109,7 +109,7 @@ func TestWriteBackActualServerPlaybackGateSelectionAndRestart(t *testing.T) {
 	cfg.WriteBack = config.WriteBackConfig{Enabled: true, MaxFileBytes: 8 << 30, Roots: []config.WriteBackRoot{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", RootID: "local", Fields: []string{"lyrics", "artwork"}}}}
 	t.Run("explicit-grant-and-playback-gate", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		cap := writeBackCapability(t, c)
 		if !cap.Enabled {
 			t.Fatal("explicit root grant not exposed")
@@ -218,7 +218,7 @@ func TestWriteBackActualServerPlaybackGateSelectionAndRestart(t *testing.T) {
 	cfg.WriteBack.Enabled = false
 	t.Run("disabled-restart-and-rescan-keeps-identity", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		track := scanNCM(t, c)["synthetic.flac"]
 		if track.ID != target.SourceTrackID || track.AssetID != finalJob.Result.AssetID || track.Asset.Version != finalJob.Result.AssetVersion {
 			t.Fatalf("rescan changed source identity or asset: %+v", track)

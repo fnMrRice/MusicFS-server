@@ -16,7 +16,7 @@
 
 全库[后台自动识别](../library/duplicate-detection.md)由匹配插件提供策略，配置位于[插件设置页面](../plugins/settings.md)。`GET /matching/candidates` 提供全库候选分页及双方完整录音成员；下述单来源刷新接口继续兼容旧客户端，其 256 来源限制不限制全库识别。
 
-路径均相对于 `/api/v1`。先通过正常会话登录；写请求携带允许的 `Origin`、Cookie 与 `X-CSRF-Token`，请求正文为 JSON。来源编号来自本人 `GET /source-tracks`，不能传路径、内部资产快照或自称已验证的证据。
+路径均相对于 `/api/v1`。先通过正常会话登录；写请求携带允许的 `Origin`、浏览器票据，请求正文为 JSON。来源编号来自本人 `GET /source-tracks`，不能传路径、内部资产快照或自称已验证的证据。
 
 对一个来源刷新候选：
 
@@ -45,7 +45,7 @@ Content-Type: application/json
 | 排除/撤销排除 | `/matching/exclusions` | `expectedRevision`、`leftSourceTrackId`、`rightSourceTrackId`、必需布尔值 `excluded` |
 | 指定/取消默认版本 | `/matching/default-source` | `expectedRevision`、`recordingId`、必需的 `sourceTrackId`；null 恢复自动选择 |
 
-分组曲目默认使用可用来源中码率最高的版本；码率相同时选择 `asset.fileSizeBytes` 较大的原文件。未知码率排在已知正码率之后；全部条件相同按名称和来源 ID 稳定排序。`versions` 使用同样顺序，分组顶层 `sourceTrackId` 是实际默认版本。`manualSourceTrackId` 为 null 时采用自动规则；手动指定后优先该成员，即使其暂时不可用也保留选择并显示不可用。取消指定立即恢复自动规则。来源解除关联、拆分或移动到其他录音时，原录音中对应的默认偏好清除，新录音不自动继承；偏好不影响其他用户、明确指定来源的歌单条目或正在播放的会话。
+分组曲目默认使用可用来源中码率最高的版本；码率相同时选择 `asset.fileSizeBytes` 较大的原文件。未知码率排在已知正码率之后；全部条件相同按名称和来源 ID 稳定排序。`versions` 使用同样顺序，分组顶层 `sourceTrackId` 是实际默认版本。`manualSourceTrackId` 为 null 时采用自动规则；手动指定后优先该成员，即使其暂时不可用也保留选择并显示不可用。取消指定立即恢复自动规则。来源解除关联、拆分或移动到其他录音时，原录音中对应的默认偏好清除，新录音不自动继承；偏好不影响明确指定来源的歌单条目或正在播放的会话。
 
 默认版本修改复用本人匹配修订、幂等键与审计，审计操作名为 `defaultSource`，`sourceTrackId=null` 表示取消指定。旧分组分页快照保持原来的完整成员与默认选择，新查询反映最新修订。
 
@@ -61,9 +61,9 @@ Content-Type: application/json
 
 ## 批量合并
 
-`GET /matching/revision` 返回当前用户的关联修订。客户端将确认操作时读取的修订作为 `expectedRevision` 提交。
+`GET /matching/revision` 返回曲库关联修订。客户端将确认操作时读取的修订作为 `expectedRevision` 提交。
 
-用户确认批量操作后，调用 `POST /matching/bulk-merge`，携带正常写请求的会话、Origin、CSRF 和新的 `Idempotency-Key`。请求体仅接受以下两种形式：
+用户确认批量操作后，调用 `POST /matching/bulk-merge`，携带正常写请求的会话、Origin 和新的 `Idempotency-Key`。请求体仅接受以下两种形式：
 
 ```json
 {"expectedRevision":0,"mode":"score","minimumScore":85}
@@ -83,7 +83,7 @@ Content-Type: application/json
 
 ## 查询与审计
 
-`GET /source-tracks/{id}/recording-link` 返回本人来源的录音 ID、`unmatched/linked/unlinked` 决策和当前全局修订。`GET /recordings/{id}` 返回本人录音当前成员、创建/更新时间和当前修订。其他用户与不存在的来源、录音或候选统一不可读取。
+`GET /source-tracks/{id}/recording-link` 返回本人来源的录音 ID、`unmatched/linked/unlinked` 决策和当前全局修订。`GET /recordings/{id}` 返回本人录音当前成员、创建/更新时间和当前修订。不存在的来源、录音或候选统一不可读取。
 
 `GET /matching/changes?after=0&limit=50` 按本用户递增的 `sequence` 分页，默认50条、上限200条。每项包含操作 ID、类型、修订、来源及 `fromRecordingId/toRecordingId`，或排除关系两端与布尔值。返回 `nextAfter` 供继续读取；`null` 表示本次查询已读完，后续有新决定时可从最后已读序列查询。
 

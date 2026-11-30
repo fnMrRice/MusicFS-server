@@ -23,8 +23,15 @@ music_album_source_refs 专辑来源成员依据
 music_album_scraped_fields 专辑刮削字段
 music_album_scraped_track_refs 发行版刮削曲序
 music_album_merged_slots 专辑合并曲位
+music_album_release_hints 专辑发行线索
+music_album_release_identities 专辑发行标识
+music_album_source_tag_history 来源专辑标签历史
+music_album_source_tag_overrides 来源专辑标签修正
+music_album_tag_aliases 专辑标签别名
+music_netease_asset_ids 网易云资产标识
 """),
     "assets": ("来源、资产与识别证据", """
+online_downloads 在线下载任务
 tracks 来源观测
 source_assets 不可变资产版本
 asset_evidence 资产证据
@@ -113,15 +120,13 @@ catalog_queries 曲库查询快照
 catalog_query_items 曲库查询条目
 catalog_query_cursors 曲库查询游标
 """),
-    "system": ("用户、会话与配置", """
-users 用户
-auth_sessions 登录会话
-personal_profiles 个人资料
+    "system": ("播放会话与配置", """
+library_operations 曲库操作
 playback_sessions 播放会话
 idempotency 通用幂等记录
 config_operations 实例配置操作
 plugin_operations 插件管理操作
-plugin_settings 用户插件设置
+plugin_settings 曲库插件设置
 schema_migrations 数据库迁移版本
 """),
 }
@@ -261,12 +266,9 @@ def generate(db, version):
         path = OUTPUT / f"database-{slug}.puml"
         path.write_text("\n".join(lines), encoding="utf-8")
         print(f"Generated {path.relative_to(ROOT)} ({len(own)} tables)")
-    state = (ROOT / "plugins/database/sqlite/state/store.go").read_text(encoding="utf-8")
-    ddl = re.search(r"`(CREATE TABLE IF NOT EXISTS plugin_values\([^`]+)`", state)
-    if not ddl:
-        raise ValueError("Cannot find the plugin_values DDL")
+    ddl = (ROOT / "plugins/database/sqlite/state/001_plugin_values.sql").read_text(encoding="utf-8")
     with sqlite3.connect(":memory:") as private:
-        private.execute(ddl[1])
+        private.executescript(ddl)
         lines = header("独立实例状态库", None)
         lines += entity(private, "plugin_values", label="插件私有状态")
     lines += [

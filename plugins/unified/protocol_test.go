@@ -1,11 +1,7 @@
 package unified_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
-	"encoding/json"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,8 +12,6 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/unified"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspworker"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginrpc"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 )
@@ -91,49 +85,5 @@ func TestSelectedSQLiteInitializesPersistenceThroughItsProtocol(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(directory, "musicfs.sqlite")); err != nil {
 		t.Fatal("selected persistence role did not initialize SQLite", err)
-	}
-}
-
-type protocolBuffer struct{ bytes.Buffer }
-
-func (*protocolBuffer) Close() error { return nil }
-
-func TestSelectedGainServesTheBinaryDSPProtocol(t *testing.T) {
-	worker, err := unified.Select([]string{"--plugin", "dsp-gain"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := json.Marshal(map[string]any{
-		"protocolVersion": dspworker.ProtocolVersion, "nodeVersion": audio.NodeVersion,
-		"name": "musicfs.dsp.gain", "format": audio.Canonical,
-		"params": map[string]float64{"gainDB": -6},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	header := [12]byte{'M', 'F', 'D', '1'}
-	binary.LittleEndian.PutUint32(header[4:], 1)
-	binary.LittleEndian.PutUint32(header[8:], uint32(len(body)))
-	input := bytes.NewBuffer(header[:])
-	input.Write(body)
-	var output protocolBuffer
-	if err = worker(context.Background(), io.NopCloser(input), &output); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = io.ReadFull(&output, header[:]); err != nil {
-		t.Fatal(err)
-	}
-	if string(header[:4]) != "MFD1" || binary.LittleEndian.Uint32(header[4:]) != 1 {
-		t.Fatal("selected gain role did not use the DSP protocol")
-	}
-	var ready struct {
-		Name      string `json:"name"`
-		Stateless bool   `json:"stateless"`
-	}
-	if err = json.Unmarshal(output.Bytes(), &ready); err != nil {
-		t.Fatal(err)
-	}
-	if ready.Name != "musicfs.dsp.gain" || !ready.Stateless {
-		t.Fatal("selected gain role advertised the wrong node")
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 func TestDirectoryManagementSavesRecursiveDefaults(t *testing.T) {
 	manager, _ := configurationManager(t)
-	server, cookies := managementHTTP(t, manager)
+	server, cookie := managementHTTP(t, manager)
 	path := "/admin/plugin-instances/" + localInstanceID + "/configuration"
 	for index, options := range []pluginproto.ImportOptions{
 		{Recursive: true, MaxDepth: 2, ExcludePatterns: []string{"cache"}, SkipHidden: true, RespectNoMedia: true},
@@ -24,10 +24,10 @@ func TestDirectoryManagementSavesRecursiveDefaults(t *testing.T) {
 			t.Fatal(err)
 		}
 		revision := `"` + manager.Snapshot().Revision + `"`
-		w := managementRequest(server, cookies["admin"], "PUT", path, string(raw), revision, fmt.Sprintf("save-recursion-%d", index))
+		w := managementRequest(server, cookie, "PUT", path, string(raw), revision, fmt.Sprintf("save-recursion-%d", index))
 		requireHTTP(t, w, 202, "")
 		testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
-		w = managementRequest(server, cookies["admin"], "GET", path, "", "", "")
+		w = managementRequest(server, cookie, "GET", path, "", "", "")
 		requireHTTP(t, w, 200, "")
 		testkit.ValidateHTTP(t, "ManagedPluginConfiguration", w.Body.Bytes())
 		var view plugincontrol.Configuration

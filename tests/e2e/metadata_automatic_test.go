@@ -54,7 +54,7 @@ func TestAutomaticMetadataActualServerImportDepthLocksAndRestart(t *testing.T) {
 	completed := false
 	t.Run("explicit-import-independent-of-global-policy", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		scan, tracks := automaticScan(t, c, map[string]any{"recursive": false, "importLyrics": false, "importArtwork": false}, "automatic-disabled-scan")
 		results := waitAutomatic(t, c, scan, 2)
 		if len(tracks) != 2 {
@@ -118,7 +118,7 @@ func TestAutomaticMetadataActualServerImportDepthLocksAndRestart(t *testing.T) {
 		cfg.Metadata.Automatic.Enabled = true
 		cfg.Metadata.Automatic.Languages = []string{}
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		scan, tracks := automaticScan(t, c, map[string]any{"importLyrics": false, "importArtwork": false}, "automatic-global-restart")
 		savedScan = scan
 		results := waitAutomatic(t, c, scan, 4)
@@ -154,7 +154,7 @@ func TestAutomaticMetadataActualServerImportDepthLocksAndRestart(t *testing.T) {
 		cfg.Metadata.Automatic.Enabled = false
 		cfg.Plugins[1].Enabled = false
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		if len(waitAutomatic(t, c, savedScan, 4)) != 4 {
 			t.Fatal("results lost on restart")
 		}

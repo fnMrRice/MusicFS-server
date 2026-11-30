@@ -14,7 +14,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/sdk/provider"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
@@ -203,19 +202,16 @@ func TestExplicitDownloadReturnsActualSavedQuality(t *testing.T) {
 func TestSavedDownloadPlaybackStopsAfterAccountRevocation(t *testing.T) {
 	f := newExplicitDownload(t)
 	ctx := t.Context()
-	accounts := auth.New(f.store, "fixture-token", []string{"http://client.test"}, time.Hour)
-	who, _, err := accounts.Login(ctx, "fixture-token", "http://client.test", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
+
+	var err error
 	if _, err = f.player.DownloadOnlineTrack(ctx, "admin", f.track.ID, "standard"); err != nil {
 		t.Fatal(err)
 	}
-	d, err := f.player.Create(ctx, who, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/flac", CanPlay: "probably"}}}}, "saved-copy-revocation")
+	d, err := f.player.Create(ctx, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/flac", CanPlay: "probably"}}}}, "saved-copy-revocation")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, err := f.player.OpenStream(ctx, who, d.SessionID, d.AttemptID, false)
+	stream, err := f.player.OpenStream(ctx, d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}

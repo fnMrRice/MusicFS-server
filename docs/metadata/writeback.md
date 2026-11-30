@@ -15,7 +15,7 @@ writeBack:
       fields: [lyrics, artwork]
 ```
 
-管理员将 `enabled` 改为 true、为 Local Files 实例/根明确列出字段并重启后才允许提交。根编号来自现有授权，不接受新路径。实例和插件必须同时启用；禁用策略仍检查引用和字段。`roots` 默认空，最多256项；单根字段为不重复的歌词、封面，不提供修改标题、歌手的公共接口。`maxFileBytes` 默认8 GiB，范围1字节至1 TiB，不表示把整文件放入内存；格式结构的最小长度由标签插件验证。
+将 `enabled` 改为 true、为 Local Files 实例/根明确列出字段并重启后才允许提交。根编号来自现有授权，不接受新路径。实例和插件必须同时启用；禁用策略仍检查引用和字段。`roots` 默认空，最多256项；单根字段为不重复的歌词、封面，不提供修改标题、歌手的公共接口。`maxFileBytes` 默认8 GiB，范围1字节至1 TiB，不表示把整文件放入内存；格式结构的最小长度由标签插件验证。
 
 首版仅支持 Windows 固定本地 NTFS 上可安全访问的单链接 FLAC。Linux、网络盘/NAS、非NTFS、符号链接/重解析点、硬链接别名、只读或特殊文件属性均不支持；不会借写回解密 NCM 或转码。启用的音频实例须提供可运行的 ffprobe，用于结果探测；工具缺失返回 `UNSUPPORTED`。
 
@@ -48,13 +48,13 @@ FLAC 标签实现位于 `plugins/tags/flac`，通过 `sdk/tagformat.Format` 在 
 }
 ```
 
-POST `/api/v1/writeback-jobs` 携带会话、允许的 Origin、CSRF 和 `Idempotency-Key`，返回202 `{jobId,merged}`。六个顶层字段均须提供。每字段最多一项，只能选当前有效、可用的绑定；首版写一个指定语言的歌词及一张封面。歌词语言空或 `und` 统一为 `und`，封面 language 必须空。不能传路径、原音频正文、图片字节或替代对象路径。
+POST `/api/v1/writeback-jobs` 携带会话、允许的 Origin 和 `Idempotency-Key`，返回202 `{jobId,merged}`。六个顶层字段均须提供。每字段最多一项，只能选当前有效、可用的绑定；首版写一个指定语言的歌词及一张封面。歌词语言空或 `und` 统一为 `und`，封面 language 必须空。不能传路径、原音频正文、图片字节或替代对象路径。
 
 默认补原文件缺少的标签，不删除旧标签或未选择字段。覆盖旧标签同时要求配置 `allowOverwrite: true` 和请求 `overwrite: true`。多个歌词语言必须明确选一项；同键同参数重放原任务，源已更新后仍可读取原结果，改参数须新键。过期资产、选择修订变化、缺失或不可用对象明确拒绝。
 
-GET `/api/v1/writeback-jobs/{id}` 返回所有者范围任务，状态为 `queued/running/recovery/succeeded/failed/cancelled`。活动播放、扫描或稳定读取期间保持排队，结束占用后才取得独占权。成功结果含旧/新资产、新版本和完整原文件 SHA-512；来源编号保持稳定，全部当前可用媒体选择及人工锁迁到新资产，旧资产证据不冒充新文件证据。原音频帧不转码。
+GET `/api/v1/writeback-jobs/{id}` 返回曲库任务，状态为 `queued/running/recovery/succeeded/failed/cancelled`。活动播放、扫描或稳定读取期间保持排队，结束占用后才取得独占权。成功结果含旧/新资产、新版本和完整原文件 SHA-512；来源编号保持稳定，全部当前可用媒体选择及人工锁迁到新资产，旧资产证据不冒充新文件证据。原音频帧不转码。
 
-POST `/api/v1/writeback-jobs/{id}/cancel`，正文 `{}`，只取消 queued；重复 cancelled 返回同一结果，running/recovery 不做隐式回滚。操作自然幂等，无需额外幂等键，仍要求 Origin/CSRF。
+POST `/api/v1/writeback-jobs/{id}/cancel`，正文 `{}`，只取消 queued；重复 cancelled 返回同一结果，running/recovery 不做隐式回滚。操作自然幂等，无需额外幂等键，仍要求 Origin。
 
 ## 恢复与备份
 

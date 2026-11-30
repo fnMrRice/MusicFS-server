@@ -20,7 +20,7 @@ func TestMediaRootFollowsDeploymentDataDirectory(t *testing.T) {
 		{name: "explicit media", yaml: "dataRoot: ../deployment-data\nmediaRoot: ../custom-media\n", data: filepath.Join(directory, "deployment-data"), media: filepath.Join(directory, "custom-media")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			overrides := map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}
+			overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
 			for key, value := range tc.overrides {
 				overrides[key] = value
 			}

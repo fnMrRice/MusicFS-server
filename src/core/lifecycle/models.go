@@ -18,10 +18,6 @@ type Options struct {
 	LeaseTTL, StartupTimeout time.Duration
 	Now                      func() time.Time
 }
-type Principal struct {
-	UserID, SessionID string
-	ExpiresAt         time.Time
-}
 type Status struct {
 	InstanceID      string     `json:"instanceId"`
 	StartupMode     string     `json:"startupMode"`

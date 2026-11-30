@@ -8,14 +8,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audioruntime"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -40,8 +38,6 @@ type preparedInput struct {
 	decoding             []*plugincontrol.Lease
 	decoderLeases        map[string]*plugincontrol.Lease
 	decodeOutput         string
-	dspExecution         string
-	gain                 float64
 	online               bool
 	network              networkInput
 }
@@ -95,19 +91,10 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 	if err != nil {
 		return nil, err
 	}
-	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native", dspExecution: r.Preferences.DSPExecution, gain: r.Preferences.GainDB}
+	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native"}
 	p.processor, p.decoder = s.audioSnapshot()
 	if len(fixed) > 0 {
 		p.processor = fixed[0]
-	} else {
-		p.processor, err = s.processorForUser(ctx, owner, p.processor, r.Preferences.DSPExecution == "client")
-		if err != nil {
-			p.discard()
-			return nil, err
-		}
-	}
-	if r.Preferences.DSPExecution == "client" || s.config.DisableEffects || p.processor.EffectsDisabled() {
-		p.gain = 0
 	}
 	ctx, cancelPreparation := context.WithCancel(lease.WithContext(ctx))
 	unlink := context.AfterFunc(lease.Context(), cancelPreparation)
@@ -141,7 +128,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, domain.Fail("RATE_LIMITED", "Representation exceeds the cache budget")
 	}
 	p.reserved = size
-	processed := p.decodeOutput != "native" || s.config.RequireDSP && r.Preferences.DSPExecution != "client" || r.Preferences.ForceProcessing || p.gain != 0 || p.processor.HasDSP() || p.processor.RequiresChannelConversion() || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
+	processed := p.decodeOutput != "native" || r.Preferences.ForceProcessing || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
 	if processed {
 		if p.processing == nil {
 			ctx, err = p.processingLease(ctx)
@@ -185,12 +172,10 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 	if err = p.checkLeases(); err != nil {
 		return nil, err
 	}
-	if !processed {
-		if err = p.inspectOriginalProfile(ctx, &t); err != nil {
-			return nil, err
-		}
+	if err = p.inspectOriginalProfile(ctx, &t, processed); err != nil {
+		return nil, err
 	}
-	if err = p.selectProcessingProfile(ctx, r.Capabilities, sourceBitrate, processed, len(fixed) > 0); err != nil {
+	if err = p.selectProcessingProfile(r.Capabilities, sourceBitrate, processed, len(fixed) > 0); err != nil {
 		return nil, err
 	}
 	p.track, p.size, p.etag, p.processed, p.decrypted = t, n, fmt.Sprintf("\"%x\"", hash.Sum(nil)), processed, decrypted
@@ -216,14 +201,14 @@ func (r preparationReader) Read(p []byte) (int, error) {
 	}
 	return n, err
 }
-func (p *preparedInput) describe(id string, gain float64, expiry time.Time, transport string) Description {
+func (p *preparedInput) describe(id string, expiry time.Time, transport string) Description {
 	t := p.track
 	if p.online {
 		return p.describeOnline(id, expiry, transport)
 	}
 	d := Description{SessionID: id, SourceTrackID: t.ID, AssetID: t.AssetID, DeliveryMode: "proxy", OutputProfile: OutputProfile{MIME: t.MIME, Codec: t.Codec, Container: t.Container, Transport: transport,
 		SampleRate: p.profile.SampleRate, Channels: p.profile.Channels, Layout: p.profile.Layout, BitrateBps: p.profile.BitrateBps}, ExpiresAt: expiry, SeekMode: "byteRange", EffectiveProcessing: []Processing{}, ResumeDecision: "continue"}
-	d.DSPExecution = p.dspExecution
+	d.DSPExecution = "client"
 	for _, step := range p.decodeProcessing {
 		d.EffectiveProcessing = append(d.EffectiveProcessing, Processing{Type: step.Type, Version: step.Version, Execution: "server"})
 	}
@@ -239,20 +224,6 @@ func (p *preparedInput) describe(id string, gain float64, expiry time.Time, tran
 		if t.DurationMs != nil {
 			d.SeekMode = "timeRestart"
 			d.SeekableRange.EndMs = min(d.SeekableRange.EndMs, timeline.MaxPositionMs)
-		}
-		if !p.processor.ChannelMixDisabled() {
-			d.EffectiveProcessing = append(d.EffectiveProcessing,
-				Processing{Type: "channelMix", Version: p.processor.DSPPluginVersion("channelConversion"), Execution: "server", Parameters: map[string]float64{"outputChannels": float64(profile.Channels)}})
-		}
-		if !p.processor.EffectsDisabled() {
-			d.EffectiveProcessing = append(d.EffectiveProcessing, Processing{Type: "gain", GainDB: gain, Version: "1", Execution: "server"})
-		}
-		for _, node := range p.processor.DSPChain() {
-			step := Processing{Type: node.Name, Version: strconv.Itoa(node.Version), Execution: "server", Parameters: node.Params}
-			if audio.HasCapability(node.Name, "gain") {
-				step.GainDB = node.Params["gainDB"]
-			}
-			d.EffectiveProcessing = append(d.EffectiveProcessing, step)
 		}
 	}
 	return d

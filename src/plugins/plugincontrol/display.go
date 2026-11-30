@@ -4,24 +4,15 @@ import (
 	"context"
 	"maps"
 
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+
 	"github.com/fnMrRice/MusicFS-server/sdk/plugindisplay"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
-// SnapshotFor resolves request-scoped account names without retaining them in
-// global runtime state or holding the manager lock during provider calls.
-func (m *Manager) SnapshotFor(ctx context.Context, owner string) Snapshot {
-	return m.snapshotFor(ctx, owner, false, false)
-}
-
-// SnapshotForScope includes shared instances and the user's online instances.
-// The HTTP boundary must authorize administrator access before setting allUsers.
-func (m *Manager) SnapshotForScope(ctx context.Context, owner string, allUsers bool) Snapshot {
-	return m.snapshotFor(ctx, owner, true, allUsers)
-}
-
-func (m *Manager) snapshotFor(ctx context.Context, owner string, scoped, allUsers bool) Snapshot {
+// SnapshotFor 汇总全部实例的账号展示名和数量。
+func (m *Manager) SnapshotFor(ctx context.Context) Snapshot {
 	snapshot := m.Snapshot()
 	m.mu.Lock()
 	names := make(map[string]func(context.Context, string) string)
@@ -47,27 +38,18 @@ func (m *Manager) snapshotFor(ctx context.Context, owner string, scoped, allUser
 	for pi := range snapshot.Items {
 		instances := make([]Instance, 0, len(snapshot.Items[pi].Instances))
 		for _, instance := range snapshot.Items[pi].Instances {
-			if scoped && !allUsers && instance.OwnerUserID != "" && instance.OwnerUserID != owner {
-				continue
-			}
-			displayOwner := owner
-			if allUsers && instance.OwnerUserID != "" {
-				displayOwner = instance.OwnerUserID
-			}
 			if resolve := names[instance.InstanceID]; resolve != nil && ctx.Err() == nil {
-				if name := resolve(ctx, displayOwner); name != "" {
+				if name := resolve(ctx, domain.LibraryScope); name != "" {
 					instance.Name = name
 				}
 			}
 			if resolve := accounts[instance.InstanceID]; resolve != nil && ctx.Err() == nil {
-				instance.AccountName = resolve(ctx, displayOwner)
+				instance.AccountName = resolve(ctx, domain.LibraryScope)
 			}
 			instances = append(instances, instance)
 		}
 		snapshot.Items[pi].Instances = instances
-		if scoped {
-			snapshot.Items[pi].DisplayCount = collectDisplayCount(instances, counts)
-		}
+		snapshot.Items[pi].DisplayCount = collectDisplayCount(instances, counts)
 	}
 	return snapshot
 }

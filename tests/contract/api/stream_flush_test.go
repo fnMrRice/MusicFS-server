@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 )
 
 type failedFlushWriter struct {
@@ -30,10 +28,10 @@ func TestStreamFlushErrorPropagatesAndAbortsWithoutJSON(t *testing.T) {
 	for _, body := range []string{"", "AUDIO"} {
 		t.Run("body="+body, func(t *testing.T) {
 			server, _ := testServer()
-			cookie, _ := login(t, server)
+			cookie := login(t, server)
 			flushErr := errors.New("stream flush failed")
 			var receivedErr error
-			server.HandleStream("GET /api/v1/flush", func(w http.ResponseWriter, _ *http.Request, _ auth.Session) error {
+			server.HandleStream("GET /api/v1/flush", func(w http.ResponseWriter, _ *http.Request) error {
 				w.Header().Set("Content-Type", "audio/mpeg")
 				if body != "" {
 					if _, err := w.Write([]byte(body)); err != nil {
@@ -72,8 +70,8 @@ func TestStreamFlushKeepsFlusherCompatibility(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			server, _ := testServer()
-			cookie, _ := login(t, server)
-			server.HandleStream("GET /api/v1/flush", func(w http.ResponseWriter, _ *http.Request, _ auth.Session) error {
+			cookie := login(t, server)
+			server.HandleStream("GET /api/v1/flush", func(w http.ResponseWriter, _ *http.Request) error {
 				if legacy {
 					flusher, ok := w.(http.Flusher)
 					if !ok {

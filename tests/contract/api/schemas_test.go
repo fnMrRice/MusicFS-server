@@ -139,18 +139,15 @@ func TestOpenAPIReferencesAndOperations(t *testing.T) {
 				t.Errorf("invalid operation: %s %s", method, path)
 			}
 			ids[id] = true
-			if (method == "post" || method == "put" || method == "delete") && path != "/auth/session" || method == "delete" {
+			if method == "post" || method == "put" {
 				encoded, _ := json.Marshal(op["parameters"])
-				if !strings.Contains(string(encoded), "/CSRF") {
-					t.Errorf("missing CSRF contract: %s %s", method, path)
-				}
 				if (method == "post" || method == "put") && op["x-idempotency"] != "natural" && op["x-idempotency"] != "read-only" && path != "/online-instances/{id}/account" && path != "/lifecycle/leases/{id}/renew" && path != "/lifecycle/leases/{id}/release" && path != "/remote-playlist-sync-jobs/{id}/cancel" && path != "/online-instances/{id}/tracks/{externalId}/resolve" && path != "/media/{id}/thumbnail" && path != "/writeback-jobs/{id}/cancel" && path != "/writeback-jobs/{id}/recover" && path != "/metadata-jobs/{id}/cancel" && path != "/hash-jobs/{id}/cancel" && path != "/fingerprint-jobs/{id}/cancel" && path != "/source-tracks/{id}/match-candidates/refresh" && !strings.Contains(string(encoded), "/Idempotency") {
 					t.Errorf("missing idempotency contract: %s %s", method, path)
 				}
 			}
 		}
 	}
-	for _, id := range []string{"healthReady", "login", "currentSession", "logout", "listProviders", "createScan", "getScan", "listSourceTracks", "deleteOnlineDownloadVersion", "createPlayback", "stopPlayback", "seekPlayback", "recoverPlayback", "getStream", "headStream", "createHash", "getHash", "cancelHash", "createFingerprint", "getFingerprint", "cancelFingerprint", "listFingerprints", "getFingerprintDetail", "getMatchingRevision", "refreshMatchCandidates", "listMatchCandidates", "getRecordingLink", "getRecording", "manualLink", "manualUnlink", "manualSplit", "setMatchExclusion", "listMatchingChanges", "uploadMedia", "getMedia", "getMediaInfo", "getMediaSelection", "selectMedia", "unlockMediaSelection", "listScraperInstances", "createMetadataJob", "getMetadataJob", "cancelMetadataJob", "applyMetadataCandidate", "getScanMetadataResults", "createWriteBack", "getWriteBack", "cancelWriteBack", "recoverWriteBack"} {
+	for _, id := range []string{"healthReady", "getAuthStatus", "logout", "listProviders", "createScan", "getScan", "listSourceTracks", "deleteOnlineDownloadVersion", "createPlayback", "stopPlayback", "seekPlayback", "recoverPlayback", "getStream", "headStream", "createHash", "getHash", "cancelHash", "createFingerprint", "getFingerprint", "cancelFingerprint", "listFingerprints", "getFingerprintDetail", "getMatchingRevision", "refreshMatchCandidates", "listMatchCandidates", "getRecordingLink", "getRecording", "manualLink", "manualUnlink", "manualSplit", "setMatchExclusion", "listMatchingChanges", "uploadMedia", "getMedia", "getMediaInfo", "getMediaSelection", "selectMedia", "unlockMediaSelection", "listScraperInstances", "createMetadataJob", "getMetadataJob", "cancelMetadataJob", "applyMetadataCandidate", "getScanMetadataResults", "createWriteBack", "getWriteBack", "cancelWriteBack", "recoverWriteBack"} {
 		if !ids[id] {
 			t.Errorf("missing operation %s", id)
 		}

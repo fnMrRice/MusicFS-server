@@ -47,7 +47,7 @@ func TestCodecSettingsApplyToPlainAndNCMPlaybackAfterRestart(t *testing.T) {
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	assertCodecManagement(t, c, false)
 	tracks := scanNCM(t, c)
 	if len(tracks) != len(sources) {
@@ -72,7 +72,7 @@ func TestCodecSettingsApplyToPlainAndNCMPlaybackAfterRestart(t *testing.T) {
 	assertCodecManagement(t, c, true)
 	stop()
 	startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	if page := readPluginSettings(t, c, codecsettings.FFmpegID); page.Values["decodeOutput"] != audioffmpeg.DecodeSigned16 {
 		t.Fatal("restart lost selected decoder output", page.Values)
 	}

@@ -40,8 +40,6 @@ func (c *controlConnection) eventLoop() {
 	publishLifecycle()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	authTick := time.NewTicker(10 * time.Second)
-	defer authTick.Stop()
 	for {
 		select {
 		case <-c.ctx.Done():
@@ -51,11 +49,6 @@ func (c *controlConnection) eventLoop() {
 		case <-tick.C:
 			publishLifecycle()
 			if !c.publishActivity() || !c.publishDownloads() {
-				c.cancel()
-				return
-			}
-		case <-authTick.C:
-			if !c.authorized() {
 				c.cancel()
 				return
 			}

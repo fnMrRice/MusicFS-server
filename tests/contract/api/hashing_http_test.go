@@ -33,7 +33,7 @@ func (hashHTTPSource) AutoHashScopes() []identification.HashScope { return nil }
 // leaves workers stopped so queued cancellation and merging are deterministic.
 func TestHashHTTPAuthorizationIdempotencyAndCancel(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	source := hashHTTPSource{}
 	publish := func(owner, provider, version string) identification.HashTarget {
@@ -78,7 +78,6 @@ func TestHashHTTPAuthorizationIdempotencyAndCancel(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -101,7 +100,7 @@ func TestHashHTTPAuthorizationIdempotencyAndCancel(t *testing.T) {
 		mutate          func(*http.Request)
 	}{
 		{"anonymous", "{}", "hash-key-0001", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", "{}", "hash-key-0001", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", "{}", "hash-key-0001", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", "{}", "hash-key-0001", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"unknown", `{"range":{"start":1}}`, "hash-key-0001", 400, nil},
 		{"null", "null", "hash-key-0001", 400, nil}, {"empty", "", "hash-key-0001", 400, nil},
@@ -162,7 +161,7 @@ func TestHashHTTPAuthorizationIdempotencyAndCancel(t *testing.T) {
 	if w := request("POST", createPath, "{}", "hash-key-0002", nil); w.Code != 410 {
 		t.Fatalf("expired hash operation did not return Gone: %d %s", w.Code, w.Body.String())
 	}
-	if w := request("POST", jobPath+"/cancel", "{}", "", func(r *http.Request) { r.Header.Del("X-CSRF-Token") }); w.Code != 403 {
+	if w := request("POST", jobPath+"/cancel", "{}", "", func(r *http.Request) { r.Header.Del("Origin") }); w.Code != 403 {
 		t.Fatal("cancel did not enforce mutation authorization")
 	}
 	var previous identification.HashJob

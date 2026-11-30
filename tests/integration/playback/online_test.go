@@ -75,8 +75,6 @@ type networkPlaybackFixture struct {
 	api         *httptest.Server
 	provider    *networkFixture
 	gate        *plugincontrol.Gate
-	cookie      string
-	who         auth.Session
 	track       library.Track
 	description playback.Description
 	canceled    <-chan struct{}
@@ -130,11 +128,7 @@ func newNetworkPlaybackFixture(t *testing.T, complete ...bool) *networkPlaybackF
 		t.Fatal(err)
 	}
 	t.Cleanup(player.Close)
-	sessions := auth.New(store, "fixture-token", []string{"http://client.test"}, time.Hour)
-	who, cookie, err := sessions.Login(ctx, "fixture-token", "http://client.test", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sessions := auth.New("fixture-token", []string{"http://client.test"})
 	server := api.New(api.Options{Auth: sessions})
 	server.RegisterOnline(host)
 	server.RegisterPlayback(player)
@@ -146,7 +140,7 @@ func newNetworkPlaybackFixture(t *testing.T, complete ...bool) *networkPlaybackF
 	server.RegisterOnlineDownloadJobs(downloads)
 	httpServer := httptest.NewServer(server)
 	t.Cleanup(httpServer.Close)
-	f := &networkPlaybackFixture{api: httpServer, provider: p, gate: gate, cookie: cookie, who: who, canceled: canceled, store: store, release: release, cacheRoot: cacheRoot}
+	f := &networkPlaybackFixture{api: httpServer, provider: p, gate: gate, canceled: canceled, store: store, release: release, cacheRoot: cacheRoot}
 	response := f.request(t, http.MethodPost, "/api/v1/online-instances/network-fixture/tracks/audio:1/resolve", `{}`, nil)
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(response.Body)
@@ -160,7 +154,7 @@ func newNetworkPlaybackFixture(t *testing.T, complete ...bool) *networkPlaybackF
 	if f.track.Asset == nil || f.track.Asset.Version != online.Unversioned || f.track.Asset.FileSizeBytes != nil || f.track.Asset.FileSHA512 != nil {
 		t.Fatalf("metadata claimed verified bytes: %+v", f.track.Asset)
 	}
-	raw, _ := json.Marshal(playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: `audio/wav; codecs="1"`, CanPlay: "probably"}}}, Preferences: playback.Preferences{DSPExecution: "server"}})
+	raw, _ := json.Marshal(playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: `audio/wav; codecs="1"`, CanPlay: "probably"}}}, Preferences: playback.Preferences{DSPExecution: "client"}})
 	response = f.request(t, http.MethodPost, "/api/v1/playback/sessions", string(raw), map[string]string{"Idempotency-Key": "online-create-once"})
 	if response.StatusCode != http.StatusCreated {
 		body, _ := io.ReadAll(response.Body)
@@ -206,10 +200,9 @@ func (f *networkPlaybackFixture) request(t *testing.T, method, path, body string
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.AddCookie(&http.Cookie{Name: api.CookieName, Value: f.cookie})
+	req.Header.Set("Authorization", "Bearer fixture-token")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://client.test")
-	req.Header.Set("X-CSRF-Token", f.who.CSRFToken)
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
@@ -246,7 +239,7 @@ func TestNetworkPlaybackReadsOnlyWhenStreamingAndRejectsResume(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, f.api.URL+f.description.StreamURL, nil)
-	req.AddCookie(&http.Cookie{Name: api.CookieName, Value: f.cookie})
+	req.Header.Set("Authorization", "Bearer fixture-token")
 	req.Header.Set("Range", "bytes=0-")
 	response, err := f.api.Client().Do(req)
 	if err != nil {
@@ -274,12 +267,12 @@ func TestNetworkPlaybackReadsOnlyWhenStreamingAndRejectsResume(t *testing.T) {
 	}
 }
 
-func TestNetworkPlaybackRevocationAndCSRFRemainEnforced(t *testing.T) {
+func TestNetworkPlaybackRequiresTokenAndHonorsSourceRevocation(t *testing.T) {
 	f := newNetworkPlaybackFixture(t)
-	response := f.request(t, http.MethodPost, "/api/v1/online-instances/network-fixture/tracks/audio:2/resolve", `{}`, map[string]string{"X-CSRF-Token": "invalid"})
+	response := f.request(t, http.MethodPost, "/api/v1/online-instances/network-fixture/tracks/audio:2/resolve", `{}`, map[string]string{"Authorization": "Bearer invalid"})
 	response.Body.Close()
-	if response.StatusCode != http.StatusForbidden {
-		t.Fatal("network metadata publication bypassed CSRF")
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatal("network metadata publication accepted an invalid token")
 	}
 	request, _ := http.NewRequest(http.MethodGet, f.api.URL+f.description.StreamURL, nil)
 	response, err := f.api.Client().Do(request)

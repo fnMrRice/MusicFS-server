@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
@@ -19,11 +18,11 @@ type albumArtwork interface {
 }
 
 func (s *Server) RegisterAlbumArtwork(service albumArtwork) {
-	s.HandleMediaDelivery("GET /api/v1/library/albums/{id}/artwork", func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.HandleMediaDelivery("GET /api/v1/library/albums/{id}/artwork", func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		data, mime, err := service.Load(r.Context(), a.User.ID, r.PathValue("id"), false)
+		data, mime, err := service.Load(r.Context(), domain.LibraryScope, r.PathValue("id"), false)
 		if err != nil {
 			return err
 		}
@@ -37,7 +36,7 @@ func (s *Server) RegisterAlbumArtwork(service albumArtwork) {
 		_, err = w.Write(data)
 		return err
 	})
-	s.register("POST /api/v1/library/albums/{id}/artwork/refresh", true, true, MediaDeliveryTimeout, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.register("POST /api/v1/library/albums/{id}/artwork/refresh", true, true, MediaDeliveryTimeout, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
@@ -46,7 +45,7 @@ func (s *Server) RegisterAlbumArtwork(service albumArtwork) {
 				return err
 			}
 		}
-		if _, _, err := service.Load(r.Context(), a.User.ID, r.PathValue("id"), true); err != nil {
+		if _, _, err := service.Load(r.Context(), domain.LibraryScope, r.PathValue("id"), true); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

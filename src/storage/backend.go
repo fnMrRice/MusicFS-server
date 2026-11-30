@@ -6,7 +6,6 @@ package storage
 import (
 	"context"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
@@ -43,7 +42,6 @@ const ContractVersion = 1
 type Backend interface {
 	// BindMusicSourcePlugins 保存来源实例与插件的身份映射，供插件内编号解析使用。
 	BindMusicSourcePlugins(context.Context, map[string]string) error
-	auth.Repository
 	albums.Repository
 	catalog.Repository
 	music.Repository

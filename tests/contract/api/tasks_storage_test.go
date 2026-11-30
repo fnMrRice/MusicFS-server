@@ -14,7 +14,7 @@ import (
 
 func TestTaskQueueHTTPReadsPersistedRefreshesAndCancelsQueuedTask(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	service := tasks.New(store, nil, nil, nil)
 	defer service.Close()
 	server.RegisterTasks(service)
@@ -33,7 +33,7 @@ func TestTaskQueueHTTPReadsPersistedRefreshesAndCancelsQueuedTask(t *testing.T) 
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
+		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
 		if w.Code != 200 {

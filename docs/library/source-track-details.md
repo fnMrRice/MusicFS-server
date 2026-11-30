@@ -1,6 +1,6 @@
 # 来源曲目详情
 
-重复音乐分组展开后，每个来源版本可通过 `GET /api/v1/source-tracks/{id}/details` 读取详情。响应中的 `sourceTrackId`、`providerInstanceId` 由宿主绑定到当前用户的来源版本；`externalId`、`title`、`sections` 来自该来源插件。
+重复音乐分组展开后，每个来源版本可通过 `GET /api/v1/source-tracks/{id}/details` 读取详情。响应中的 `sourceTrackId`、`providerInstanceId` 由宿主绑定到曲库的来源版本；`externalId`、`title`、`sections` 来自该来源插件。
 
 `sections` 是有序分组，每组包含 `id`、`title` 和有序 `fields`，字段包含 `id`、`label`、`value`。这些标题、标签和值全部是插件提供的纯文本，不包含可执行 HTML、客户端组件或平台专属渲染规则。客户端保留分组顺序并按文本展示；链接文本不自动执行。空 `sections` 表示插件没有附加信息。
 

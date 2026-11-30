@@ -13,7 +13,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
@@ -42,7 +41,7 @@ func (r *gatedRepository) FindTrack(ctx context.Context, user, id string) (libra
 	return r.Store.FindTrack(ctx, user, id)
 }
 
-func playbackService(t *testing.T) (*playback.Service, *gatedRepository, auth.Session, playback.CreateRequest, string) {
+func playbackService(t *testing.T) (*playback.Service, *gatedRepository, playback.CreateRequest, string) {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -97,17 +96,13 @@ func playbackService(t *testing.T) (*playback.Service, *gatedRepository, auth.Se
 		t.Fatal(err)
 	}
 	t.Cleanup(service.Close)
-	who := auth.Session{ID: "auth-session-1", User: auth.User{ID: "admin", Role: "admin"}, ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	if err := store.SaveAuth(ctx, who); err != nil {
-		t.Fatal(err)
-	}
 	request := playback.CreateRequest{SourceTrackID: page.Items[0].ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}, {MIME: "audio/mpeg", CanPlay: "probably"}}}}
-	return service, repo, who, request, path
+	return service, repo, request, path
 }
 
 func TestOriginalPlaybackChecksFormatOwnershipAndImmutableBytes(t *testing.T) {
-	service, _, who, request, path := playbackService(t)
-	d, err := service.Create(context.Background(), who, request, "create-once")
+	service, _, request, path := playbackService(t)
+	d, err := service.Create(context.Background(), request, "create-once")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,21 +115,15 @@ func TestOriginalPlaybackChecksFormatOwnershipAndImmutableBytes(t *testing.T) {
 	if d.OutputProfile.Channels != 2 || d.OutputProfile.SampleRate != 48000 || d.OutputProfile.Layout != "stereo" || d.OutputProfile.BitrateBps != 1536000 {
 		t.Fatalf("WAV playback lost verified output metadata: %+v", d.OutputProfile)
 	}
-	retry, err := service.Create(context.Background(), who, request, "create-once")
+	retry, err := service.Create(context.Background(), request, "create-once")
 	if err != nil || retry.AttemptID != d.AttemptID {
 		t.Fatal("create retry generated another attempt", err)
-	}
-	other := who
-	other.ID = "different-auth-session"
-	if stream, err := service.OpenStream(context.Background(), other, d.SessionID, d.AttemptID, false); err == nil {
-		stream.Close()
-		t.Fatal("another login session accessed a known stream URL")
 	}
 	original, _ := os.ReadFile(path)
 	if err := os.WriteFile(path, []byte("replacement"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	stream, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+	stream, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,70 +131,72 @@ func TestOriginalPlaybackChecksFormatOwnershipAndImmutableBytes(t *testing.T) {
 	if err != nil || !bytes.Equal(actual, original) {
 		t.Fatal("cached attempt changed with the original file", err)
 	}
-	if err := service.Stop(context.Background(), who, d.SessionID); err != nil {
+	if err := service.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	if stream.Context.Err() == nil {
 		t.Fatal("stop did not cancel an active stream")
 	}
 	stream.Close()
-	if err := service.Stop(context.Background(), who, d.SessionID); err != nil {
+	if err := service.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal("repeated stop is not idempotent", err)
 	}
 }
 
 func TestProcessedHEADAndOldAttemptDoNotBlockNewAttempt(t *testing.T) {
-	service, _, who, request, _ := playbackService(t)
+	service, _, request, _ := playbackService(t)
 	request.Preferences.ForceProcessing = true
-	d, err := service.Create(context.Background(), who, request, "processed-create")
+	d, err := service.Create(context.Background(), request, "processed-create")
 	if err != nil {
 		t.Fatal(err)
 	}
-	head, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, true)
+	head, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer head.Close()
-	old, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+	old, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal("HEAD prevented the real audio request", err)
 	}
 	defer old.Close()
 	control := playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000}
-	next, err := service.Control(context.Background(), who, d.SessionID, "seek", control, "seek-once")
+	next, err := service.Control(context.Background(), d.SessionID, "seek", control, "seek-once")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if old.Context.Err() == nil {
 		t.Fatal("old attempt was not cancelled")
 	}
-	current, err := service.OpenStream(context.Background(), who, d.SessionID, next.AttemptID, false)
+	current, err := service.OpenStream(context.Background(), d.SessionID, next.AttemptID, false)
 	if err != nil {
 		t.Fatal("old attempt cleanup blocked the new attempt", err)
 	}
 	defer current.Close()
-	retry, err := service.Control(context.Background(), who, d.SessionID, "seek", control, "seek-once")
+	retry, err := service.Control(context.Background(), d.SessionID, "seek", control, "seek-once")
 	if err != nil || retry.AttemptID != next.AttemptID {
 		t.Fatal("idempotent seek was checked as a stale attempt", err)
 	}
 	control.PositionMs = 3000
-	if _, err := service.Control(context.Background(), who, d.SessionID, "seek", control, "seek-once"); err == nil {
+	if _, err := service.Control(context.Background(), d.SessionID, "seek", control, "seek-once"); err == nil {
 		t.Fatal("same key with changed parameters was accepted")
 	}
 }
 
-func TestPendingCreateDoesNotBlockStopAndIsRevocable(t *testing.T) {
-	service, repo, who, request, _ := playbackService(t)
-	d, err := service.Create(context.Background(), who, request, "initial-create")
+func TestPendingCreateDoesNotBlockStopAndCanBeCanceled(t *testing.T) {
+	service, repo, request, _ := playbackService(t)
+	d, err := service.Create(context.Background(), request, "initial-create")
 	if err != nil {
 		t.Fatal(err)
 	}
 	repo.gate.Store(true)
 	created := make(chan error, 1)
-	go func() { _, err := service.Create(context.Background(), who, request, "pending-create"); created <- err }()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { _, err := service.Create(ctx, request, "pending-create"); created <- err }()
 	<-repo.entered
 	stopped := make(chan error, 1)
-	go func() { stopped <- service.Stop(context.Background(), who, d.SessionID) }()
+	go func() { stopped <- service.Stop(context.Background(), d.SessionID) }()
 	select {
 	case err := <-stopped:
 		if err != nil {
@@ -215,45 +206,14 @@ func TestPendingCreateDoesNotBlockStopAndIsRevocable(t *testing.T) {
 		close(repo.proceed)
 		t.Fatal("pending create blocked unrelated stop")
 	}
-	service.Revoke(who.ID)
+	cancel()
 	select {
 	case err := <-created:
 		if err == nil {
-			t.Fatal("revoked authentication still published a pending create")
+			t.Fatal("canceled request published playback")
 		}
 	case <-time.After(time.Second):
 		close(repo.proceed)
-		t.Fatal("revocation did not cancel pending create")
-	}
-}
-
-func TestQueuedCreateChecksRevocationAfterAcquiringCreationSlot(t *testing.T) {
-	service, repo, who, request, _ := playbackService(t)
-	repo.gate.Store(true)
-	first := make(chan error, 1)
-	second := make(chan error, 1)
-	go func() { _, err := service.Create(context.Background(), who, request, "first-create"); first <- err }()
-	<-repo.entered
-	queued := make(chan struct{})
-	go func() {
-		close(queued)
-		_, err := service.Create(context.Background(), who, request, "second-create")
-		second <- err
-	}()
-	<-queued
-	if err := repo.DeleteAuth(context.Background(), who.ID); err != nil {
-		t.Fatal(err)
-	}
-	service.Revoke(who.ID)
-	for _, result := range []chan error{first, second} {
-		select {
-		case err := <-result:
-			if err == nil {
-				t.Fatal("revoked authentication published a queued playback")
-			}
-		case <-time.After(time.Second):
-			close(repo.proceed)
-			t.Fatal("revoked creation queue did not drain")
-		}
+		t.Fatal("cancellation did not stop pending create")
 	}
 }

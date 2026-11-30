@@ -15,7 +15,7 @@ import (
 )
 
 func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "database-test-administrator-credential")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "database-test-administrator-credential")
 	ctx := context.Background()
 	dir, music := t.TempDir(), t.TempDir()
 	path := filepath.Join(dir, "server.yaml")

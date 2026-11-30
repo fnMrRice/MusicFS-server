@@ -17,8 +17,8 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	cfg.PluginBundle = build(t, "musicfs-plugins")
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
-	expectedItems := 18 + len(online.Catalog(http.DefaultClient, "")) + len(builtinplugins.ContentTypes())
+	c := login(t, base, cfg.AccessToken)
+	expectedItems := 13 + len(online.Catalog(http.DefaultClient, "")) + len(builtinplugins.ContentTypes())
 	check := func(ncmState string, restartRequired bool) {
 		t.Helper()
 		for deadline := time.Now().Add(10 * time.Second); ; {
@@ -30,16 +30,15 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 			testkit.ValidateHTTP(t, "PluginManagementSnapshot", raw)
 			valid := len(snapshot.Items) == expectedItems && snapshot.RestartRequired == restartRequired
 			for _, p := range snapshot.Items {
+				if isPlaybackEffect(p.PluginID) {
+					t.Fatalf("server discovered a playback-device effect: %s", p.PluginID)
+				}
 				if p.Builtin != nil {
 					valid = valid && p.Execution == "builtin" && !p.StateMutable && len(p.Instances) == 0
 					continue
 				}
 				if p.Storage != nil {
 					valid = valid && p.Required && !p.StateMutable && p.Storage.RuntimeState == "ready" && len(p.Instances) == 0
-					continue
-				}
-				if p.DSP != nil {
-					valid = valid && !p.StateMutable && !p.ConfiguredEnabled && p.DSP.ChainState == "disabled" && len(p.Instances) == 0
 					continue
 				}
 				want := "ready"
@@ -78,6 +77,6 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
 	defer stop()
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	check("disabled", false)
 }

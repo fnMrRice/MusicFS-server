@@ -16,7 +16,7 @@ import (
 
 func TestClearAlbumScrapedFieldsHTTP(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	service, err := onlinescrape.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestClearAlbumScrapedFieldsHTTP(t *testing.T) {
 		}
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", csrf)
+		r.Header.Set("Origin", csrf)
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
@@ -76,7 +76,7 @@ func TestClearAlbumScrapedFieldsHTTP(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
-	token := session.CSRFToken
+	token := origin
 	const body = `{"expectedRevision":2}`
 	testkit.ValidateHTTP(t, "ClearMusicAlbumScrapedInput", []byte(body))
 	clear(id, body, "without-session", false, token, 401)

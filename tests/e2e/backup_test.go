@@ -50,7 +50,7 @@ func TestBackupCLIStopsLiveAccessAndRestoresActualServer(t *testing.T) {
 	var objectID string
 	t.Run("live-server-lock", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		track := scanNCM(t, c)["fixture.wav"]
 		object := uploadActualMedia(t, c, mediastore.ContentTarget{SourceTrackID: track.ID, AssetID: track.AssetID, AssetVersion: track.Asset.Version}, "lyrics", "en", "text/plain", []byte("Preserved manual lyrics\n"), "backup-cli-manual-lyrics")
 		objectID = object.ID
@@ -72,7 +72,7 @@ func TestBackupCLIStopsLiveAccessAndRestoresActualServer(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &restored) != nil {
 		t.Fatalf("restore CLI: %v %s", err, raw)
 	}
-	loaded, err := config.Load(restored.Configuration, map[string]string{"ADMIN_TOKEN": domain.NewID()})
+	loaded, err := config.Load(restored.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestBackupCLIStopsLiveAccessAndRestoresActualServer(t *testing.T) {
 	loaded.AllowedOrigins = fresh.AllowedOrigins
 	t.Run("restored-server", func(t *testing.T) {
 		startNCMServer(t, loaded, newBase)
-		c := login(t, newBase, loaded.AdminToken)
+		c := login(t, newBase, loaded.AccessToken)
 		code, raw, _ := c.request(t, "GET", "/api/v1/media/"+objectID, nil, "")
 		if code != 200 || string(raw) != "Preserved manual lyrics\n" {
 			t.Fatalf("restored content: %d %s", code, raw)

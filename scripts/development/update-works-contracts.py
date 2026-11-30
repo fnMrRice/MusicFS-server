@@ -84,8 +84,7 @@ def operation(operation_id, model, description, request=None):
                             response(model, description),
                             "default": {"$ref": "#/components/responses/Error"}}}
     if request:
-        result["parameters"] = [{"$ref": "#/components/parameters/CSRF"},
-                                {"$ref": "#/components/parameters/Idempotency"}]
+        result["parameters"] = [{"$ref": "#/components/parameters/Idempotency"}]
         result["requestBody"] = {"required": True, "content": {"application/json": {
             "schema": {"$ref": f"./http.schema.json#/$defs/{request}"}}}}
     return result
@@ -104,7 +103,7 @@ list_works["parameters"] = [
     ]
 ]
 paths = {
-    "/me/content-history/{type}": {
+    "/library/content-history/{type}": {
         "parameters": [{"name": "type", "in": "path", "required": True, "schema": identifier}],
         "get": operation("getContentHistory", "ContentHistory", "按内容类型读取已登录用户的插件私有播放记录。")},
     "/content-types": {"get": operation("listContentTypes", "ContentTypes", "已注册的内容类型。library 声明作品库入口顺序、图标及可选的曲目列表展示。需要登录。")},

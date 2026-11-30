@@ -19,13 +19,13 @@ func TestBufferedPlaybackRetainsSessionAfterStreamCloses(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				service, _, who, request, _ := playbackService(t)
+				service, _, request, _ := playbackService(t)
 				request.Preferences.ForceProcessing = processed
-				d, err := service.Create(context.Background(), who, request, "buffered-playback")
+				d, err := service.Create(context.Background(), request, "buffered-playback")
 				if err != nil {
 					t.Fatal(err)
 				}
-				stream, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+				stream, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -40,7 +40,7 @@ func TestBufferedPlaybackRetainsSessionAfterStreamCloses(t *testing.T) {
 				time.Sleep(2 * time.Minute)
 				synctest.Wait()
 				if processed {
-					recovered, err := service.Control(context.Background(), who, d.SessionID, "recover", playback.ControlRequest{
+					recovered, err := service.Control(context.Background(), d.SessionID, "recover", playback.ControlRequest{
 						AttemptID: d.AttemptID, PositionMs: 2500,
 						ObservedError: &playback.ObservedError{Code: "MEDIA_ERROR_2", Message: "Buffered stream interrupted"},
 					}, "buffered-recover")
@@ -52,7 +52,7 @@ func TestBufferedPlaybackRetainsSessionAfterStreamCloses(t *testing.T) {
 					}
 					d = recovered
 				}
-				next, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+				next, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 				if err != nil {
 					t.Fatal("buffered playback session was prematurely removed", err)
 				}
@@ -64,22 +64,22 @@ func TestBufferedPlaybackRetainsSessionAfterStreamCloses(t *testing.T) {
 
 func TestBufferedPlaybackStillExpiresAndReleasesSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		service, repo, who, request, _ := playbackService(t)
-		d, err := service.Create(context.Background(), who, request, "buffered-expiry")
+		service, repo, request, _ := playbackService(t)
+		d, err := service.Create(context.Background(), request, "buffered-expiry")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if lifetime := time.Until(d.ExpiresAt); lifetime > 30*time.Minute || lifetime <= 29*time.Minute {
 			t.Fatalf("unexpected playback lifetime: %s", lifetime)
 		}
-		stream, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false)
+		stream, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		stream.Close()
 		time.Sleep(time.Until(d.ExpiresAt) + time.Second)
 		synctest.Wait()
-		if stale, err := service.OpenStream(context.Background(), who, d.SessionID, d.AttemptID, false); err == nil {
+		if stale, err := service.OpenStream(context.Background(), d.SessionID, d.AttemptID, false); err == nil {
 			stale.Close()
 			t.Fatal("expired buffered session remained accessible")
 		}

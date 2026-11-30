@@ -26,7 +26,7 @@ func TestOnlineTrackDetailsHTTPContractAndOwnership(t *testing.T) {
 	}
 	server, _ := testServer()
 	server.RegisterOnline(service)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	for _, tc := range []struct {
 		path   string
 		auth   bool

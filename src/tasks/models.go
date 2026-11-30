@@ -34,8 +34,7 @@ type Result struct {
 type Task struct {
 	ID                 string        `json:"id"`
 	Kind               string        `json:"kind"`
-	OwnerID            string        `json:"ownerId"`
-	OwnerName          string        `json:"ownerName"`
+	OwnerID            string        `json:"-"`
 	ProviderInstanceID string        `json:"providerInstanceId"`
 	ProviderName       string        `json:"providerName"`
 	RootIDs            []string      `json:"rootIds"`

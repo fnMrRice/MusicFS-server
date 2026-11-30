@@ -95,7 +95,7 @@ func TestAlbumAutoScrapePrefersStrongerMatchesAcrossPlatforms(t *testing.T) {
 
 func TestAlbumAutoScrapeRanksRealSources(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := t.Context()
 	service, err := onlinescrape.NewWithSettings([]scraper.Plugin{
 		autoAlbumCatalog{"musicbrainz", []scraper.Item{
@@ -151,7 +151,6 @@ func TestAlbumAutoScrapeRanksRealSources(t *testing.T) {
 		r.AddCookie(cookie)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
 		if w.Code != status {
@@ -217,7 +216,6 @@ func TestAlbumAutoScrapeRanksRealSources(t *testing.T) {
 		r.AddCookie(cookie)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Idempotency-Key", "auto-save-verified-edition")
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

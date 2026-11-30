@@ -3,7 +3,6 @@ package api_test
 import (
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/lifecycle"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
@@ -64,9 +63,8 @@ func TestLifecycleSchemaMatchesActualModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = m.Activate()
-	p := lifecycle.Principal{UserID: "admin", SessionID: "session-one", ExpiresAt: time.Now().Add(time.Hour)}
 	r := lifecycle.AcquireRequest{InstanceID: "instance-two", ClientID: "client-one"}
-	lease, err := m.Acquire(p, r, "operation-one")
+	lease, err := m.Acquire(r, "operation-one")
 	if err != nil {
 		t.Fatal(err)
 	}

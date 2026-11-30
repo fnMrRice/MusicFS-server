@@ -15,11 +15,11 @@ MusicFS 的自托管音乐服务。它扫描服务器上的音乐目录，把不
 ```powershell
 ./scripts/build.ps1
 Copy-Item configs/server.example.yaml configs/server.local.yaml
-$env:MUSICFS_ADMIN_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
+$env:MUSICFS_ACCESS_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
 ./build/windows/musicfs.exe serve --config ./configs/server.local.yaml
 ```
 
-启动后打开[就绪检查](http://127.0.0.1:8080/api/v1/health/ready)。需要浏览器界面时，先构建 [MusicFS Web](https://github.com/fnMrRice/MusicFS-web)，再给 `serve` 加上 `--web-root <dist 目录的绝对路径>`。在启动服务前可用 `$env:MUSICFS_ADMIN_TOKEN` 查看本次登录使用的令牌。登录后在「设置 → 音乐源 → 本地音乐」添加目录即可扫描。Linux 命令、目录授权和 FFmpeg 配置见[本地运行与扫描](docs/operations/running.md)。
+启动后打开[就绪检查](http://127.0.0.1:8080/api/v1/health/ready)。需要浏览器界面时，先构建 [MusicFS Web](https://github.com/fnMrRice/MusicFS-web)，再给 `serve` 加上 `--web-root <dist 目录的绝对路径>`。在启动服务前可用 `$env:MUSICFS_ACCESS_TOKEN` 查看本次登录使用的令牌。登录后在「设置 → 音乐源 → 本地音乐」添加目录即可扫描。Linux 命令、目录授权和 FFmpeg 配置见[本地运行与扫描](docs/operations/running.md)。
 
 ## 文档
 

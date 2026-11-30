@@ -19,7 +19,7 @@ import (
 
 func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	tracks := map[string]library.Track{}
 	for _, owner := range []string{"admin", "other"} {
@@ -67,7 +67,6 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if change != nil {
@@ -143,7 +142,7 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 	expect("POST", "/playlists", playlists.CreatePlaylistRequest{Name: "Private source", Bindings: []playlists.PlaylistBinding{local("private")}}, "forbidden-source", 404, "Error")
 	expect("POST", "/playlists", map[string]any{"name": "Missing bindings"}, "missing-bindings", 400, "Error")
 	expect("POST", "/playlists", childInput, "", 400, "Error")
-	for _, change := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
+	for _, change := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("Origin") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
 		w := request("POST", "/playlists", childInput, "denied-create", change)
 		if w.Code < 400 {
 			t.Fatal("playlist mutation bypassed authentication")

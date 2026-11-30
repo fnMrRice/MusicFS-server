@@ -38,39 +38,37 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := directoryManager(t, []string{music, missing})
-	server, cookies := managementHTTP(t, m)
+	server, cookie := managementHTTP(t, m)
 	const route = "/admin/plugin-instances/" + localInstanceID + "/directories"
-	for role, status := range map[string]int{"": 401, "user": 403} {
-		requireHTTP(t, managementRequest(server, cookies[role], "GET", route, "", "", ""), status, "")
-	}
-	w := managementRequest(server, cookies["admin"], "GET", route, "", "", "")
+	requireHTTP(t, managementRequest(server, nil, "GET", route, "", "", ""), 401, "AUTH_REQUIRED")
+	w := managementRequest(server, cookie, "GET", route, "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginDirectories", w.Body.Bytes())
 	var page plugincontrol.Directories
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Path != nil || page.ParentPath != nil || len(page.Items) != 2 || !page.Items[0].Available || page.Items[1].Available || page.Items[1].Path != missing {
 		t.Fatalf("invalid allowed roots: %s", w.Body.String())
 	}
-	w = managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(music), "", "", "")
+	w = managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(music), "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginDirectories", w.Body.Bytes())
 	_ = json.Unmarshal(w.Body.Bytes(), &page)
 	if page.Path == nil || *page.Path != music || page.ParentPath != nil || len(page.Items) != 1 || page.Items[0].Path != child || !page.Items[0].Available || strings.Contains(w.Body.String(), "private-song") {
 		t.Fatalf("invalid child directory response: %s", w.Body.String())
 	}
-	w = managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(child), "", "", "")
+	w = managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(child), "", "", "")
 	requireHTTP(t, w, 200, "")
 	_ = json.Unmarshal(w.Body.Bytes(), &page)
 	if page.ParentPath == nil || *page.ParentPath != music || len(page.Items) != 0 {
 		t.Fatalf("invalid parent boundary: %s", w.Body.String())
 	}
 	for _, query := range []string{"?unknown=1", "?path=", "?cursor=", "?path=a&path=b", "?cursor=a&cursor=b", "?path=%GG", "?path=relative", "?path=" + url.QueryEscape(music+string(filepath.Separator)+".."), "?cursor=forged", "?cursor=" + strings.Repeat("x", 257), "?path=" + url.QueryEscape(music+"\x00")} {
-		requireHTTP(t, managementRequest(server, cookies["admin"], "GET", route+query, "", "", ""), 400, "INVALID_ARGUMENT")
+		requireHTTP(t, managementRequest(server, cookie, "GET", route+query, "", "", ""), 400, "INVALID_ARGUMENT")
 	}
-	requireHTTP(t, managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(filepath.Dir(music)), "", "", ""), 403, "ACCESS_DENIED")
-	requireHTTP(t, managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(missing), "", "", ""), 503, "SOURCE_UNAVAILABLE")
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(filepath.Dir(music)), "", "", ""), 403, "ACCESS_DENIED")
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(missing), "", "", ""), 503, "SOURCE_UNAVAILABLE")
 	if runtime.GOOS == "windows" {
 		for _, path := range []string{`\\?\C:\Music`, `\\.\C:\Music`, `C:Music`, music + `\CON`, music + `\name.`, music + `\name `, music + `\name:stream`, music + `\*.wav`} {
-			requireHTTP(t, managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(path), "", "", ""), 400, "INVALID_ARGUMENT")
+			requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(path), "", "", ""), 400, "INVALID_ARGUMENT")
 		}
 	}
 	projection, err := m.Configuration(localInstanceID)
@@ -81,7 +79,7 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), link); err != nil {
 		t.Skipf("directory symlink creation unavailable: %v", err)
 	}
-	requireHTTP(t, managementRequest(server, cookies["admin"], "GET", route+"?path="+url.QueryEscape(link), "", "", ""), 503, "SOURCE_UNAVAILABLE")
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(link), "", "", ""), 503, "SOURCE_UNAVAILABLE")
 }
 
 func TestDirectoryPaginationAndCursorScope(t *testing.T) {
@@ -131,10 +129,10 @@ func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing
 	if err := os.MkdirAll(selected, 0700); err != nil {
 		t.Fatal(err)
 	}
-	server, cookies := managementHTTP(t, m)
+	server, cookie := managementHTTP(t, m)
 	const route = "/admin/plugin-instances/" + localInstanceID + "/configuration"
 	body, _ := json.Marshal(map[string]any{"musicRoots": []config.MusicRoot{{ID: "collection", Name: "Collection", Path: selected}}})
-	w := managementRequest(server, cookies["admin"], "PUT", route, string(body), m.Snapshot().Revision, "select-child")
+	w := managementRequest(server, cookie, "PUT", route, string(body), m.Snapshot().Revision, "select-child")
 	requireHTTP(t, w, 202, "")
 	_, instance, err := m.InstanceConfig(localInstanceID)
 	if err != nil || len(instance.Config.MusicRoots) != 1 || instance.Config.MusicRoots[0].Path != selected {
@@ -143,7 +141,7 @@ func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing
 	if boundary, err := config.RootBoundary(instance, selected); err != nil || boundary != allowed {
 		t.Fatal("selection changed deployment authority", boundary, err)
 	}
-	w = managementRequest(server, cookies["admin"], "GET", route, "", "", "")
+	w = managementRequest(server, cookie, "GET", route, "", "", "")
 	requireHTTP(t, w, 200, "")
 	if strings.Contains(w.Body.String(), "private-music-root") {
 		t.Fatal("configuration projection leaked absolute paths")
@@ -161,6 +159,6 @@ func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing
 		duplicate = strings.ToUpper(selected)
 	}
 	body, _ = json.Marshal(map[string]any{"musicRoots": []config.MusicRoot{{ID: "collection", Name: "Collection", Path: selected}, {ID: "duplicate", Name: "Duplicate", Path: duplicate}}})
-	w = managementRequest(server, cookies["admin"], "PUT", route, string(body), m.Snapshot().Revision, "duplicate-child")
+	w = managementRequest(server, cookie, "PUT", route, string(body), m.Snapshot().Revision, "duplicate-child")
 	requireHTTP(t, w, 400, "INVALID_ARGUMENT")
 }

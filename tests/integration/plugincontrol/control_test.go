@@ -25,7 +25,7 @@ func openControlEvents(t *testing.T, endpoint string, cookie *http.Cookie) *webs
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.CloseNow() })
-	if err := wsjson.Write(ctx, conn, map[string]string{"type": "auth", "csrfToken": "test-csrf"}); err != nil {
+	if err := wsjson.Write(ctx, conn, map[string]string{"type": "auth"}); err != nil {
 		t.Fatal(err)
 	}
 	var ready struct {
@@ -60,10 +60,10 @@ func readCapabilityEvent(t *testing.T, conn *websocket.Conn) plugincontrol.Event
 
 func TestPluginCapabilityWebSocketInitialUpdateAndReconnect(t *testing.T) {
 	h := setup(t)
-	server, cookies := managementHTTP(t, h.manager)
+	server, cookie := managementHTTP(t, h.manager)
 	host := httptest.NewServer(server)
 	defer func() { server.CloseControl(); server.WaitControl(); host.Close() }()
-	conn := openControlEvents(t, host.URL, cookies["user"])
+	conn := openControlEvents(t, host.URL, cookie)
 	initial := readCapabilityEvent(t, conn)
 	if initial.Revision != h.manager.Snapshot().Revision {
 		t.Fatal("initial snapshot revision is stale")
@@ -82,7 +82,7 @@ func TestPluginCapabilityWebSocketInitialUpdateAndReconnect(t *testing.T) {
 	}
 	waitStatus(t, h, op, "succeeded")
 	conn.CloseNow()
-	reconnected := openControlEvents(t, host.URL, cookies["user"])
+	reconnected := openControlEvents(t, host.URL, cookie)
 	latest := readCapabilityEvent(t, reconnected)
 	if latest.Revision != h.manager.Snapshot().Revision || latest.Sequence < updated.Sequence {
 		t.Fatal("reconnect did not receive current capability state", latest)

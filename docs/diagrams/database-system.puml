@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 用户、会话与配置（迁移 045）
+title MusicFS 数据库 · 播放会话与配置（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -13,25 +13,22 @@ skinparam entityBorderColor #6487AB
 skinparam ArrowColor #6487AB
 skinparam packageStyle rectangle
 skinparam backgroundColor #FFFFFF
-package "用户、会话与配置 · 完整字段" {
-entity "用户\nusers" as users {
+package "播放会话与配置 · 完整字段" {
+entity "曲库操作\nlibrary_operations" as library_operations {
     id : TEXT [PK1]
-  * role : TEXT
-}
-entity "登录会话\nauth_sessions" as auth_sessions {
-    id : TEXT [PK1]
-  * user_id : TEXT [FK]
-  * csrf : TEXT
-  * expires_at : TEXT
-}
-entity "个人资料\npersonal_profiles" as personal_profiles {
-    owner : TEXT [PK1, FK]
-    nickname : TEXT
+  * owner : TEXT
+  * kind : TEXT
+  * request_key : TEXT
+  * payload : TEXT
+  * state : TEXT
+  * progress : TEXT
+  * result : TEXT
+    failure : TEXT
+  * created_at : TEXT
+  * updated_at : TEXT
 }
 entity "播放会话\nplayback_sessions" as playback_sessions {
     id : TEXT [PK1]
-  * auth_session : TEXT
-  * user_id : TEXT
   * description : BLOB
   * state : TEXT
   * expires_at : TEXT
@@ -61,7 +58,7 @@ entity "插件管理操作\nplugin_operations" as plugin_operations {
   * owner : TEXT
   * document : BLOB
 }
-entity "用户插件设置\nplugin_settings" as plugin_settings {
+entity "曲库插件设置\nplugin_settings" as plugin_settings {
   * owner : TEXT [PK1]
   * plugin_id : TEXT [PK2]
   * revision : INTEGER
@@ -71,8 +68,6 @@ entity "数据库迁移版本\nschema_migrations" as schema_migrations {
     version : INTEGER [PK1]
 }
 }
-auth_sessions --> users : "user_id"
-personal_profiles --> users : "owner / CASCADE"
 legend bottom left
   PK序号 = 复合主键顺序；FK = SQL 外键列；* = DDL 显式 NOT NULL
   实线箭头：子表 → 被引用表；标签包含复合列及级联删除

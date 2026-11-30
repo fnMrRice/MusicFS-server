@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"log/slog"
 	"path/filepath"
 
@@ -66,7 +67,7 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 				// The bundled plugin owns its declaration even before roots are selected.
 				// A successfully verified worker declaration supersedes this fallback.
 				registered, _ := pluginconfig.Lookup(plugin.PluginID)
-				r := library.Runtime{ID: instance.InstanceID, Name: name, Owner: "admin", SourceType: registered.SourceType, StableHash: true, Plugin: pluginconfig.Identity(plugin.PluginID),
+				r := library.Runtime{ID: instance.InstanceID, Name: name, Owner: domain.LibraryScope, SourceType: registered.SourceType, StableHash: true, Plugin: pluginconfig.Identity(plugin.PluginID),
 					ImportDefaults: defaults, RootImportDefaults: rootDefaults, Configuration: declaration, RootNames: rootNames,
 					ConfigRevision: providerConfigRevision(instance, binaryHash, defaults)}
 				err = defaultsErr
@@ -84,7 +85,7 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 						var stateDir string
 						stateDir, err = instanceid.StateDirectory(filepath.Join(c.DataRoot, "providers"), instance.InstanceID)
 						if err == nil {
-							r.Worker, err = pluginhost.Start(ctx, pluginhost.Config{PluginID: plugin.PluginID, Builtin: plugin.InProcess(), Executable: plugin.Executable, Args: plugin.Args, SHA256: binaryHash, InstanceID: instance.InstanceID, UserID: "admin", Roots: roots, StateDir: stateDir, DatabasePath: config.PluginDatabasePath(c), DatabaseBackend: config.PluginDatabaseBackend(c)})
+							r.Worker, err = pluginhost.Start(ctx, pluginhost.Config{PluginID: plugin.PluginID, Builtin: plugin.InProcess(), Executable: plugin.Executable, Args: plugin.Args, SHA256: binaryHash, InstanceID: instance.InstanceID, UserID: domain.LibraryScope, Roots: roots, StateDir: stateDir, DatabasePath: config.PluginDatabasePath(c), DatabaseBackend: config.PluginDatabaseBackend(c)})
 						}
 					}
 					if err == nil {

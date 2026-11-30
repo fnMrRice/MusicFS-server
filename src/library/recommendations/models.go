@@ -85,8 +85,8 @@ type SavedPage struct {
 }
 
 type Repository interface {
-	ReadRecommendationPage(ctx context.Context, owner, scope string, history int) (SavedPage, error)
-	SaveRecommendationPage(ctx context.Context, owner, scope, day string, sources []Source, successful bool) (int, error)
+	ReadRecommendationPage(ctx context.Context, scope string, history int) (SavedPage, error)
+	SaveRecommendationPage(ctx context.Context, scope, day string, sources []Source, successful bool) (int, error)
 }
 
 type cacheKey struct {

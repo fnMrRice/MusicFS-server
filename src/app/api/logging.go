@@ -6,20 +6,19 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/core/logging"
 )
 
 // RegisterLogging 注册管理员日志等级接口；修改仅作用于当前服务进程。
 func (s *Server) RegisterLogging(manager *logging.Manager) {
-	s.Handle("GET /api/v1/admin/logging", true, false, requireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("GET /api/v1/admin/logging", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, manager.Settings())
-	}))
-	s.Handle("PUT /api/v1/admin/logging", true, true, requireAdmin(func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	})
+	s.Handle("PUT /api/v1/admin/logging", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
@@ -34,9 +33,9 @@ func (s *Server) RegisterLogging(manager *logging.Manager) {
 		if err := manager.Configure(settings); err != nil {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid logging levels or plugin identifiers")
 		}
-		s.options.Logger.InfoContext(r.Context(), "Logging levels updated", "userId", session.User.ID, "configuredLevel", settings.Level, "pluginOverrides", len(settings.Plugins))
+		s.options.Logger.InfoContext(r.Context(), "Logging levels updated", "configuredLevel", settings.Level, "pluginOverrides", len(settings.Plugins))
 		return WriteJSON(w, http.StatusOK, manager.Settings())
-	}))
+	})
 }
 
 func decodeLoggingSettings(raw []byte) (logging.Settings, error) {

@@ -39,7 +39,7 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer func() { stop() }()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	status, raw, _ := c.request(t, "GET", "/api/v1/admin/plugins", nil, "")
 	if status != 200 || !bytes.Contains(raw, []byte("pending_configuration")) {
 		t.Fatalf("empty provider was not pending: %d %s", status, raw)
@@ -60,7 +60,7 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 	}
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	tracks = scanProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "database-restored-scan")
 	if len(tracks) != 1 || tracks["first.wav"].ID != first {
 		t.Fatal("restart lost database root or track identity")

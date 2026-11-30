@@ -11,9 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
@@ -26,64 +24,23 @@ import (
 
 const httpOrigin = "http://127.0.0.1:8080"
 
-type httpAuth struct {
-	mu       sync.Mutex
-	sessions map[string]auth.Session
-}
-
-func (s *httpAuth) SaveAuth(_ context.Context, v auth.Session) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sessions[v.ID] = v
-	return nil
-}
-func (s *httpAuth) FindAuth(_ context.Context, id string) (auth.Session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if v, ok := s.sessions[id]; ok {
-		return v, nil
-	}
-	return auth.Session{}, domain.Fail("NOT_FOUND", "Session not found")
-}
-func (s *httpAuth) DeleteAuth(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.sessions, id)
-	return nil
-}
-func (s *httpAuth) UpdateAuthExpiry(_ context.Context, id string, expiry time.Time) (time.Time, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.sessions[id]
-	if !ok || !v.ExpiresAt.After(time.Now()) {
-		return time.Time{}, nil
-	}
-	if expiry.After(v.ExpiresAt) {
-		v.ExpiresAt = expiry
-		s.sessions[id] = v
-	}
-	return v.ExpiresAt, nil
-}
-
-func managementHTTP(t *testing.T, manager *plugincontrol.Manager) (*api.Server, map[string]*http.Cookie) {
+func managementHTTP(t *testing.T, manager *plugincontrol.Manager) (*api.Server, *http.Cookie) {
 	t.Helper()
-	repo := &httpAuth{sessions: map[string]auth.Session{}}
-	cookies := map[string]*http.Cookie{}
-	for _, role := range []string{"admin", "user", "other-admin"} {
-		value := domain.NewID()
-		kind := role
-		if role == "other-admin" {
-			kind = "admin"
-		}
-		err := repo.SaveAuth(context.Background(), auth.Session{ID: auth.Digest(value), User: auth.User{ID: role, Role: kind}, CSRFToken: "test-csrf", ExpiresAt: time.Now().Add(time.Hour)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cookies[role] = &http.Cookie{Name: api.CookieName, Value: value}
-	}
-	server := api.New(api.Options{Auth: auth.New(repo, "test-admin-token", []string{httpOrigin}, time.Hour), Ready: func() bool { return true }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	const token = "plugin-integration-token"
+	server := api.New(api.Options{Auth: auth.New(token, []string{httpOrigin}), Ready: func() bool { return true }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.RegisterPluginManagement(manager)
-	return server, cookies
+	r := httptest.NewRequest("GET", "/api/v1/auth/status", nil)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	server.ServeHTTP(w, r)
+	requireHTTP(t, w, http.StatusOK, "")
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == api.CookieName {
+			return server, cookie
+		}
+	}
+	t.Fatal("server did not return a browser cookie")
+	return nil, nil
 }
 
 func managementRequest(server http.Handler, cookie *http.Cookie, method, path, body, revision, key string) *httptest.ResponseRecorder {
@@ -93,7 +50,6 @@ func managementRequest(server http.Handler, cookie *http.Cookie, method, path, b
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Origin", httpOrigin)
-	r.Header.Set("X-CSRF-Token", "test-csrf")
 	r.Header.Set("If-Match", revision)
 	r.Header.Set("Idempotency-Key", key)
 	w := httptest.NewRecorder()
@@ -114,14 +70,13 @@ func requireHTTP(t *testing.T, w *httptest.ResponseRecorder, status int, failure
 	}
 }
 
-func TestPluginManagementHTTPAuthorizationCSRFRevisionAndIdempotency(t *testing.T) {
+func TestPluginManagementHTTPAuthorizationOriginRevisionAndIdempotency(t *testing.T) {
 	h := setup(t)
-	server, cookies := managementHTTP(t, h.manager)
+	server, cookie := managementHTTP(t, h.manager)
 	for _, route := range []string{"/admin/plugins", "/admin/plugins/musicfs.plugin.decoder.ncm/instances", "/admin/plugin-instances/" + ncmInstanceID + "/configuration", "/admin/plugin-operations/missing"} {
 		requireHTTP(t, managementRequest(server, nil, "GET", route, "", "", ""), 401, "AUTH_REQUIRED")
-		requireHTTP(t, managementRequest(server, cookies["user"], "GET", route, "", "", ""), 403, "ACCESS_DENIED")
 	}
-	w := managementRequest(server, cookies["admin"], "GET", "/admin/plugins", "", "", "")
+	w := managementRequest(server, cookie, "GET", "/admin/plugins", "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "PluginManagementSnapshot", w.Body.Bytes())
 	revision := w.Header().Get("ETag")
@@ -130,18 +85,17 @@ func TestPluginManagementHTTPAuthorizationCSRFRevisionAndIdempotency(t *testing.
 	}
 	state := "/admin/plugin-instances/" + ncmInstanceID + "/state"
 	body := `{"enabled":false,"mode":"drain"}`
-	requireHTTP(t, managementRequest(server, cookies["user"], "PUT", state, body, revision, "user-state"), 403, "ACCESS_DENIED")
 	r := httptest.NewRequest("PUT", "/api/v1"+state, strings.NewReader(body))
-	r.AddCookie(cookies["admin"])
+	r.AddCookie(cookie)
 	r.Header.Set("Content-Type", "application/json")
 	w = httptest.NewRecorder()
 	server.ServeHTTP(w, r)
 	requireHTTP(t, w, 403, "ACCESS_DENIED")
-	requireHTTP(t, managementRequest(server, cookies["admin"], "PUT", state, body, "", "missing-revision"), 400, "INVALID_ARGUMENT")
-	requireHTTP(t, managementRequest(server, cookies["admin"], "PUT", state, body, revision, ""), 400, "INVALID_ARGUMENT")
-	requireHTTP(t, managementRequest(server, cookies["admin"], "PUT", state, body, `"`+strings.Repeat("0", 64)+`"`, "stale-revision"), 412, "PRECONDITION_FAILED")
-	requireHTTP(t, managementRequest(server, cookies["admin"], "PUT", state, `{"enabled":false,"executable":"private-path"}`, revision, "extra-field"), 400, "INVALID_ARGUMENT")
-	w = managementRequest(server, cookies["admin"], "PUT", state, body, revision, "disable-http")
+	requireHTTP(t, managementRequest(server, cookie, "PUT", state, body, "", "missing-revision"), 400, "INVALID_ARGUMENT")
+	requireHTTP(t, managementRequest(server, cookie, "PUT", state, body, revision, ""), 400, "INVALID_ARGUMENT")
+	requireHTTP(t, managementRequest(server, cookie, "PUT", state, body, `"`+strings.Repeat("0", 64)+`"`, "stale-revision"), 412, "PRECONDITION_FAILED")
+	requireHTTP(t, managementRequest(server, cookie, "PUT", state, `{"enabled":false,"executable":"private-path"}`, revision, "extra-field"), 400, "INVALID_ARGUMENT")
+	w = managementRequest(server, cookie, "PUT", state, body, revision, "disable-http")
 	requireHTTP(t, w, 202, "")
 	testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
 	var operation plugincontrol.Operation
@@ -152,19 +106,18 @@ func TestPluginManagementHTTPAuthorizationCSRFRevisionAndIdempotency(t *testing.
 	if !operation.RestartRequired {
 		t.Fatal("saved disable omitted restart requirement")
 	}
-	w = managementRequest(server, cookies["admin"], "PUT", state, body, revision, "disable-http")
+	w = managementRequest(server, cookie, "PUT", state, body, revision, "disable-http")
 	requireHTTP(t, w, 202, "")
 	testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
 	var replay plugincontrol.Operation
 	if json.Unmarshal(w.Body.Bytes(), &replay) != nil || replay.ID != operation.ID {
 		t.Fatal("idempotent HTTP request created another operation")
 	}
-	requireHTTP(t, managementRequest(server, cookies["admin"], "PUT", state, `{"enabled":true}`, revision, "disable-http"), 409, "CONFLICT")
-	requireHTTP(t, managementRequest(server, cookies["other-admin"], "GET", "/admin/plugin-operations/"+operation.ID, "", "", ""), 404, "NOT_FOUND")
-	w = managementRequest(server, cookies["admin"], "GET", "/admin/plugin-operations/"+operation.ID, "", "", "")
+	requireHTTP(t, managementRequest(server, cookie, "PUT", state, `{"enabled":true}`, revision, "disable-http"), 409, "CONFLICT")
+	w = managementRequest(server, cookie, "GET", "/admin/plugin-operations/"+operation.ID, "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
-	w = managementRequest(server, cookies["admin"], "GET", "/admin/plugins/musicfs.plugin.decoder.ncm/instances", "", "", "")
+	w = managementRequest(server, cookie, "GET", "/admin/plugins/musicfs.plugin.decoder.ncm/instances", "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginInstances", w.Body.Bytes())
 	if !strings.Contains(w.Body.String(), `"configuredEnabled":false`) || !strings.Contains(w.Body.String(), `"effectiveEnabled":true`) || !strings.Contains(w.Body.String(), `"runtimeState":"ready"`) || !strings.Contains(w.Body.String(), `"reason":"RESTART_REQUIRED"`) {
@@ -174,7 +127,7 @@ func TestPluginManagementHTTPAuthorizationCSRFRevisionAndIdempotency(t *testing.
 
 func configurationManager(t *testing.T) (*plugincontrol.Manager, string) {
 	t.Helper()
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "test-only-long-administrator-token")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-only-long-administrator-token")
 	dir := t.TempDir()
 	private := filepath.Join(dir, "private-music-root")
 	doc := `configVersion: 1
@@ -237,12 +190,12 @@ plugins:
 
 func TestPluginManagementHTTPConfigurationSchemaAndWriteOnlyPaths(t *testing.T) {
 	manager, private := configurationManager(t)
-	server, cookies := managementHTTP(t, manager)
-	w := managementRequest(server, cookies["admin"], "GET", "/admin/plugins", "", "", "")
+	server, cookie := managementHTTP(t, manager)
+	w := managementRequest(server, cookie, "GET", "/admin/plugins", "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "PluginManagementSnapshot", w.Body.Bytes())
 	for _, id := range []string{localInstanceID, audioInstanceID, ncmInstanceID} {
-		w := managementRequest(server, cookies["admin"], "GET", "/admin/plugin-instances/"+id+"/configuration", "", "", "")
+		w := managementRequest(server, cookie, "GET", "/admin/plugin-instances/"+id+"/configuration", "", "", "")
 		requireHTTP(t, w, 200, "")
 		testkit.ValidateHTTP(t, "ManagedPluginConfiguration", w.Body.Bytes())
 		for _, forbidden := range []string{private, filepath.Base(private), "private-ffmpeg", "private-ffprobe", "private-provider-worker", "private-audio-worker", "private-ncm-worker"} {
@@ -267,16 +220,16 @@ func TestPluginManagementHTTPConfigurationSchemaAndWriteOnlyPaths(t *testing.T) 
 	path := "/admin/plugin-instances/" + localInstanceID + "/configuration"
 	revision := `"` + manager.Snapshot().Revision + `"`
 	for index, body := range []string{`{}`, `{"role":"audio"}`, `{"executable":"private"}`, `{"ffmpegPath":"private"}`, `{"importDefaults":{"recursive":true,"maxDepth":-1}}`, `{"musicRoots":[{"id":"music","name":"Music","path":null}]}`} {
-		w := managementRequest(server, cookies["admin"], "PUT", path, body, revision, "bad-settings-"+strconv.Itoa(index))
+		w := managementRequest(server, cookie, "PUT", path, body, revision, "bad-settings-"+strconv.Itoa(index))
 		requireHTTP(t, w, 400, "INVALID_ARGUMENT")
 		if strings.Contains(w.Body.String(), "private") {
 			t.Fatal("schema validation echoed a private input value")
 		}
 	}
-	w = managementRequest(server, cookies["admin"], "PUT", path, `{"name":"Renamed local","musicRoots":[{"id":"music","name":"Renamed root"}]}`, revision, "save-http-settings")
+	w = managementRequest(server, cookie, "PUT", path, `{"name":"Renamed local","musicRoots":[{"id":"music","name":"Renamed root"}]}`, revision, "save-http-settings")
 	requireHTTP(t, w, 202, "")
 	testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
-	w = managementRequest(server, cookies["admin"], "GET", path, "", "", "")
+	w = managementRequest(server, cookie, "GET", path, "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginConfiguration", w.Body.Bytes())
 	var view plugincontrol.Configuration
@@ -285,16 +238,16 @@ func TestPluginManagementHTTPConfigurationSchemaAndWriteOnlyPaths(t *testing.T) 
 	}
 	path = "/admin/plugin-instances/" + ncmInstanceID + "/configuration"
 	revision = `"` + manager.Snapshot().Revision + `"`
-	w = managementRequest(server, cookies["admin"], "PUT", path, `{"name":"Renamed decoder"}`, revision, "save-http-ncm-settings")
+	w = managementRequest(server, cookie, "PUT", path, `{"name":"Renamed decoder"}`, revision, "save-http-ncm-settings")
 	requireHTTP(t, w, 202, "")
 	testkit.ValidateHTTP(t, "PluginOperation", w.Body.Bytes())
-	w = managementRequest(server, cookies["admin"], "GET", path, "", "", "")
+	w = managementRequest(server, cookie, "GET", path, "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginConfiguration", w.Body.Bytes())
 	if json.Unmarshal(w.Body.Bytes(), &view) != nil || view.Name != "Renamed decoder" || view.ImportOptions != nil || view.Watch != nil || len(view.Roots) != 0 {
 		t.Fatal("decoder configuration has invalid provider fields", w.Body.String())
 	}
-	w = managementRequest(server, cookies["admin"], "GET", "/admin/plugins", "", "", "")
+	w = managementRequest(server, cookie, "GET", "/admin/plugins", "", "", "")
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "PluginManagementSnapshot", w.Body.Bytes())
 }

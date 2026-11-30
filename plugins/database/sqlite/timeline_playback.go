@@ -16,12 +16,6 @@ func (s *Store) CommitRecovery(ctx context.Context, c timeline.Commit) error {
 		return err
 	}
 	defer tx.Rollback()
-	var expiry string
-	err = tx.QueryRowContext(ctx, "SELECT expires_at FROM auth_sessions WHERE id=? AND user_id=?", c.AuthID, c.Owner).Scan(&expiry)
-	until, parseErr := time.Parse(time.RFC3339Nano, expiry)
-	if err != nil || parseErr != nil || !time.Now().Before(until) {
-		return domain.Fail("AUTH_REQUIRED", "Authentication session expired or was revoked")
-	}
 	if err = recoveryCurrent(ctx, tx, c); err != nil {
 		return err
 	}
@@ -45,12 +39,12 @@ func (s *Store) CommitRecovery(ctx context.Context, c timeline.Commit) error {
 		if err = verifyRecoveryDescription(c, position); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE playback_sessions SET description=? WHERE id=? AND auth_session=? AND state='active'", c.Description, c.SessionID, c.AuthID)
+		_, err = tx.ExecContext(ctx, "UPDATE playback_sessions SET description=? WHERE id=? AND state='active'", c.Description, c.SessionID)
 		if err != nil {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO idempotency VALUES(?,?,?,?,?,?)", c.AuthID, c.Route, c.Key, c.Digest, c.Result, c.ExpiresAt.UTC().Format(time.RFC3339Nano))
+	_, err = tx.ExecContext(ctx, "INSERT INTO idempotency VALUES(?,?,?,?,?,?)", domain.LibraryScope, c.Route, c.Key, c.Digest, c.Result, c.ExpiresAt.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return err
 	}
@@ -75,7 +69,7 @@ func verifyRecoveryDescription(c timeline.Commit, position int64) error {
 func recoveryCurrent(ctx context.Context, tx *sql.Tx, c timeline.Commit) error {
 	var raw []byte
 	var expiry string
-	err := tx.QueryRowContext(ctx, "SELECT description,expires_at FROM playback_sessions WHERE id=? AND auth_session=? AND user_id=? AND state='active'", c.SessionID, c.AuthID, c.Owner).Scan(&raw, &expiry)
+	err := tx.QueryRowContext(ctx, "SELECT description,expires_at FROM playback_sessions WHERE id=? AND state='active'", c.SessionID).Scan(&raw, &expiry)
 	if err != nil {
 		return domain.Fail("SESSION_EXPIRED", "Playback session is no longer active")
 	}

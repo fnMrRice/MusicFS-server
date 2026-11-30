@@ -10,7 +10,6 @@ import (
 
 	pgoptions "github.com/fnMrRice/MusicFS-server/plugins/database/postgres/options"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspchain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspworker"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 )
@@ -25,7 +24,7 @@ type StorageConfig struct {
 	Args       []string          `yaml:"args,omitempty" json:"-"`
 }
 
-// AudioDSPConfig is pinned at startup; active playback retains its processor.
+// AudioDSPConfig 仅用于读取旧备份清单。
 type AudioDSPConfig struct {
 	Enabled bool               `yaml:"enabled,omitempty" json:"enabled"`
 	Chain   []audio.NodeSpec   `yaml:"chain,omitempty" json:"chain,omitempty"`
@@ -41,7 +40,7 @@ func PluginDatabaseBackend(c Config) plugindb.BackendConfig {
 		SHA256: c.Storage.SHA256, Args: append([]string(nil), c.Storage.Args...)}
 }
 
-// SameStartupSettings 阻止重载后的部署设置与正在使用的数据库、日志目录和 DSP 混用。
+// SameStartupSettings 阻止重载后的部署设置与正在使用的数据库和日志目录 混用。
 func SameStartupSettings(a, b Config) bool {
 	if a.Storage.Backend == "" {
 		a.Storage.Backend = "sqlite"
@@ -50,7 +49,7 @@ func SameStartupSettings(a, b Config) bool {
 		b.Storage.Backend = "sqlite"
 	}
 	return a.DataRoot == b.DataRoot && a.MediaRoot == b.MediaRoot && a.CacheRoot == b.CacheRoot &&
-		reflect.DeepEqual(a.Storage, b.Storage) && reflect.DeepEqual(a.AudioDSP, b.AudioDSP) && a.AudioChannels == b.AudioChannels &&
+		reflect.DeepEqual(a.Storage, b.Storage) &&
 		reflect.DeepEqual(a.Logging.normalized(a.DataRoot), b.Logging.normalized(b.DataRoot))
 }
 
@@ -96,27 +95,9 @@ func (s StorageConfig) Validate() error {
 	return nil
 }
 
-func (c AudioDSPConfig) Validate() error {
-	return dspchain.Validate(c.Chain, c.Plugins)
-}
-
 func storageShape() fieldShape {
 	return mappingShape(map[string]fieldShape{
 		"backend": stringShape, "executable": stringShape, "sha256": stringShape, "execution": stringShape,
 		"args": sequenceShape(stringShape), "options": {tag: "!!map", values: &stringShape},
-	})
-}
-
-func audioDSPShape() fieldShape {
-	number := fieldShape{tag: "number"}
-	return mappingShape(map[string]fieldShape{
-		"enabled": boolShape,
-		"chain": sequenceShape(mappingShape(map[string]fieldShape{
-			"name": stringShape, "version": intShape, "params": {tag: "!!map", values: &number},
-		}, "name", "version")),
-		"plugins": sequenceShape(mappingShape(map[string]fieldShape{
-			"name": stringShape, "executable": stringShape, "sha256": stringShape,
-			"args": sequenceShape(stringShape), "timeoutMs": intShape, "builtin": boolShape,
-		}, "name")),
 	})
 }

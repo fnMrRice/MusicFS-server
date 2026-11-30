@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -14,9 +15,6 @@ func assertInstallationPersistence(t *testing.T, installed string, cfg config.Co
 	t.Helper()
 	if cfg.Storage.Backend != "sqlite" || cfg.Storage.Execution == "process" || cfg.Storage.Executable != "" || cfg.Storage.SHA256 != "" || len(cfg.Storage.Args) != 0 {
 		t.Fatal("installation does not default to builtin SQLite without an executable")
-	}
-	if len(cfg.AudioDSP.Chain) != 0 || len(cfg.AudioDSP.Plugins) != 0 {
-		t.Fatal("installation unexpectedly enables optional DSP effects")
 	}
 	raw, err := os.ReadFile(filepath.Join(installed, "release.json"))
 	if err != nil {
@@ -40,6 +38,9 @@ func assertInstallationPersistence(t *testing.T, installed string, cfg config.Co
 		"musicfs.plugin.transform.thumbnail":  false,
 	}
 	for _, item := range manifest.Components {
+		if isPlaybackEffect(item.PluginID) {
+			t.Fatalf("installation advertises a playback-device effect: %s", item.PluginID)
+		}
 		if item.Execution == "process" && item.Required {
 			t.Fatal("installation makes an optional external plugin process mandatory")
 		}
@@ -67,4 +68,8 @@ func assertInstallationPersistence(t *testing.T, installed string, cfg config.Co
 			t.Fatal("installation manifest omits a builtin algorithm", id)
 		}
 	}
+}
+
+func isPlaybackEffect(pluginID string) bool {
+	return strings.HasPrefix(pluginID, "musicfs.dsp.") || pluginID == "musicfs.plugin.decoder.channelmix"
 }

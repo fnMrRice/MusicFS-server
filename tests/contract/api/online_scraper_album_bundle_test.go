@@ -15,7 +15,7 @@ import (
 
 func TestOnlineScraperAlbumBundleRequiresCompleteTracksAndReplays(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	album, err := store.SaveMusicAlbum(t.Context(), "admin", "", 0, music.AlbumFields{Name: "Original album"}, "create-bundle-api")
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,6 @@ func TestOnlineScraperAlbumBundleRequiresCompleteTracksAndReplays(t *testing.T) 
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(string(raw)))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
@@ -93,7 +92,7 @@ func TestOnlineScraperAlbumBundleRequiresCompleteTracksAndReplays(t *testing.T) 
 	mergeInput["fields"] = []string{"name", "publisher"}
 	fresh, _ := onlinescrape.New(nil)
 	server, _ = testServer()
-	cookie, session = login(t, server)
+	cookie = login(t, server)
 	server.RegisterOnlineAlbumScrapers(fresh, store)
 	if replay := call("PUT", path, input, "select-whole-bundle", 200); string(replay) != string(first) {
 		t.Fatal("replay changed after candidate expiration")

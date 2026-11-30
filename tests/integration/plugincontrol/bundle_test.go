@@ -16,7 +16,7 @@ import (
 )
 
 func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "bundle-test-administrator-credential")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "bundle-test-administrator-credential")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yaml")
 	binary := filepath.Join(dir, "plugins")

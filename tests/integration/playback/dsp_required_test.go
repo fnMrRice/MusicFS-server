@@ -8,21 +8,21 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 )
 
-func TestRequiredDSPDoesNotFallBackToOriginalWhenProcessorUnavailable(t *testing.T) {
+func TestOriginalAudioRequiresNoEffectsProcessor(t *testing.T) {
 	for _, paused := range []bool{false, true} {
 		name := "unavailable"
 		if paused {
 			name = "paused"
 		}
 		t.Run(name, func(t *testing.T) {
-			old, repo, who, request, _ := playbackService(t)
+			old, repo, request, _ := playbackService(t)
 			old.Close()
 			var processor *audioffmpeg.Processor
 			if paused {
 				processor = &audioffmpeg.Processor{}
 			}
 			player, err := playback.New(context.Background(), repo.Store, repo.library, processor, playback.Config{
-				CacheRoot: t.TempDir(), MaxSessions: 8, MaxCacheBytes: 16 << 20, RequireDSP: true,
+				CacheRoot: t.TempDir(), MaxSessions: 8, MaxCacheBytes: 16 << 20,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -31,8 +31,10 @@ func TestRequiredDSPDoesNotFallBackToOriginalWhenProcessorUnavailable(t *testing
 			if paused {
 				player.UpdateAudio(nil, nil)
 			}
-			_, err = player.Create(context.Background(), who, request, "required-dsp-create")
-			recoveryError(t, err, "UNSUPPORTED")
+			description, err := player.Create(context.Background(), request, "required-dsp-create")
+			if err != nil || description.DeliveryMode != "proxy" || description.DSPExecution != "client" {
+				t.Fatal(description, err)
+			}
 		})
 	}
 }

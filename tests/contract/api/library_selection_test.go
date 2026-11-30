@@ -14,7 +14,7 @@ import (
 
 func TestLibrarySelectionHTTPCompactReferencesAndRevisionGuard(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	provider := "316664dc-7106-5acd-8df7-88c9d0d9baef"
 	if _, _, err := store.Enqueue(t.Context(), "admin", provider, testkit.ScanPlan(provider), "selection-http-fixture"); err != nil {
 		t.Fatal(err)
@@ -52,7 +52,6 @@ func TestLibrarySelectionHTTPCompactReferencesAndRevisionGuard(t *testing.T) {
 		}
 		if csrf {
 			r.Header.Set("Origin", origin)
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

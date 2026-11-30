@@ -115,7 +115,7 @@ anchor = line(result[name], "| `webRoot` |")
 rows = "".join(line(current[name], f"| `logging.{field}` |") for field in ("directory", "level", "plugins"))
 result[name] = replace_once(result[name], anchor, anchor + rows)
 result[name] = replace_once(result[name], line(result[name], "优先级为"), line(current[name], "优先级为"))
-anchor = line(result[name], "管理员令牌至少")
+anchor = line(result[name], "登录令牌至少")
 result[name] = replace_once(result[name], anchor, line(current[name], "`logging` 可省略") + "\n" + anchor)
 
 name = "src/core/config/config.go"

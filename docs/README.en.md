@@ -15,11 +15,11 @@ Run the following commands from the Server repository root with the Go 1.26.9 to
 ```powershell
 ./scripts/build.ps1
 Copy-Item configs/server.example.yaml configs/server.local.yaml
-$env:MUSICFS_ADMIN_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
+$env:MUSICFS_ACCESS_TOKEN = (& ./build/windows/musicfs.exe token).Trim()
 ./build/windows/musicfs.exe serve --config ./configs/server.local.yaml
 ```
 
-Open the [readiness endpoint](http://127.0.0.1:8080/api/v1/health/ready) to check that the server is ready. For the browser interface, first build [MusicFS Web](https://github.com/fnMrRice/MusicFS-web), then add `--web-root <absolute-path-to-dist>` to the `serve` command. To see the generated login token, enter `$env:MUSICFS_ADMIN_TOKEN` before starting the service. Sign in and add a directory under Settings → Music Sources → Local Music to start a scan. The [local setup guide](operations/running.md) covers Linux, directory permissions, and FFmpeg configuration.
+Open the [readiness endpoint](http://127.0.0.1:8080/api/v1/health/ready) to check that the server is ready. For the browser interface, first build [MusicFS Web](https://github.com/fnMrRice/MusicFS-web), then add `--web-root <absolute-path-to-dist>` to the `serve` command. To see the generated login token, enter `$env:MUSICFS_ACCESS_TOKEN` before starting the service. Sign in and add a directory under Settings → Music Sources → Local Music to start a scan. The [local setup guide](operations/running.md) covers Linux, directory permissions, and FFmpeg configuration.
 
 ## Documentation
 

@@ -3,39 +3,38 @@ package api
 import (
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
 
 func (s *Server) registerTimeline(service *playback.Service) {
-	s.Handle("GET /api/v1/playback/recovery-profile", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		profile, err := service.RecoveryProfileForUser(r.Context(), a.User.ID, r.URL.Query().Get("dspExecution"))
+	s.Handle("GET /api/v1/playback/recovery-profile", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		profile, err := service.CurrentRecoveryProfile(r.Context(), r.URL.Query().Get("dspExecution"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, profile)
 	})
-	s.Handle("POST /api/v1/timeline-evidence", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/timeline-evidence", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		request, err := decodeTimeline(w, r)
 		if err != nil {
 			return err
 		}
-		result, err := service.AddTimeline(r.Context(), a.User.ID, request, r.Header.Get("Idempotency-Key"))
+		result, err := service.AddTimeline(r.Context(), request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, result)
 	})
-	s.Handle("GET /api/v1/timeline-evidence/{id}", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		result, err := service.Timeline(r.Context(), a.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/timeline-evidence/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		result, err := service.Timeline(r.Context(), r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/timeline-evidence/{id}/revoke", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/timeline-evidence/{id}/revoke", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var request struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`
 		}
@@ -45,13 +44,13 @@ func (s *Server) registerTimeline(service *playback.Service) {
 		if request.ExpectedRevision == nil {
 			return domain.Fail("INVALID_ARGUMENT", "expectedRevision is required")
 		}
-		result, err := service.RevokeTimeline(r.Context(), a.User.ID, r.PathValue("id"), *request.ExpectedRevision, r.Header.Get("Idempotency-Key"))
+		result, err := service.RevokeTimeline(r.Context(), r.PathValue("id"), *request.ExpectedRevision, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("POST /api/v1/playback/sessions/{id}/recover-source", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/playback/sessions/{id}/recover-source", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var wire struct {
 			AttemptID           string  `json:"attemptId"`
 			TargetSourceTrackID string  `json:"targetSourceTrackId"`
@@ -74,7 +73,7 @@ func (s *Server) registerTimeline(service *playback.Service) {
 		}
 		observed := &playback.ObservedError{Code: *wire.ObservedError.Code, Message: *wire.ObservedError.Message, OutputProfile: wire.ObservedError.OutputProfile}
 		request := playback.RecoverSourceRequest{AttemptID: wire.AttemptID, TargetSourceTrackID: wire.TargetSourceTrackID, PositionMs: *wire.PositionMs, EvidenceID: wire.EvidenceID, ObservedError: observed}
-		result, err := service.RecoverSource(r.Context(), a, r.PathValue("id"), request, r.Header.Get("Idempotency-Key"))
+		result, err := service.RecoverSource(r.Context(), r.PathValue("id"), request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

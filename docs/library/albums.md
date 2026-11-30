@@ -4,7 +4,7 @@
 
 ## 创建和读取
 
-登录后调用以下接口；所有修改都需要允许的 Origin、CSRF 和8—128字符 `Idempotency-Key`。
+登录后调用以下接口；所有修改都需要允许的 Origin 和8—128字符 `Idempotency-Key`。
 
 ```http
 POST /api/v1/source-albums
@@ -13,7 +13,7 @@ Content-Type: application/json
 {"providerInstanceId":"b1548e96-3081-5c9c-8376-bf290e369d51","name":"我的来源专辑","sourceTrackIds":["来源曲目编号"]}
 ```
 
-实例必须是当前用户已配置的 Provider，包括空专辑；创建不要求插件在线。成员最多1000条，必须属于同一用户和实例，不允许重复。成员顺序按请求保留。响应提供 `sourceAlbumId` 和从1开始的 `revision`。
+实例必须是曲库已配置的 Provider，包括空专辑；创建不要求插件在线。成员最多1000条，必须属于同一用户和实例，不允许重复。成员顺序按请求保留。响应提供 `sourceAlbumId` 和从1开始的 `revision`。
 
 ```http
 POST /api/v1/releases

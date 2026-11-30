@@ -29,6 +29,6 @@
 
 - [ ] 在原生 Linux、ARM64、macOS 及目标发行版验证当前制品。复验外部 SQLite/DSP、插件停用重启以及目标平台插件的失败路径。
 - [ ] 在独立干净机器上完成当前制品安装、工具配置、扫描、原流及处理播放、备份恢复和退出。
-- [ ] 使用真实 Docker/Compose 与 Nginx/TLS 验证只读挂载、持久数据、健康检查、Cookie、Origin、首帧 CSRF、WS 重连和 HTTP Range。
+- [ ] 使用真实 Docker/Compose 与 Nginx/TLS 验证只读挂载、持久数据、健康检查、Cookie、Origin、auth 首帧、WS 重连和 HTTP Range。
 - [ ] 验证插件/SDK 升级及备份恢复后的账号会话。备份含凭据密文与保护密钥，按凭据管理。
 - [ ] 长期观测慢消费者、并行后台任务与句柄数量，复核 Windows 短测中尚未归因的 65 个句柄。检查完整处理缓存的闲置回收、24 小时上限、重启和配额压力。

@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 )
@@ -16,7 +15,7 @@ type metadataAutomationAPI interface {
 }
 
 func (s *Server) RegisterMetadataAutomation(service metadataAutomationAPI) {
-	s.Handle("GET /api/v1/scan-jobs/{id}/metadata-results", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/scan-jobs/{id}/metadata-results", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid metadata result query")
@@ -38,7 +37,7 @@ func (s *Server) RegisterMetadataAutomation(service metadataAutomationAPI) {
 		if len(cursor) > 256 {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid metadata result cursor")
 		}
-		page, err := service.ScanResults(r.Context(), session.User.ID, r.PathValue("id"), cursor, limit)
+		page, err := service.ScanResults(r.Context(), domain.LibraryScope, r.PathValue("id"), cursor, limit)
 		if err != nil {
 			return err
 		}

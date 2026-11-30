@@ -2,7 +2,6 @@ package bootstrap_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/logging"
 )
 
@@ -19,25 +17,7 @@ func TestManagedLoggingFilesAndRuntimeAPI(t *testing.T) {
 	cfg := serverConfig(t)
 	base, stop := serve(t, cfg, bootstrap.ServeOptions{LogOutput: io.Discard})
 	client := &http.Client{}
-	r, err := http.NewRequestWithContext(t.Context(), "POST", base+"/api/v1/auth/session", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Header.Set("Authorization", "Bearer "+cfg.AdminToken)
-	r.Header.Set("Origin", base)
-	response, err := client.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var session auth.Session
-	if err := json.NewDecoder(response.Body).Decode(&session); err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != http.StatusOK || len(response.Cookies()) == 0 {
-		t.Fatal("login failed")
-	}
-	cookie := response.Cookies()[0]
+	cookie := browserCookie(t, base, cfg.AccessToken)
 	request, err := http.NewRequestWithContext(t.Context(), "PUT", base+"/api/v1/admin/logging", strings.NewReader(`{"level":"trace","plugins":{}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -45,8 +25,7 @@ func TestManagedLoggingFilesAndRuntimeAPI(t *testing.T) {
 	request.AddCookie(cookie)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", base)
-	request.Header.Set("X-CSRF-Token", session.CSRFToken)
-	response, err = client.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +48,7 @@ func TestManagedLoggingFilesAndRuntimeAPI(t *testing.T) {
 			t.Fatalf("server event missing: %s", text)
 		}
 	}
-	for _, secret := range []string{cfg.AdminToken, session.CSRFToken, cookie.Value} {
+	for _, secret := range []string{cfg.AccessToken, cookie.Value} {
 		if secret != "" && strings.Contains(string(server), secret) {
 			t.Fatal("authentication secret leaked into logs")
 		}

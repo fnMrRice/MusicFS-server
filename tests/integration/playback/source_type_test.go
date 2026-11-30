@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlaybackRejectsUndeclaredProviderSourceType(t *testing.T) {
-	service, repository, who, request, _ := playbackService(t)
+	service, repository, request, _ := playbackService(t)
 	runtime, ok := repository.library.Runtime("root")
 	if !ok {
 		t.Fatal("fixture provider missing")
@@ -17,7 +17,7 @@ func TestPlaybackRejectsUndeclaredProviderSourceType(t *testing.T) {
 	if err := repository.library.UpdateRuntime(runtime); err != nil {
 		t.Fatal(err)
 	}
-	_, err := service.Create(context.Background(), who, request, "unknown-source-type")
+	_, err := service.Create(context.Background(), request, "unknown-source-type")
 	if pluginproto.ErrorCode(err) != "UNSUPPORTED" {
 		t.Fatal("undeclared source type fell back to local file playback", err)
 	}

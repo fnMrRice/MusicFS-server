@@ -11,9 +11,8 @@ import (
 var identifier = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
 type record struct {
-	lease     Lease
-	principal Principal
-	deadline  time.Time
+	lease    Lease
+	deadline time.Time
 }
 type operation struct {
 	request AcquireRequest
@@ -28,7 +27,6 @@ type Manager struct {
 	everAcquired     bool
 	records          map[string]*record
 	operations       map[string]operation
-	revoked          map[string]bool
 	done             chan struct{}
 }
 
@@ -52,7 +50,7 @@ func New(o Options) (*Manager, error) {
 		o.Now = time.Now
 	}
 	now := o.Now()
-	return &Manager{options: o, state: "starting", started: now.UTC(), lastNow: now, records: map[string]*record{}, operations: map[string]operation{}, revoked: map[string]bool{}, done: make(chan struct{})}, nil
+	return &Manager{options: o, state: "starting", started: now.UTC(), lastNow: now, records: map[string]*record{}, operations: map[string]operation{}, done: make(chan struct{})}, nil
 }
 func (m *Manager) nowLocked() time.Time {
 	// Keep time.Now's monotonic component for production timeout decisions.
@@ -142,12 +140,6 @@ func (m *Manager) Status() Status {
 	}
 	return s
 }
-func (m *Manager) principalLocked(p Principal, now time.Time) error {
-	if p.UserID == "" || p.SessionID == "" || len(p.UserID) > 128 || len(p.SessionID) > 128 || !now.Before(p.ExpiresAt) || m.revoked[p.SessionID] {
-		return domain.Fail("AUTH_REQUIRED", "Lifecycle session expired or revoked")
-	}
-	return nil
-}
 func (m *Manager) instanceLocked(id string) error {
 	if id != m.options.InstanceID {
 		return domain.Fail("CONFLICT", "Server instance changed; discover the server again")
@@ -162,13 +154,4 @@ func (m *Manager) acceptsLocked() error {
 		return domain.Fail("TEMPORARY_FAILURE", "Server is draining or not ready; discover the server again")
 	}
 	return nil
-}
-func leaseExpiry(now time.Time, p Principal, ttl time.Duration) time.Time {
-	expiry := now.Add(ttl)
-	if p.ExpiresAt.Before(expiry) {
-		// Convert the remaining authentication lifetime into this monotonic
-		// clock domain rather than dropping its monotonic component.
-		expiry = now.Add(p.ExpiresAt.Sub(now))
-	}
-	return expiry
 }

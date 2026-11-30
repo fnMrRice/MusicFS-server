@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification/fingerprintworker"
@@ -18,7 +17,7 @@ func fingerprintingUnavailable(service *fingerprintworker.Service) error {
 }
 
 func (s *Server) RegisterFingerprinting(service *fingerprintworker.Service) {
-	s.Handle("POST /api/v1/source-tracks/{id}/fingerprint-jobs", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/source-tracks/{id}/fingerprint-jobs", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var request struct {
 			StartMs    *int64 `json:"startMs"`
 			DurationMs *int64 `json:"durationMs"`
@@ -32,7 +31,7 @@ func (s *Server) RegisterFingerprinting(service *fingerprintworker.Service) {
 		if err := fingerprintingUnavailable(service); err != nil {
 			return err
 		}
-		job, merged, err := service.Submit(r.Context(), session.User.ID, r.PathValue("id"), r.Header.Get("Idempotency-Key"), *request.StartMs, *request.DurationMs)
+		job, merged, err := service.Submit(r.Context(), domain.LibraryScope, r.PathValue("id"), r.Header.Get("Idempotency-Key"), *request.StartMs, *request.DurationMs)
 		if err != nil {
 			return err
 		}
@@ -41,30 +40,30 @@ func (s *Server) RegisterFingerprinting(service *fingerprintworker.Service) {
 			Merged bool   `json:"merged"`
 		}{job.ID, merged})
 	})
-	s.Handle("GET /api/v1/fingerprint-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/fingerprint-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if err := fingerprintingUnavailable(service); err != nil {
 			return err
 		}
-		job, err := service.Get(r.Context(), session.User.ID, r.PathValue("id"))
+		job, err := service.Get(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return writeFingerprintJob(w, r, job)
 	})
-	s.Handle("POST /api/v1/fingerprint-jobs/{id}/cancel", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/fingerprint-jobs/{id}/cancel", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		if err := DecodeJSON(w, r, &struct{}{}); err != nil {
 			return err
 		}
 		if err := fingerprintingUnavailable(service); err != nil {
 			return err
 		}
-		job, err := service.Cancel(r.Context(), session.User.ID, r.PathValue("id"))
+		job, err := service.Cancel(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return writeFingerprintJob(w, r, job)
 	})
-	s.Handle("GET /api/v1/source-tracks/{id}/fingerprints", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/source-tracks/{id}/fingerprints", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query := r.URL.Query()
 		limit := 50
 		if len(query["after"]) > 1 || len(query["limit"]) > 1 || len(query.Get("after")) > 256 {
@@ -80,7 +79,7 @@ func (s *Server) RegisterFingerprinting(service *fingerprintworker.Service) {
 		if err := fingerprintingUnavailable(service); err != nil {
 			return err
 		}
-		items, err := service.Indexes(r.Context(), session.User.ID, r.PathValue("id"), query.Get("after"), limit+1)
+		items, err := service.Indexes(r.Context(), domain.LibraryScope, r.PathValue("id"), query.Get("after"), limit+1)
 		if err != nil {
 			return err
 		}
@@ -98,11 +97,11 @@ func (s *Server) RegisterFingerprinting(service *fingerprintworker.Service) {
 			NextAfter *string                           `json:"nextAfter"`
 		}{items, next})
 	})
-	s.Handle("GET /api/v1/fingerprints/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/fingerprints/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if err := fingerprintingUnavailable(service); err != nil {
 			return err
 		}
-		detail, err := service.Detail(r.Context(), session.User.ID, r.PathValue("id"))
+		detail, err := service.Detail(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

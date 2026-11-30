@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 )
@@ -27,19 +26,19 @@ type matchingAPI interface {
 }
 
 func (s *Server) RegisterMatching(service matchingAPI) {
-	s.Handle("GET /api/v1/matching/candidates", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/matching/candidates", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		after, limit, err := matchingPage(r, 20, 100)
 		if err != nil {
 			return err
 		}
-		page, err := service.Candidates(r.Context(), session.User.ID, "", after, limit)
+		page, err := service.Candidates(r.Context(), domain.LibraryScope, "", after, limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/matching/revision", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		revision, err := service.MatchingRevision(r.Context(), session.User.ID)
+	s.Handle("GET /api/v1/matching/revision", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		revision, err := service.MatchingRevision(r.Context(), domain.LibraryScope)
 		if err != nil {
 			return err
 		}
@@ -47,7 +46,7 @@ func (s *Server) RegisterMatching(service matchingAPI) {
 			Revision int64 `json:"revision"`
 		}{revision})
 	})
-	s.Handle("POST /api/v1/source-tracks/{id}/match-candidates/refresh", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/source-tracks/{id}/match-candidates/refresh", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			SourceTrackIDs json.RawMessage `json:"sourceTrackIds"`
 		}
@@ -65,38 +64,38 @@ func (s *Server) RegisterMatching(service matchingAPI) {
 				}
 			}
 		}
-		page, err := service.Refresh(r.Context(), session.User.ID, r.PathValue("id"), ids)
+		page, err := service.Refresh(r.Context(), domain.LibraryScope, r.PathValue("id"), ids)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/source-tracks/{id}/match-candidates", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/source-tracks/{id}/match-candidates", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		after, limit, err := matchingPage(r, 20, 100)
 		if err != nil {
 			return err
 		}
-		page, err := service.Candidates(r.Context(), session.User.ID, r.PathValue("id"), after, limit)
+		page, err := service.Candidates(r.Context(), domain.LibraryScope, r.PathValue("id"), after, limit)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, page)
 	})
-	s.Handle("GET /api/v1/source-tracks/{id}/recording-link", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		link, err := service.GetLink(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/source-tracks/{id}/recording-link", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		link, err := service.GetLink(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, link)
 	})
-	s.Handle("GET /api/v1/recordings/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		recording, err := service.Recording(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/recordings/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		recording, err := service.Recording(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, recording)
 	})
-	s.Handle("GET /api/v1/matching/changes", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/matching/changes", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		after, limit, err := matchingPage(r, 50, 200)
 		if err != nil {
 			return err
@@ -108,7 +107,7 @@ func (s *Server) RegisterMatching(service matchingAPI) {
 				return domain.Fail("INVALID_ARGUMENT", "Invalid matching change sequence")
 			}
 		}
-		page, err := service.ChangesAfter(r.Context(), session.User.ID, sequence, limit)
+		page, err := service.ChangesAfter(r.Context(), domain.LibraryScope, sequence, limit)
 		if err != nil {
 			return err
 		}

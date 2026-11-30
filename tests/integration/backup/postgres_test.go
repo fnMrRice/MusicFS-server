@@ -49,7 +49,7 @@ func TestPostgresBackupRestoresDatabaseAndPrivateStateToSQLite(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := config.ReadDocument(path, map[string]string{"ADMIN_TOKEN": "postgres-backup-test-only-token"})
+	doc, err := config.ReadDocument(path, map[string]string{"ACCESS_TOKEN": "postgres-backup-test-only-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestPostgresBackupRestoresDatabaseAndPrivateStateToSQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, err := config.Load(result.Configuration, map[string]string{"ADMIN_TOKEN": "restored-backup-test-only-token"})
+	restored, err := config.Load(result.Configuration, map[string]string{"ACCESS_TOKEN": "restored-backup-test-only-token"})
 	if err != nil {
 		t.Fatal(err)
 	}

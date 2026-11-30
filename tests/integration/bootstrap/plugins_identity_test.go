@@ -18,11 +18,10 @@ func TestConfiguredLocalProviderHasPluginIdentityWithoutStartingWorker(t *testin
 		t.Run(scenario.name, func(t *testing.T) {
 			cfg := serverConfig(t)
 			cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: scenario.plugin, Executable: filepath.Join(t.TempDir(), "missing-worker"), Instances: []config.Instance{{InstanceID: instanceid.Canonical("renamed-local-instance"), Name: "Administrator alias", Enabled: scenario.instance, PendingConfiguration: scenario.pending, Permissions: &config.Permissions{ReadDirectories: []string{}}}}}}
-			cookies := withSessions(t, &cfg)
 			for attempt := range 2 {
 				base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 				var response struct{ Items []library.Provider }
-				status := readJSON(t, base, "/api/v1/provider-instances", cookies["admin"], &response)
+				status := readJSON(t, base, "/api/v1/provider-instances", browserCookie(t, base, cfg.AccessToken), &response)
 				stop()
 				if status != 200 || len(response.Items) != 1 || response.Items[0].Plugin == nil {
 					t.Fatal("inactive local provider lost plugin declaration", attempt, status, response)

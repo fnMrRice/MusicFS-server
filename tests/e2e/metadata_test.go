@@ -52,7 +52,7 @@ func TestMetadataActualServerCandidatesApplyCancelAndRestart(t *testing.T) {
 	var selected enrichment.PreviewCandidate
 	t.Run("search-preview-apply-cancel", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		trackID = tracks["tagged.mp3"].ID
 		if err := os.Remove(filepath.Join(music, "gone.wav")); err != nil {
@@ -90,24 +90,19 @@ func TestMetadataActualServerCandidatesApplyCancelAndRestart(t *testing.T) {
 			}
 			testkit.ValidateHTTP(t, "Error", body)
 		}
-		for _, check := range []struct {
-			header, value string
-			status        int
-		}{{"X-CSRF-Token", "", 403}, {"Origin", "https://untrusted.invalid", 403}} {
+		for _, origin := range []string{"", "https://untrusted.invalid"} {
 			body, _ := json.Marshal(metadataRequest([]string{trackID}, "lyrics"))
 			r, _ := http.NewRequest("POST", base+"/api/v1/metadata-jobs", bytes.NewReader(body))
 			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Origin", base)
-			r.Header.Set("X-CSRF-Token", c.csrf)
+			r.Header.Set("Origin", origin)
 			r.Header.Set("Idempotency-Key", "metadata-auth-test")
-			r.Header.Set(check.header, check.value)
 			resp, err := c.http.Do(r)
 			if err != nil {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != check.status {
-				t.Fatal("metadata request bypassed mutation authorization")
+			if resp.StatusCode != http.StatusForbidden {
+				t.Fatalf("metadata mutation from origin %q returned HTTP %d", origin, resp.StatusCode)
 			}
 		}
 		anonymous, err := http.Get(base + "/api/v1/scraper-instances")
@@ -228,7 +223,7 @@ func TestMetadataActualServerCandidatesApplyCancelAndRestart(t *testing.T) {
 		}
 		cfg.Plugins[1].Enabled = false
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		selection := metadataSelection(t, c, trackID)
 		if selection.Revision != 3 || len(selection.Bindings) != 3 {
 			t.Fatal("selection did not survive disabled restart")

@@ -97,11 +97,10 @@ func (s *Store) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := cloneConfig(s.document.Config)
-	c.AdminToken = ""
+	c.AccessToken = ""
 	c.SourceOverrides = nil
 	c.Storage.Options, c.Storage.Args = nil, nil
 	c.Storage.Executable, c.Storage.SHA256 = "", ""
-	c.AudioDSP.Plugins = nil
 	diskChanged := s.checkDisk() != nil
 	return Snapshot{Config: c, Revision: s.document.Revision, AppliedRevision: s.applied,
 		EnabledSource: "yaml", Writable: s.journal != nil && canWriteConfig(s.document.Path),
@@ -119,14 +118,6 @@ func cloneConfig(c Config) Config {
 	c.Logging.Plugins = maps.Clone(c.Logging.Plugins)
 	c.Storage.Options = maps.Clone(c.Storage.Options)
 	c.Storage.Args = slices.Clone(c.Storage.Args)
-	c.AudioDSP.Chain = append(c.AudioDSP.Chain[:0:0], c.AudioDSP.Chain...)
-	for i := range c.AudioDSP.Chain {
-		c.AudioDSP.Chain[i].Params = maps.Clone(c.AudioDSP.Chain[i].Params)
-	}
-	c.AudioDSP.Plugins = append(c.AudioDSP.Plugins[:0:0], c.AudioDSP.Plugins...)
-	for i := range c.AudioDSP.Plugins {
-		c.AudioDSP.Plugins[i].Args = slices.Clone(c.AudioDSP.Plugins[i].Args)
-	}
 	c.SourceOverrides = maps.Clone(c.SourceOverrides)
 	c.WriteBack.Roots = append([]WriteBackRoot(nil), c.WriteBack.Roots...)
 	for i := range c.WriteBack.Roots {

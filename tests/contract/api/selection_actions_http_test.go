@@ -22,7 +22,7 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 	server.RegisterPersonal(personal.New(store))
 	server.RegisterPlaylists(playlists.NewAggregate(store))
 	server.RegisterMatching(matching.New(store, nil, standard.Plugin{}))
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	provider := "316664dc-7106-5acd-8df7-88c9d0d9baef"
 	if _, _, err := store.Enqueue(ctx, "admin", provider, testkit.ScanPlan(provider), "selection-fixture"); err != nil {
@@ -60,7 +60,6 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 		r := httptest.NewRequest("POST", "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
@@ -76,9 +75,9 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 	}
 	post("/source-tracks/selection", selection, "", 200, "TrackSelectionResult")
 	favorite := map[string]any{"selection": selection, "favorite": true}
-	post("/me/favorites/batch", favorite, "", 200, "FavoritesSelectionResult")
-	post("/me/favorites/batch", map[string]any{"selection": selection}, "", 400, "Error")
-	post("/me/favorites/batch", map[string]any{"favorite": false}, "", 400, "Error")
+	post("/library/favorites/batch", favorite, "", 200, "FavoritesSelectionResult")
+	post("/library/favorites/batch", map[string]any{"selection": selection}, "", 400, "Error")
+	post("/library/favorites/batch", map[string]any{"favorite": false}, "", 400, "Error")
 	create := playlists.CreateSelectionRequest{Name: "全选", Selection: selection}
 	post("/playlists/selection", create, "", 400, "Error")
 	raw := post("/playlists/selection", create, "selection-create", 201, "PlaylistSelectionResult")
@@ -97,7 +96,7 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 	link.SourceTrackIDs = []string{page.Items[0].ID}
 	post("/matching/links", link, "selection-ambiguous", 400, "Error")
 	selection.LibraryRevision = "0"
-	post("/me/favorites/batch", map[string]any{"selection": selection, "favorite": false}, "", 409, "Error")
+	post("/library/favorites/batch", map[string]any{"selection": selection, "favorite": false}, "", 409, "Error")
 }
 
 func TestTrackSelectionSchemaRejectsAmbiguousAndStaleInputs(t *testing.T) {

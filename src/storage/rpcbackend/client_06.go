@@ -12,29 +12,16 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/workpackages"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
+	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
+	"github.com/fnMrRice/MusicFS-server/src/metadata/writebackhost"
 	"github.com/fnMrRice/MusicFS-server/src/playback/processedcache"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"time"
 )
 
-func (c *Client) PersonalProfile(a0 context.Context, a1 string) (r0 personal.Profile, err error) {
-	err = c.Invoke(a0, "PersonalProfile", []any{a1}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) PlaybackOwner(a0 context.Context, a1 string) (r0 string, err error) {
-	err = c.Invoke(a0, "PlaybackOwner", []any{a1}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) PlaybackReset(a0 context.Context) (err error) {
-	err = c.Invoke(a0, "PlaybackReset", []any{}, []any{})
-	return err
-}
-
-func (c *Client) PlaybackSave(a0 context.Context, a1 string, a2 string, a3 string, a4 []uint8, a5 string, a6 time.Time) (err error) {
-	err = c.Invoke(a0, "PlaybackSave", []any{a1, a2, a3, a4, a5, a6}, []any{})
+func (c *Client) PlaybackSave(a0 context.Context, a1 string, a2 []uint8, a3 string, a4 time.Time) (err error) {
+	err = c.Invoke(a0, "PlaybackSave", []any{a1, a2, a3, a4}, []any{})
 	return err
 }
 
@@ -137,5 +124,20 @@ func (c *Client) QueueEnrichment(a0 context.Context, a1 string, a2 enrichment.Jo
 
 func (c *Client) QueueFingerprint(a0 context.Context, a1 string, a2 identification.FingerprintTarget, a3 string, a4 bool) (r0 identification.FingerprintJob, r1 bool, err error) {
 	err = c.Invoke(a0, "QueueFingerprint", []any{a1, a2, a3, a4}, []any{&r0, &r1})
+	return r0, r1, err
+}
+
+func (c *Client) QueueHash(a0 context.Context, a1 string, a2 identification.HashTarget, a3 string, a4 bool) (r0 identification.HashJob, r1 bool, err error) {
+	err = c.Invoke(a0, "QueueHash", []any{a1, a2, a3, a4}, []any{&r0, &r1})
+	return r0, r1, err
+}
+
+func (c *Client) QueueRemoteSync(a0 context.Context, a1 string, a2 string, a3 int64, a4 playlists.Binding, a5 string) (r0 playlists.SyncJob, r1 bool, err error) {
+	err = c.Invoke(a0, "QueueRemoteSync", []any{a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return r0, r1, err
+}
+
+func (c *Client) QueueWriteback(a0 context.Context, a1 string, a2 writebackhost.Request, a3 writeback.Target, a4 string) (r0 writebackhost.Job, r1 bool, err error) {
+	err = c.Invoke(a0, "QueueWriteback", []any{a1, a2, a3, a4}, []any{&r0, &r1})
 	return r0, r1, err
 }

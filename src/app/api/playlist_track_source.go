@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlinehost"
@@ -16,7 +15,7 @@ type playlistTrackSources interface {
 }
 
 func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store playlistTrackSources) {
-	s.Handle("POST /api/v1/online-instances/{id}/playlist-track-sources", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/online-instances/{id}/playlist-track-sources", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
@@ -36,7 +35,7 @@ func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store pl
 				return playlists.Invalid()
 			}
 		}
-		page, err := host.MetadataBatchForAccount(r.Context(), session.User.ID, instance, input.AccountID, input.ExternalIDs)
+		page, err := host.MetadataBatchForAccount(r.Context(), domain.LibraryScope, instance, input.AccountID, input.ExternalIDs)
 		if err != nil {
 			return err
 		}
@@ -51,7 +50,7 @@ func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store pl
 				return domain.Fail("NOT_FOUND", "Selected online track is unavailable")
 			}
 		}
-		sources, err := store.EnsurePlaylistTrackSources(r.Context(), session.User.ID, instance, input.AccountID, input.ExternalIDs)
+		sources, err := store.EnsurePlaylistTrackSources(r.Context(), domain.LibraryScope, instance, input.AccountID, input.ExternalIDs)
 		if err != nil {
 			return err
 		}

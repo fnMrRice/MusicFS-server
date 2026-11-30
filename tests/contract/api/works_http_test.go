@@ -17,7 +17,7 @@ import (
 
 func TestWorksHTTPRegistrationEditingPrivacyAndQueries(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	registry, err := contenttypes.New(builtinplugins.ContentTypes()...)
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,6 @@ func TestWorksHTTPRegistrationEditingPrivacyAndQueries(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if change != nil {
@@ -121,7 +120,7 @@ func TestWorksHTTPRegistrationEditingPrivacyAndQueries(t *testing.T) {
 	if w = request("GET", "/content-types", nil, "", func(r *http.Request) { r.Header.Del("Cookie") }); w.Code != 401 {
 		t.Fatal("anonymous content types allowed")
 	}
-	if w = request("POST", "/works", create, "missing-csrf-work", func(r *http.Request) { r.Header.Del("X-CSRF-Token") }); w.Code != 403 {
+	if w = request("POST", "/works", create, "missing-csrf-work", func(r *http.Request) { r.Header.Del("Origin") }); w.Code != 403 {
 		t.Fatal("missing CSRF accepted")
 	}
 	create.Credits = []works.Credit{{Role: "artist", Name: "错误角色"}}

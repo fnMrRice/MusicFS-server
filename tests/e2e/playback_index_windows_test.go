@@ -29,7 +29,7 @@ func TestWindowsPlaybackReadsCurrentFileUntilLibraryRefresh(t *testing.T) {
 		}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	first := scanProvider(t, c, providerID, "initial-windows-scan")[name]
 	if first.ID == "" || first.AssetID == "" || first.Asset == nil || first.Asset.Version == "" {
 		t.Fatalf("missing identity for the scanned track: %+v", first)

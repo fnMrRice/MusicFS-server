@@ -35,7 +35,7 @@ func TestClientChannelsIgnoreLegacyLayoutsAndPreserveSource(t *testing.T) {
 			}
 			f := metadataPlaybackFixture(t, "channels.flac", payload, processor, nil)
 			legacy := dspsettings.Options{Chain: []audio.NodeSpec{{Name: "channelmix", Version: 1, Params: map[string]float64{"outputChannels": 8}}}, OutputLayout: "7.1", BufferFrames: 4096}
-			if _, err = f.repo.PutPluginSettings(t.Context(), f.who.User.ID, dspsettings.StorageID, 0, settings.Values{"schemaRevision": dspsettings.SchemaRevision, "settings": legacy}); err != nil {
+			if _, err = f.repo.PutPluginSettings(t.Context(), "__musicfs_system__", "musicfs.dsp.global", 0, settings.Values{"schemaRevision": "dsp-settings-v1", "settings": legacy}); err != nil {
 				t.Fatal(err)
 			}
 			original := f.create(t, "channels-original")
@@ -61,10 +61,9 @@ func TestClientChannelsIgnoreLegacyLayoutsAndPreserveSource(t *testing.T) {
 			}
 			// 禁用标记同时约束服务端执行归属，不只是 Web 请求的临时旁路。
 			f.request.Preferences.DSPExecution = "server"
-			server := f.create(t, "channels-disabled-server")
-			if server.OutputProfile.Channels != tc.channels || len(server.EffectiveProcessing) != 0 {
-				t.Fatal("server request reenabled channel plugin", server)
-			}
+			_, err = f.player.Create(t.Context(), f.request, "server-expansion")
+			recoveryError(t, err, "INVALID_ARGUMENT")
+			f.request.Preferences.DSPExecution = "client"
 			if tc.channels > 2 {
 				f.request.Capabilities.Formats = []playback.Format{{MIME: "audio/mpeg", CanPlay: "probably"}}
 				fallback := f.create(t, "channels-mp3-only")

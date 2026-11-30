@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
@@ -38,7 +39,7 @@ func registerScraperManagement(manager *plugincontrol.Manager, c config.Config, 
 						if err != nil {
 							return err
 						}
-						return service.UpdateRuntime(enrichmentworker.Runtime{ID: id, Name: i.Name, Owner: "admin", Enabled: p.CanStart(i), Host: host, Gate: manager.Gate(id)})
+						return service.UpdateRuntime(enrichmentworker.Runtime{ID: id, Name: i.Name, Owner: domain.LibraryScope, Enabled: p.CanStart(i), Host: host, Gate: manager.Gate(id)})
 					},
 					Stop: func(ctx context.Context) error {
 						gate := manager.Gate(id)

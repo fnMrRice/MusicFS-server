@@ -29,7 +29,6 @@ type Instance struct {
 	Permissions          *Permissions                 `yaml:"permissions,omitempty" json:"permissions,omitempty"`
 	PendingConfiguration bool                         `yaml:"-" json:"-"`
 	InstanceID           string                       `yaml:"instanceId" json:"instanceId"`
-	OwnerUserID          string                       `yaml:"ownerUserId,omitempty" json:"ownerUserId,omitempty"`
 	Name                 string                       `yaml:"name,omitempty" json:"name,omitempty"`
 	Enabled              bool                         `yaml:"enabled" json:"enabled"`
 	Config               InstanceConfig               `yaml:"config" json:"config"`
@@ -37,14 +36,6 @@ type Instance struct {
 
 	defaultReadDirectories   bool
 	defaultDirectoryRevision int64
-}
-
-// OnlineOwnerUserID preserves the original administrator binding when omitted.
-func (i Instance) OnlineOwnerUserID() string {
-	if i.OwnerUserID == "" {
-		return "admin"
-	}
-	return i.OwnerUserID
 }
 
 type Permissions struct {
@@ -80,8 +71,8 @@ type Config struct {
 	Discovery         DiscoveryConfig      `yaml:"discovery,omitempty" json:"discovery"`
 	Logging           LoggingConfig        `yaml:"logging,omitempty" json:"logging"`
 	Storage           StorageConfig        `yaml:"storage,omitempty" json:"storage,omitempty"`
-	AudioDSP          AudioDSPConfig       `yaml:"audioDSP,omitempty" json:"audioDSP,omitempty"`
-	AudioChannels     AudioChannelsConfig  `yaml:"audioChannels,omitempty" json:"audioChannels,omitempty"`
+	AudioDSP          AudioDSPConfig       `yaml:"-" json:"-"`
+	AudioChannels     AudioChannelsConfig  `yaml:"-" json:"-"`
 	PluginBundle      string               `yaml:"pluginBundle,omitempty" json:"pluginBundle,omitempty"`
 	SourcePath        string               `yaml:"-" json:"-"`
 	SourceOverrides   map[string]string    `yaml:"-" json:"-"`
@@ -91,7 +82,7 @@ type Config struct {
 	MediaRoot         string               `yaml:"mediaRoot" json:"mediaRoot"`
 	CacheRoot         string               `yaml:"cacheRoot" json:"cacheRoot"`
 	WebRoot           string               `yaml:"webRoot,omitempty" json:"webRoot,omitempty"`
-	AdminToken        string               `yaml:"-" json:"-"`
+	AccessToken       string               `yaml:"-" json:"-"`
 	AllowedOrigins    []string             `yaml:"allowedOrigins" json:"allowedOrigins"`
 	AllowLoopbackHTTP bool                 `yaml:"allowLoopbackHttp" json:"allowLoopbackHttp"`
 	TLSCert           string               `yaml:"tlsCert,omitempty" json:"tlsCert,omitempty"`
@@ -100,7 +91,6 @@ type Config struct {
 	MaxSessions       int                  `yaml:"maxSessions" json:"maxSessions"`
 	MaxProcessing     int                  `yaml:"maxProcessing" json:"maxProcessing"`
 	MaxCacheBytes     int64                `yaml:"maxCacheBytes" json:"maxCacheBytes"`
-	SessionTTLSeconds int                  `yaml:"sessionTtlSeconds" json:"sessionTtlSeconds"`
 	Hashing           HashingConfig        `yaml:"hashing" json:"hashing"`
 	Fingerprinting    FingerprintingConfig `yaml:"fingerprinting,omitempty" json:"fingerprinting"`
 	Metadata          MetadataConfig       `yaml:"metadata" json:"metadata"`
@@ -108,7 +98,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{Listen: "127.0.0.1:8080", DataRoot: "data", CacheRoot: "cache", MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 1 << 30, SessionTTLSeconds: 3600,
+	return Config{Listen: "127.0.0.1:8080", DataRoot: "data", CacheRoot: "cache", MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 1 << 30,
 		Discovery:      DiscoveryConfig{Enabled: true},
 		Logging:        LoggingConfig{Level: "info", Plugins: map[string]string{}},
 		Hashing:        HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},

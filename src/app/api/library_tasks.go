@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
@@ -28,7 +27,7 @@ func (s *Server) RegisterLibraryTasks(queue *tasks.OperationQueue) {
 		taskErrorID(&task, RequestID(r))
 		return WriteJSON(w, http.StatusAccepted, task)
 	}
-	s.Handle("POST /api/v1/tasks/album-scrape", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/tasks/album-scrape", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		// 空对象表示全库。拒绝无效筛选，防止意外扩大处理范围。
 		var fields map[string]json.RawMessage
 		if err := DecodeJSON(w, r, &fields); err != nil {
@@ -55,13 +54,13 @@ func (s *Server) RegisterLibraryTasks(queue *tasks.OperationQueue) {
 		if err := (music.Query{Q: input.Q, ProviderID: input.ProviderInstanceID, Limit: 1}).Validate(); err != nil {
 			return err
 		}
-		return send(w, r, session.User.ID, tasks.AlbumAutoScrape, input)
+		return send(w, r, domain.LibraryScope, tasks.AlbumAutoScrape, input)
 	})
-	s.Handle("POST /api/v1/tasks/bulk-merge", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/tasks/bulk-merge", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		input, err := readBulkMergeRequest(w, r)
 		if err != nil {
 			return err
 		}
-		return send(w, r, session.User.ID, tasks.BulkMerge, input)
+		return send(w, r, domain.LibraryScope, tasks.BulkMerge, input)
 	})
 }

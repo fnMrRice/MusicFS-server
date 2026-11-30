@@ -17,18 +17,18 @@ func TestCrossSourceManualAlignmentPublishesNewAttemptAndRevokesOldBuffer(t *tes
 	f := recoverySetup(t, nil, 0)
 	e := f.evidence(t, 1)
 	d := f.create(t, "recovery-initial")
-	old, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false)
+	old, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer old.Close()
 	r := recoveryRequest(d, f.tracks[1].ID, &e)
-	result, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "recover-directed")
+	result, err := f.player.RecoverSource(context.Background(), d.SessionID, r, "recover-directed")
 	if err != nil || result.Decision != "continue" || result.Playback == nil {
 		t.Fatalf("recovery: %+v %v", result, err)
 	}
 	next := *result.Playback
-	_, createErr := f.player.Create(context.Background(), f.who, f.request, "recovery-initial")
+	_, createErr := f.player.Create(context.Background(), f.request, "recovery-initial")
 	recoveryError(t, createErr, "CONFLICT")
 	if next.SessionID != d.SessionID || next.AttemptID == d.AttemptID || next.RepresentationID == d.RepresentationID || next.AssetID != f.tracks[1].AssetID || next.PositionOriginMs != 5000 || !next.ExpiresAt.Equal(d.ExpiresAt) || next.DeliveryMode != "processed" || next.SeekMode != "timeRestart" {
 		t.Fatalf("wrong recovered representation: %+v", next)
@@ -36,24 +36,24 @@ func TestCrossSourceManualAlignmentPublishesNewAttemptAndRevokesOldBuffer(t *tes
 	if old.Context.Err() == nil {
 		t.Fatal("old stream was not canceled")
 	}
-	if stale, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false); err == nil {
+	if stale, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false); err == nil {
 		stale.Close()
 		t.Fatal("old stream URL remained live")
 	}
-	replay, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "recover-directed")
+	replay, err := f.player.RecoverSource(context.Background(), d.SessionID, r, "recover-directed")
 	if err != nil || replay.Playback == nil || replay.Playback.AttemptID != next.AttemptID {
 		t.Fatalf("recovery replay: %+v %v", replay, err)
 	}
 	control := playback.ControlRequest{AttemptID: next.AttemptID, PositionMs: 5500}
-	if _, err = f.player.Control(context.Background(), f.who, d.SessionID, "seek", control, "after-recovery-seek"); err != nil {
+	if _, err = f.player.Control(context.Background(), d.SessionID, "seek", control, "after-recovery-seek"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "recover-directed")
+	_, err = f.player.RecoverSource(context.Background(), d.SessionID, r, "recover-directed")
 	recoveryError(t, err, "CONFLICT")
-	if err = f.player.Stop(context.Background(), f.who, d.SessionID); err != nil {
+	if err = f.player.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "recover-directed")
+	_, err = f.player.RecoverSource(context.Background(), d.SessionID, r, "recover-directed")
 	recoveryError(t, err, "NOT_FOUND")
 }
 
@@ -63,19 +63,19 @@ func TestRecoveryWithoutEvidencePromptsAndBoundsAllCandidateAttempts(t *testing.
 	for i := 1; i <= 3; i++ {
 		r := recoveryRequest(d, f.tracks[i].ID, nil)
 		key := domain.NewID()
-		result, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, key)
+		result, err := f.player.RecoverSource(context.Background(), d.SessionID, r, key)
 		if err != nil || result.Decision != "promptRestart" || result.Playback != nil {
 			t.Fatalf("missing evidence: %+v %v", result, err)
 		}
-		if _, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, key); err != nil {
+		if _, err = f.player.RecoverSource(context.Background(), d.SessionID, r, key); err != nil {
 			t.Fatal("prompt replay failed", err)
 		}
-		_, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, domain.NewID())
+		_, err = f.player.RecoverSource(context.Background(), d.SessionID, r, domain.NewID())
 		recoveryError(t, err, "RECOVERY_EXHAUSTED")
 	}
-	_, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, recoveryRequest(d, f.tracks[4].ID, nil), "fourth-candidate")
+	_, err := f.player.RecoverSource(context.Background(), d.SessionID, recoveryRequest(d, f.tracks[4].ID, nil), "fourth-candidate")
 	recoveryError(t, err, "RECOVERY_EXHAUSTED")
-	if stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false); err != nil {
+	if stream, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false); err != nil {
 		t.Fatal("prompt unexpectedly destroyed current stream", err)
 	} else {
 		stream.Close()
@@ -86,8 +86,10 @@ func TestTimelineRevocationOwnerAssetRecordingAndProfileChecks(t *testing.T) {
 	f := recoverySetup(t, nil, 0)
 	e := f.evidence(t, 1)
 	ctx := context.Background()
-	_, err := f.player.Timeline(ctx, "another-owner", e.ID)
-	recoveryError(t, err, "NOT_FOUND")
+	_, err := f.player.Timeline(ctx, e.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	changed := e.Request
 	changed.To.Version = "obsolete"
 	_, err = f.repo.CreateTimeline(ctx, "admin", changed, "obsolete-asset")
@@ -98,24 +100,17 @@ func TestTimelineRevocationOwnerAssetRecordingAndProfileChecks(t *testing.T) {
 	recoveryError(t, err, "INVALID_ARGUMENT")
 	changed = e.Request
 	changed.Profile.GainDB = -6
-	profileEvidence, err := f.player.AddTimeline(ctx, "admin", changed, "other-gain-profile")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := f.create(t, "profile-check-create")
-	result, err := f.player.RecoverSource(ctx, f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &profileEvidence), "different-gain")
-	if err != nil || result.Decision != "promptRestart" {
-		t.Fatalf("different gain accepted: %+v %v", result, err)
-	}
-	revoked, err := f.player.RevokeTimeline(ctx, "admin", e.ID, 1, "revoke-alignment")
+	_, err = f.player.AddTimeline(ctx, changed, "other-gain-profile")
+	recoveryError(t, err, "INVALID_ARGUMENT")
+	revoked, err := f.player.RevokeTimeline(ctx, e.ID, 1, "revoke-alignment")
 	if err != nil || revoked.RevokedAt == nil || revoked.Revision != 2 {
 		t.Fatal("revocation failed", err)
 	}
-	if _, err = f.player.RevokeTimeline(ctx, "admin", e.ID, 1, "revoke-alignment"); err != nil {
+	if _, err = f.player.RevokeTimeline(ctx, e.ID, 1, "revoke-alignment"); err != nil {
 		t.Fatal("revocation replay failed", err)
 	}
-	d = f.create(t, "revocation-check-create")
-	result, err = f.player.RecoverSource(ctx, f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "revoked-evidence")
+	d := f.create(t, "revocation-check-create")
+	result, err := f.player.RecoverSource(ctx, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "revoked-evidence")
 	if err != nil || result.Decision != "promptRestart" {
 		t.Fatalf("revoked evidence accepted: %+v %v", result, err)
 	}
@@ -124,7 +119,7 @@ func TestTimelineRevocationOwnerAssetRecordingAndProfileChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = f.create(t, "association-check-create")
-	result, err = f.player.RecoverSource(ctx, f.who, d.SessionID, recoveryRequest(d, f.tracks[2].ID, &e2), "recording-changed")
+	result, err = f.player.RecoverSource(ctx, d.SessionID, recoveryRequest(d, f.tracks[2].ID, &e2), "recording-changed")
 	if err != nil || result.Decision != "promptRestart" {
 		t.Fatalf("unlinked source continued: %+v %v", result, err)
 	}
@@ -137,7 +132,7 @@ func TestRecoveryPreparationIsCanceledByStopAndDoesNotBlockIt(t *testing.T) {
 	f.repo.gate.Store(true)
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "pending-recovery")
+		_, err := f.player.RecoverSource(context.Background(), d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "pending-recovery")
 		done <- err
 	}()
 	select {
@@ -146,7 +141,7 @@ func TestRecoveryPreparationIsCanceledByStopAndDoesNotBlockIt(t *testing.T) {
 		t.Fatal("preparation did not start")
 	}
 	stopped := make(chan error, 1)
-	go func() { stopped <- f.player.Stop(context.Background(), f.who, d.SessionID) }()
+	go func() { stopped <- f.player.Stop(context.Background(), d.SessionID) }()
 	select {
 	case err := <-stopped:
 		if err != nil {
@@ -172,16 +167,16 @@ func TestRecoveryFailuresConsumeBudgetAndCacheCountsOldAndNew(t *testing.T) {
 	e := f.evidence(t, 1)
 	d := f.create(t, "cache-budget-create")
 	r := recoveryRequest(d, f.tracks[1].ID, &e)
-	_, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "budget-failure")
+	_, err := f.player.RecoverSource(context.Background(), d.SessionID, r, "budget-failure")
 	recoveryError(t, err, "RATE_LIMITED")
-	_, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, r, "budget-failure")
+	_, err = f.player.RecoverSource(context.Background(), d.SessionID, r, "budget-failure")
 	recoveryError(t, err, "RECOVERY_EXHAUSTED")
-	if stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false); err != nil {
+	if stream, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false); err != nil {
 		t.Fatal("failed replacement damaged current stream", err)
 	} else {
 		stream.Close()
 	}
-	if err = f.player.Stop(context.Background(), f.who, d.SessionID); err != nil {
+	if err = f.player.Stop(context.Background(), d.SessionID); err != nil {
 		t.Fatal(err)
 	}
 	lease, err := f.repo.library.TryExclusive(context.Background(), "admin", "root", domain.NewID())
@@ -191,27 +186,23 @@ func TestRecoveryFailuresConsumeBudgetAndCacheCountsOldAndNew(t *testing.T) {
 	lease.Close()
 }
 
-func TestSameSourceRecoveryBudgetSurvivesSeekAndRevokedAuth(t *testing.T) {
+func TestSameSourceRecoveryBudgetSurvivesSeek(t *testing.T) {
 	f := recoverySetup(t, nil, 0)
 	d := f.create(t, "same-source-create")
 	for range 2 {
 		var err error
-		d, err = f.player.Control(context.Background(), f.who, d.SessionID, "recover", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000, ObservedError: &playback.ObservedError{Code: "NETWORK"}}, domain.NewID())
+		d, err = f.player.Control(context.Background(), d.SessionID, "recover", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000, ObservedError: &playback.ObservedError{Code: "NETWORK"}}, domain.NewID())
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err = f.player.Control(context.Background(), f.who, d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 3000}, domain.NewID())
+		d, err = f.player.Control(context.Background(), d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 3000}, domain.NewID())
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err := f.player.Control(context.Background(), f.who, d.SessionID, "recover", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000, ObservedError: &playback.ObservedError{Code: "NETWORK"}}, "third-same-source")
+	_, err := f.player.Control(context.Background(), d.SessionID, "recover", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000, ObservedError: &playback.ObservedError{Code: "NETWORK"}}, "third-same-source")
 	recoveryError(t, err, "RECOVERY_EXHAUSTED")
-	if err = f.repo.DeleteAuth(context.Background(), f.who.ID); err != nil {
-		t.Fatal(err)
-	}
-	_, err = f.player.RecoverSource(context.Background(), f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, nil), "revoked-auth-request")
-	recoveryError(t, err, "AUTH_REQUIRED")
+
 }
 
 func TestRecoveryRejectsChangedOriginalFileWithoutCreatingAnAsset(t *testing.T) {
@@ -221,7 +212,7 @@ func TestRecoveryRejectsChangedOriginalFileWithoutCreatingAnAsset(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(filepath.Dir(f.path), f.tracks[1].Path), []byte("changed target"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "changed-source-request")
+	_, err := f.player.RecoverSource(context.Background(), d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "changed-source-request")
 	expected := "RESOURCE_CHANGED"
 	if runtime.GOOS == "windows" {
 		expected = "UNSUPPORTED"

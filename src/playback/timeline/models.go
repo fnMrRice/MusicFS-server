@@ -56,10 +56,10 @@ type Repository interface {
 // both current assets, owner, current playback attempt, auth and evidence in
 // one transaction before publishing the new attempt and idempotent result.
 type Commit struct {
-	SessionID, AuthID, Owner, PreviousAttemptID string
-	Check                                       Check
-	Continue                                    bool
-	Description, Result                         []byte
-	ExpiresAt                                   time.Time
-	Route, Key, Digest                          string
+	SessionID, Owner, PreviousAttemptID string
+	Check                               Check
+	Continue                            bool
+	Description, Result                 []byte
+	ExpiresAt                           time.Time
+	Route, Key, Digest                  string
 }

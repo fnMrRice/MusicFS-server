@@ -7,75 +7,74 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/workpackages"
 )
 
 func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
-	s.Handle("GET /api/v1/works/{id}/package-sources", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/works/{id}/package-sources", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
-		items, err := service.Sources(r.Context(), session.User.ID, r.PathValue("id"))
+		items, err := service.Sources(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.Handle("GET /api/v1/works/{id}/package-directories", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/works/{id}/package-directories", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		input, err := packageSelection(r.URL.RawQuery)
 		if err != nil {
 			return err
 		}
-		result, err := service.Browse(r.Context(), session.User.ID, r.PathValue("id"), input)
+		result, err := service.Browse(r.Context(), domain.LibraryScope, r.PathValue("id"), input)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("GET /api/v1/works/{id}/packages", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/works/{id}/packages", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
-		items, err := service.List(r.Context(), session.User.ID, r.PathValue("id"))
+		items, err := service.List(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.packageMutation("POST /api/v1/works/{id}/package-previews", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.packageMutation("POST /api/v1/works/{id}/package-previews", func(w http.ResponseWriter, r *http.Request) error {
 		var input workpackages.Selection
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		result, err := service.Preview(r.Context(), session.User.ID, r.PathValue("id"), input)
+		result, err := service.Preview(r.Context(), domain.LibraryScope, r.PathValue("id"), input)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.packageMutation("POST /api/v1/works/{id}/packages", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.packageMutation("POST /api/v1/works/{id}/packages", func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			PreviewID string `json:"previewId"`
 		}
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		result, err := service.Import(r.Context(), session.User.ID, r.PathValue("id"), input.PreviewID, r.Header.Get("Idempotency-Key"))
+		result, err := service.Import(r.Context(), domain.LibraryScope, r.PathValue("id"), input.PreviewID, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.HandleMediaDelivery("GET /api/v1/works/{id}/packages/{packageId}/attachments/{nodeId}", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		return deliverWorkAttachment(w, r, session.User.ID, service)
+	s.HandleMediaDelivery("GET /api/v1/works/{id}/packages/{packageId}/attachments/{nodeId}", func(w http.ResponseWriter, r *http.Request) error {
+		return deliverWorkAttachment(w, r, domain.LibraryScope, service)
 	})
 }
 
-// packageMutation 允许有界的目录枚举与音频探测，仍保留鉴权、CSRF、排空和正文限制。
+// packageMutation 允许有界的目录枚举与音频探测，仍保留鉴权、排空和正文限制。
 func (s *Server) packageMutation(pattern string, handler Handler) {
-	s.register(pattern, true, true, 0, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.register(pattern, true, true, 0, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
@@ -90,7 +89,7 @@ func (s *Server) packageMutation(pattern string, handler Handler) {
 			defer set(time.Time{})
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBytes)
-		return handler(w, r.WithContext(ctx), session)
+		return handler(w, r.WithContext(ctx))
 	})
 }
 

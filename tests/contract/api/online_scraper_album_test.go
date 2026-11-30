@@ -38,7 +38,7 @@ func (albumScraperFixture) Search(_ context.Context, field string, _ scraper.Que
 
 func TestOnlineScraperMusicAlbumSelection(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := t.Context()
 	album, err := store.SaveMusicAlbum(ctx, "admin", "", 0, music.AlbumFields{Name: "Handwritten album"}, "create-scrape-album")
 	if err != nil {
@@ -64,7 +64,6 @@ func TestOnlineScraperMusicAlbumSelection(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
@@ -148,7 +147,7 @@ func TestOnlineScraperMusicAlbumSelection(t *testing.T) {
 	}
 	fresh, _ := onlinescrape.New(nil)
 	server, _ = testServer()
-	cookie, session = login(t, server)
+	cookie = login(t, server)
 	server.RegisterOnlineAlbumScrapers(fresh, store)
 	if replay := call("PUT", fields+"/albumDetails", selection(1, token), "select-album-details", 200); string(replay) != string(first) {
 		t.Fatalf("replay after restart differs: %s, %s", replay, first)

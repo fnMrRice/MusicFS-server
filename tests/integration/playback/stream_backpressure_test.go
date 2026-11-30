@@ -59,7 +59,7 @@ func TestPlaybackStopInterruptsBlockedNetworkWrite(t *testing.T) {
 			f, description, _ := backpressureFixture(t, mode)
 			_, _, pending, done := stalledPlaybackConnection(t, f, description)
 			waitForBlockedPlaybackWrite(t, pending, done)
-			if err := f.player.Stop(t.Context(), f.who, description.SessionID); err != nil {
+			if err := f.player.Stop(t.Context(), description.SessionID); err != nil {
 				t.Fatal(err)
 			}
 			select {
@@ -93,7 +93,7 @@ func TestPlaybackDisconnectInterruptsBlockedNetworkWrite(t *testing.T) {
 				t.Fatal("browser disconnection left its network write blocked")
 			}
 			// 断开后应释放消费者，当前尝试仍能由新连接接续。
-			stream, err := f.player.OpenStream(t.Context(), f.who, description.SessionID, description.AttemptID, false)
+			stream, err := f.player.OpenStream(t.Context(), description.SessionID, description.AttemptID, false)
 			if err != nil {
 				t.Fatal("disconnected browser retained its stream consumer", err)
 			}
@@ -127,7 +127,6 @@ func backpressureFixture(t *testing.T, mode string) (recoveryFixture, playback.D
 		// 生成一分钟音频，确保编码后的数据也超过操作系统的 TCP 缓冲。
 		payload = shiftWave(t, payload, 54000)
 		f = metadataPlaybackFixture(t, "browser-buffer.wav", payload, processor, nil)
-		f.request.Preferences.DSPExecution = "server"
 	} else {
 		f = recoverySetup(t, processor, 0)
 	}
@@ -160,7 +159,7 @@ func stalledPlaybackConnection(t *testing.T, f recoveryFixture, description play
 	done := make(chan error, 1)
 	pending := &atomic.Bool{}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		stream, err := f.player.OpenStream(r.Context(), f.who, description.SessionID, description.AttemptID, false)
+		stream, err := f.player.OpenStream(r.Context(), description.SessionID, description.AttemptID, false)
 		if err == nil {
 			err = streamhttp.Serve(&blockedWriteObserver{ResponseWriter: w, pending: pending}, r, stream)
 		}

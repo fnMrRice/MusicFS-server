@@ -23,7 +23,7 @@ import (
 
 func TestMediaHTTPPreviewSelectionPrivacyAndMissingFiles(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	targets := map[string]mediastore.ContentTarget{}
 	for _, owner := range []string{"admin", "other"} {
@@ -69,7 +69,6 @@ func TestMediaHTTPPreviewSelectionPrivacyAndMissingFiles(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", mime)
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -114,7 +113,7 @@ func TestMediaHTTPPreviewSelectionPrivacyAndMissingFiles(t *testing.T) {
 		mutate                func(*http.Request)
 	}{
 		{"anonymous", path, "text/plain", "upload-check", lyrics, 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", path, "text/plain", "upload-check", lyrics, 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", path, "text/plain", "upload-check", lyrics, 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", path, "text/plain", "upload-check", lyrics, 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"no-mime", path, "", "upload-check", lyrics, 400, nil}, {"wrong-mime", path, "image/png", "upload-check", lyrics, 415, nil},
 		{"no-key", path, "text/plain", "", lyrics, 400, nil}, {"empty", path, "text/plain", "upload-check", nil, 415, nil},

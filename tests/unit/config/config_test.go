@@ -52,7 +52,7 @@ const pluginYAML = `plugins:
 
 func parse(t *testing.T, raw string) (*config.Document, error) {
 	t.Helper()
-	return config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "配置.yaml"), map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"})
+	return config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "配置.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 }
 
 func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
@@ -62,7 +62,7 @@ func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	if err := os.WriteFile(file, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "secret-credential-long-enough")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "secret-credential-long-enough")
 	t.Setenv("MUSICFS_LISTEN", "127.0.0.1:9000")
 	t.Setenv("MUSICFS_DATA_ROOT", "environment-data")
 	t.Setenv("MUSICFS_WEB_ROOT", "../网页")
@@ -162,7 +162,7 @@ func TestConfigSemanticBoundaries(t *testing.T) {
 		"version":          func(c *config.Config) { c.ConfigVersion = 2 },
 		"public HTTP":      func(c *config.Config) { c.Listen = "0.0.0.0:8000" },
 		"bad port":         func(c *config.Config) { c.Listen = "127.0.0.1:70000" },
-		"weak credential":  func(c *config.Config) { c.AdminToken = "short" },
+		"weak credential":  func(c *config.Config) { c.AccessToken = "short" },
 		"half TLS":         func(c *config.Config) { c.TLSCert = "certificate" },
 		"origin query":     func(c *config.Config) { c.AllowedOrigins = []string{"http://127.0.0.1:8000?"} },
 		"origin port":      func(c *config.Config) { c.AllowedOrigins = []string{"http://127.0.0.1:70000"} },
@@ -216,7 +216,7 @@ func TestChecksumNormalizationPreservesDocument(t *testing.T) {
 }
 
 func TestLoaderRejectsCaseCollidingInstanceIDs(t *testing.T) {
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "case-collision-test-credential-only")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "case-collision-test-credential-only")
 	path := filepath.Join(t.TempDir(), "server.yaml")
 	raw := minimalYAML + `plugins:
   - pluginId: musicfs.plugin.source.localfiles

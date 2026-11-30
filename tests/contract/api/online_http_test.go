@@ -62,7 +62,7 @@ func (onlineTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func TestOnlineHTTPPrivateAuthenticatedMetadataAndErrors(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	runtimes := []onlinehost.Runtime{}
 	for _, item := range []struct{ owner, id, platform string }{{"admin", "7fe223d0-a3bd-5e87-87f8-305dc26d9041", online.Netease}, {"admin", "db019d81-1fbb-528c-a9f7-9c47006844a2", online.Netease}, {"admin", "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80", online.QQMusic}, {"admin", "2e2b7962-89d2-5815-9804-0d395497f906", online.AppleMusic}, {"other", "843558e1-a158-56ac-834a-baffd12bb5c5", online.Netease}} {
 		provider, err := onlineplugins.New(item.platform, online.Scope{UserID: item.owner, InstanceID: item.id}, onlineplugins.Options{Transport: testkit.OnlineAccountTransport(onlineTransport{})})
@@ -92,7 +92,6 @@ func TestOnlineHTTPPrivateAuthenticatedMetadataAndErrors(t *testing.T) {
 			r.AddCookie(cookie)
 		}
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		if mutate != nil {
 			mutate(r)
@@ -223,7 +222,7 @@ func TestOnlineHTTPPrivateAuthenticatedMetadataAndErrors(t *testing.T) {
 		{"GET", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/daily-songs", "", false, nil, 401},
 		{"POST", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/tracks/42/resolve", "{}", true, nil, 415},
 		{"POST", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/tracks/42/resolve", `{"url":"private"}`, true, nil, 400},
-		{"POST", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/tracks/42/resolve", "{}", true, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }, 403},
+		{"POST", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/tracks/42/resolve", "{}", true, func(r *http.Request) { r.Header.Del("Origin") }, 403},
 		{"POST", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/tracks/42/resolve", "{}", true, func(r *http.Request) { r.Header.Set("Origin", "https://other.invalid") }, 403},
 	} {
 		if w := request(tc.method, tc.path, tc.body, tc.auth, tc.modify); w.Code != tc.code {

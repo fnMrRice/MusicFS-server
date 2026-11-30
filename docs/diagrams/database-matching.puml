@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 录音匹配与播放恢复（迁移 045）
+title MusicFS 数据库 · 录音匹配与播放恢复（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -92,7 +92,6 @@ entity "播放时间映射证据\ntimeline_evidence" as timeline_evidence {
 entity "处理缓存索引\nprocessed_cache" as processed_cache {
     id : TEXT [PK1]
   * cache_key : TEXT
-  * owner : TEXT
   * asset_id : TEXT
   * asset_version : TEXT
   * size_bytes : INTEGER

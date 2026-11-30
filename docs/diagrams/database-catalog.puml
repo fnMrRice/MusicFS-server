@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 音乐资料（迁移 045）
+title MusicFS 数据库 · 音乐资料（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -63,6 +63,9 @@ entity "音乐专辑\nmusic_albums" as music_albums {
   * revision : INTEGER
   * original_name : TEXT
   * source_links : TEXT
+    unresolved_tag : TEXT
+  * native_displaced : INTEGER
+  * native_generated : INTEGER
 }
 entity "手工专辑成员\nmusic_manual_album_tracks" as music_manual_album_tracks {
   * album_id : TEXT [PK1, FK]
@@ -111,8 +114,46 @@ entity "专辑合并曲位\nmusic_album_merged_slots" as music_album_merged_slot
   * track_id : TEXT [FK]
   * preferred : INTEGER
 }
+entity "专辑发行线索\nmusic_album_release_hints" as music_album_release_hints {
+  * owner : TEXT [PK1, FK]
+  * album_id : TEXT [PK2, FK]
+  * kind : TEXT [PK5]
+  * namespace : TEXT [PK3]
+  * release_id : TEXT [PK4]
+}
+entity "专辑发行标识\nmusic_album_release_identities" as music_album_release_identities {
+  * owner : TEXT [PK1, FK]
+  * namespace : TEXT [PK2]
+  * release_id : TEXT [PK3]
+  * album_id : TEXT [FK]
+}
+entity "来源专辑标签历史\nmusic_album_source_tag_history" as music_album_source_tag_history {
+  * owner : TEXT [PK1, FK]
+  * source_id : TEXT [PK2, FK]
+  * tag_name : TEXT
+  * album_id : TEXT [FK]
+}
+entity "来源专辑标签修正\nmusic_album_source_tag_overrides" as music_album_source_tag_overrides {
+  * owner : TEXT [PK1, FK]
+  * source_id : TEXT [PK2, FK]
+  * tag_name : TEXT [PK3]
+  * album_id : TEXT [FK]
+}
+entity "专辑标签别名\nmusic_album_tag_aliases" as music_album_tag_aliases {
+  * owner : TEXT [PK1, FK]
+  * provider : TEXT [PK2]
+  * tag_name : TEXT [PK3]
+  * album_id : TEXT [FK]
+}
+entity "网易云资产标识\nmusic_netease_asset_ids" as music_netease_asset_ids {
+    asset_id : TEXT [PK1, FK]
+    netease_id : TEXT
+}
 }
 package "其他领域 · 仅列主键" #FAFAFA {
+entity "不可变资产版本\nsource_assets" as source_assets <<跨域引用>> #F1F1F1 {
+    id : TEXT [PK1]
+}
 entity "来源观测\ntracks" as tracks <<跨域引用>> #F1F1F1 {
     id : TEXT [PK1]
 }
@@ -131,6 +172,14 @@ music_album_scraped_track_refs --> music_tracks : "track_id / CASCADE"
 music_album_scraped_track_refs --> music_albums : "album_id / CASCADE"
 music_album_merged_slots --> music_tracks : "track_id / CASCADE"
 music_album_merged_slots --> music_albums : "album_id / CASCADE"
+music_album_release_hints --> music_albums : "owner, album_id → owner, id / CASCADE"
+music_album_release_identities --> music_albums : "owner, album_id → owner, id / CASCADE"
+music_album_source_tag_history --> music_albums : "owner, album_id → owner, id / CASCADE"
+music_album_source_tag_history --> tracks : "owner, source_id → owner, id / CASCADE"
+music_album_source_tag_overrides --> music_albums : "owner, album_id → owner, id / CASCADE"
+music_album_source_tag_overrides --> tracks : "owner, source_id → owner, id / CASCADE"
+music_album_tag_aliases --> music_albums : "owner, album_id → owner, id / CASCADE"
+music_netease_asset_ids --> source_assets : "asset_id / CASCADE"
 entity "专辑成员汇总\nmusic_album_tracks" as music_album_tracks <<VIEW>> #FFF2D6 {
   album_id : TEXT
   track_id : TEXT

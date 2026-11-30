@@ -10,10 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	streamhttp "github.com/fnMrRice/MusicFS-server/src/playback/stream"
 )
@@ -30,11 +28,8 @@ func TestOnlinePlaybackMeasuredChannelCounts(t *testing.T) {
 			f := newExplicitDownload(t)
 			f.player.UpdateAudio(processor, nil)
 			ctx := t.Context()
-			accounts := auth.New(f.store, "fixture-token", []string{"http://client.test"}, time.Hour)
-			who, _, err := accounts.Login(ctx, "fixture-token", "http://client.test", "fixture")
-			if err != nil {
-				t.Fatal(err)
-			}
+
+			var err error
 			path := filepath.Join(t.TempDir(), "audio."+tc.container)
 			command := exec.CommandContext(ctx, os.Getenv("MUSICFS_FFMPEG"), "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000", "-t", "2", "-ac", fmt.Sprint(tc.channels), path)
 			if output, err := command.CombinedOutput(); err != nil {
@@ -49,15 +44,15 @@ func TestOnlinePlaybackMeasuredChannelCounts(t *testing.T) {
 				return pluginproto.OnlineAudio{ExternalID: "42", MIME: tc.mime, Codec: tc.codec, Container: tc.container, SizeBytes: int64(len(data)), DurationMs: &duration, Version: "v1"}, nil
 			}
 			f.body = func() io.ReadCloser { return io.NopCloser(bytes.NewReader(data)) }
-			d, err := f.player.Create(ctx, who, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: tc.mime, CanPlay: "probably"}}}, Preferences: playback.Preferences{DSPExecution: "client"}}, "channels-"+tc.codec)
+			d, err := f.player.Create(ctx, playback.CreateRequest{SourceTrackID: f.track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: tc.mime, CanPlay: "probably"}}}, Preferences: playback.Preferences{DSPExecution: "client"}}, "channels-"+tc.codec)
 			if err != nil {
 				t.Fatal(err)
 			}
-			profile, err := f.player.AttemptOutputProfile(ctx, who, d.SessionID, d.AttemptID)
+			profile, err := f.player.AttemptOutputProfile(ctx, d.SessionID, d.AttemptID)
 			if err != nil || profile.Channels != 0 || !d.OutputProfilePending || f.opened.Load() != 0 {
 				t.Fatalf("unexpected unopened profile: %+v, %v", profile, err)
 			}
-			s, err := f.player.OpenStream(ctx, who, d.SessionID, d.AttemptID, false)
+			s, err := f.player.OpenStream(ctx, d.SessionID, d.AttemptID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +60,7 @@ func TestOnlinePlaybackMeasuredChannelCounts(t *testing.T) {
 			if err = streamhttp.Serve(w, httptest.NewRequest("GET", d.StreamURL, nil), s); err != nil {
 				t.Fatal(err)
 			}
-			profile, err = f.player.AttemptOutputProfile(ctx, who, d.SessionID, d.AttemptID)
+			profile, err = f.player.AttemptOutputProfile(ctx, d.SessionID, d.AttemptID)
 			if err != nil || profile.Channels != tc.channels || f.opened.Load() != 1 || !bytes.Equal(data, w.Body.Bytes()) {
 				t.Fatalf("expected %d channels, got %+v, %v; opens=%d", tc.channels, profile, err, f.opened.Load())
 			}

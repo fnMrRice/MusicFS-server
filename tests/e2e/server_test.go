@@ -24,8 +24,8 @@ import (
 )
 
 type client struct {
-	http       *http.Client
-	base, csrf string
+	http *http.Client
+	base string
 }
 
 func (c *client) request(t *testing.T, method, path string, value any, key string) (int, []byte, http.Header) {
@@ -40,7 +40,7 @@ func (c *client) request(t *testing.T, method, path string, value any, key strin
 		t.Fatal(err)
 	}
 	r.Header.Set("Origin", c.base)
-	r.Header.Set("X-CSRF-Token", c.csrf)
+
 	r.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		r.Header.Set("Idempotency-Key", key)
@@ -60,7 +60,7 @@ func login(t *testing.T, base, token string) *client {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	c := &client{http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, base: base}
-	r, _ := http.NewRequest("POST", base+"/api/v1/auth/session", nil)
+	r, _ := http.NewRequest("GET", base+"/api/v1/auth/status", nil)
 	r.Header.Set("Origin", base)
 	r.Header.Set("Authorization", "Bearer "+token)
 	response, err := c.http.Do(r)
@@ -69,15 +69,10 @@ func login(t *testing.T, base, token string) *client {
 	}
 	defer response.Body.Close()
 	raw, _ := io.ReadAll(response.Body)
-	if response.StatusCode != 201 && response.StatusCode != 200 {
+	if response.StatusCode != 200 {
 		t.Fatalf("login %d %s", response.StatusCode, raw)
 	}
-	testkit.ValidateHTTP(t, "Session", raw)
-	var session struct {
-		CSRF string `json:"csrfToken"`
-	}
-	json.Unmarshal(raw, &session)
-	c.csrf = session.CSRF
+	testkit.ValidateHTTP(t, "AuthStatus", raw)
 	return c
 }
 func build(t *testing.T, name string) string {
@@ -111,13 +106,13 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	address := l.Addr().String()
 	l.Close()
 	base := "http://" + address
-	cfg := config.Config{ConfigVersion: 1, Listen: address, DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), AdminToken: domain.NewID(), AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 64 << 20, SessionTTLSeconds: 3600,
+	cfg := config.Config{ConfigVersion: 1, Listen: address, DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), AccessToken: domain.NewID(), AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 64 << 20,
 		Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
 		Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: pluginPath, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: music}}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	configPath := writeYAMLConfiguration(t, cfg)
 	start := func() func() {
-		loaded, err := config.Load(configPath, map[string]string{"ADMIN_TOKEN": cfg.AdminToken})
+		loaded, err := config.Load(configPath, map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,12 +160,12 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	}()
 	if runtime.GOOS == "windows" {
 		command := exec.Command("pwsh", "-NoProfile", "-File", filepath.Join("..", "..", "scripts", "scan.ps1"), "-BaseURL", base, "-ProviderID", "b1548e96-3081-5c9c-8376-bf290e369d51")
-		command.Env = append(os.Environ(), "MUSICFS_ADMIN_TOKEN="+cfg.AdminToken)
+		command.Env = append(os.Environ(), "MUSICFS_ACCESS_TOKEN="+cfg.AccessToken)
 		if output, err := command.CombinedOutput(); err != nil {
 			t.Fatalf("scan command failed: %v %s", err, output)
 		}
 	}
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	code, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
 	if code != 200 {
 		t.Fatal(string(raw))
@@ -218,10 +213,10 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 		t.Fatal("idempotency did not replay")
 	}
 	verifyRanges(t, c, d, fixture)
-	other := login(t, base, cfg.AdminToken)
+	other := login(t, base, cfg.AccessToken)
 	code, _, _ = other.request(t, "GET", d.StreamURL, nil, "")
-	if code != 404 {
-		t.Fatalf("other session read stream: %d", code)
+	if code != 200 {
+		t.Fatalf("second authorized device could not read stream: %d", code)
 	}
 	if err = os.WriteFile(source, []byte("replacement"), 0600); err != nil {
 		t.Fatal(err)
@@ -238,19 +233,19 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	if code != expected {
 		t.Fatalf("invalid replacement status: got %d, want %d", code, expected)
 	}
-	code, _, _ = c.request(t, "DELETE", "/api/v1/auth/session", nil, "")
+	code, _, _ = c.request(t, "DELETE", "/api/v1/auth/status", nil, "")
 	if code != 204 {
 		t.Fatal("logout failed")
 	}
 	code, _, _ = c.request(t, "GET", d.StreamURL, nil, "")
 	if code != 401 {
-		t.Fatal("revoked session accepted")
+		t.Fatal("signed-out client retained access")
 	}
 	stop()
 	stopped = true
 	stop = start()
 	stopped = false
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	_, raw, _ = c.request(t, "GET", "/api/v1/source-tracks", nil, "")
 	var after library.Page
 	json.Unmarshal(raw, &after)
@@ -268,7 +263,7 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	configPath = writeYAMLConfiguration(t, cfg)
 	stop = start()
 	stopped = false
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	_, raw, _ = c.request(t, "GET", "/api/v1/source-tracks", nil, "")
 	if json.Unmarshal(raw, &after) != nil || len(after.Items) != 1 || after.Items[0].ID != page.Items[0].ID {
 		t.Fatal("disabled provider lost its persisted library")

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 )
 
@@ -23,7 +24,7 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 	}
 	installed := copyInstallation(t, bundle)
 	cfg, err := config.Load(filepath.Join(installed, "configs", "server.example.yaml"), map[string]string{
-		"ADMIN_TOKEN": "release-online-validation-credential-only",
+		"ACCESS_TOKEN": "release-online-validation-credential-only",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +84,7 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 	if len(manifest.Modules) != 3 {
 		t.Fatal("release manifest does not account for all three source modules")
 	}
-	if len(manifest.Programs) != 2 && len(manifest.Programs) != 9 {
+	if len(manifest.Programs) != 2 && len(manifest.Programs) != 8 {
 		t.Fatalf("installation has neither default nor split program catalog: %v", manifest.Programs)
 	}
 	binaries, err := os.ReadDir(filepath.Join(installed, "bin"))
@@ -117,8 +118,8 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 		}
 		roles[component.Args[1]] = true
 	}
-	if len(roles) != 10 {
-		t.Fatalf("shared role count = %d, want 10", len(roles))
+	if len(roles) != 9 {
+		t.Fatalf("shared role count = %d, want 9", len(roles))
 	}
 	if builtinCount <= len(roles) {
 		t.Fatalf("bundle omits in-process plugins: %d builtins, %d shared roles", builtinCount, len(roles))
@@ -140,7 +141,7 @@ func assertPackagedOnlineWorker(t *testing.T, plugin config.Plugin, path string,
 	digest := sha256.Sum256(raw)
 	worker, err := pluginhost.StartOnline(context.Background(), pluginhost.OnlineConfig{
 		Executable: path, Args: args, SHA256: hex.EncodeToString(digest[:]), StateDir: t.TempDir(),
-		Platform: platform, UserID: "219460d0-7589-4c07-a50c-7481b83f0f79",
+		Platform: platform, UserID: domain.LibraryScope,
 		InstanceID: plugin.Instances[0].InstanceID, Timeout: 5 * time.Second,
 	})
 	if err != nil {

@@ -43,12 +43,7 @@ func (s *Service) prepareOnline(ctx context.Context, owner string, t library.Tra
 		return nil, domain.Fail("UNSUPPORTED", "Client does not support the network audio format")
 	}
 	t.MIME, t.Codec, t.Container = input.profile.MIME, input.profile.Codec, input.profile.Container
-	processor, _ := s.audioSnapshot()
-	processor, err = s.processorForUser(ctx, owner, processor, r.Preferences.DSPExecution == "client")
-	if err != nil {
-		return nil, err
-	}
-	if r.Preferences.ForceProcessing || r.Preferences.DSPExecution != "client" && (s.config.RequireDSP || r.Preferences.GainDB != 0 || processor.HasDSP() || processor.RequiresChannelConversion()) {
+	if r.Preferences.ForceProcessing {
 		return nil, domain.Fail("UNSUPPORTED", "Server audio processing is not available for online streams")
 	}
 	lease, err := s.library.HoldReadLifetime(ctx, s.ctx, owner, t.ProviderID)
@@ -69,13 +64,13 @@ func (s *Service) prepareOnline(ctx context.Context, owner string, t library.Tra
 			input.ranges = &onlineRepresentation{size: size, duration: *duration, ready: make(chan struct{})}
 		}
 	}
-	return &preparedInput{service: s, track: t, lease: lease, online: true, network: input, dspExecution: r.Preferences.DSPExecution}, nil
+	return &preparedInput{service: s, track: t, lease: lease, online: true, network: input}, nil
 }
 
 func (p *preparedInput) describeOnline(id string, expiry time.Time, transport string) Description {
 	profile := p.network.profile
 	profile.Transport = transport
-	d := Description{SessionID: id, SourceTrackID: p.track.ID, AssetID: p.track.AssetID, DeliveryMode: "proxy", OutputProfile: profile, OutputProfilePending: p.network.profilePending, ExpiresAt: expiry, SeekMode: "none", DSPExecution: p.dspExecution, EffectiveProcessing: []Processing{}, ResumeDecision: "continue"}
+	d := Description{SessionID: id, SourceTrackID: p.track.ID, AssetID: p.track.AssetID, DeliveryMode: "proxy", OutputProfile: profile, OutputProfilePending: p.network.profilePending, ExpiresAt: expiry, SeekMode: "none", DSPExecution: "client", EffectiveProcessing: []Processing{}, ResumeDecision: "continue"}
 	if ranges := p.network.ranges; ranges != nil {
 		d.SeekMode = "byteRange"
 		d.SeekableRange = &Range{EndMs: ranges.duration, Growing: true}

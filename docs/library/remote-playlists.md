@@ -4,15 +4,15 @@
 
 ## 导入与同步
 
-以下路径均以 `/api/v1` 开头，需要MusicFS登录。导入与同步需允许Origin、CSRF和8—128字符 `Idempotency-Key`；幂等窗口24小时。同键不同有效参数返回409，过期返回410，不生成另一份导入或任务。
+以下路径均以 `/api/v1` 开头，需要MusicFS登录。导入与同步需允许Origin和8—128字符 `Idempotency-Key`；幂等窗口24小时。同键不同有效参数返回409，过期返回410，不生成另一份导入或任务。
 
 1. `POST /remote-playlists` 提交 `instanceId`、`accountId`、`externalId`，返回 201 和 `{playlist,merged,jobId}`。需登录的平台使用实例当前验证的账号。
 2. 登记歌单与安排同步任务在同一事务内完成。新导入在首次成功前显示待同步。通过 `jobId` 查询进度。重复导入同一歌单沿用原歌单编号。
 3. `POST /remote-playlists/{id}/sync-jobs {"expectedBindingRevision":1}` 返回202 `{jobId,merged}`。从GET得到当前绑定修订；同歌单和有效配置的在途同步可合并。同键重放保留原任务编号，配置或有效参数变化明确冲突。
 4. `GET /remote-playlist-sync-jobs/{id}` 读取 `queued/running/succeeded/failed/cancelled`。成功的resultRevision指向新本地快照；失败error为安全错误与本次HTTP requestId，没有上游原始正文。generation从入队0开始，领取或恢复时更新，用于拒绝旧任务结果，不是远端版本。
-5. `POST /remote-playlist-sync-jobs/{id}/cancel {}` 自然幂等，不需要幂等键，仍校验Origin和CSRF。queued/running转cancelled并取消活动请求；已终态返回原结果。取消不删除上次成功快照。
+5. `POST /remote-playlist-sync-jobs/{id}/cancel {}` 自然幂等，不需要幂等键，仍校验Origin。queued/running转cancelled并取消活动请求；已终态返回原结果。取消不删除上次成功快照。
 
-宿主使用后台工作者分批获取曲目元数据，单个任务期限为 30 分钟。发布事务重新核对任务代次、用户、实例和绑定，并一起提交曲库曲目、来源、快照及关联目标的新增条目。平台已下架的成员保留编号及已知资料。失败的整次观测保留上次成功结果。升级后的首次启动会为已有导入及关联安排补齐任务。
+宿主使用后台工作者分批获取曲目元数据，单个任务期限为 30 分钟。发布事务重新核对任务代次、曲库、实例和绑定，并一起提交曲库曲目、来源、快照及关联目标的新增条目。平台已下架的成员保留编号及已知资料。失败的整次观测保留上次成功结果。升级后的首次启动会为已有导入及关联安排补齐任务。
 
 网易云歌曲首次入库时，可唯一匹配到本地曲目的来源会归入该曲目，关联的收藏和歌单条目引用同一曲目。已有来源沿用原分组，反复同步不会合并历史重复项。详见[网易云来源首次入库](duplicate-detection.md#网易云来源首次入库)。
 
@@ -26,7 +26,7 @@
 
 `GET /remote-playlists/{id}` 返回 `bindingRevision`、最新成功本地 `revision`、标题、stale、最后成功时间和错误。`GET /remote-playlists?after=…&limit=50` 列出本人显式导入的记录；limit为1—100，nextAfter为空表示本页末尾。列表是稳定编号顺序，不能保证并发变更时跨页固定快照。
 
-`GET /remote-playlists/{id}/snapshots/{revision}?offset=0&limit=50` 固定一个本地修订读取条目，limit为1—100；nextOffset为空表示该修订结束。旧修订不可变，停用实例和服务重启后仍可读取本人历史；不存在与其他用户记录统一404。未知/重复参数、负offset、非规范整数或不存在的修订分别明确拒绝，不默认切换到最新快照。
+`GET /remote-playlists/{id}/snapshots/{revision}?offset=0&limit=50` 固定一个本地修订读取条目，limit为1—100；nextOffset为空表示该修订结束。旧修订不可变，停用实例和服务重启后仍可读取曲库历史；记录不存在时返回 404。未知/重复参数、负offset、非规范整数或不存在的修订分别明确拒绝，不默认切换到最新快照。
 
 历史快照条目保留出现顺序及稳定的 `remoteSourceId`。同一首歌在远程列表多次出现时分别记录位置，曲库则复用同一实例的来源记录。播放使用已登记的 `SourceTrack` 和当前账号的授权。
 

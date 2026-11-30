@@ -26,7 +26,7 @@ metadata:
   automatic:
     instancePriority: ['scraper-local']
 `
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ADMIN_TOKEN": "configuration-test-token-long-enough"})
+	doc, err := config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ACCESS_TOKEN": "configuration-test-token-long-enough"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ metadata:
 		t.Fatal("scraper identity, references or original revision bytes changed")
 	}
 	duplicate := strings.Replace(raw, "metadata:", "  - pluginId: musicfs.plugin.source.localfiles\n    instances: []\nmetadata:", 1)
-	if _, err := config.ParseDocument([]byte(duplicate), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ADMIN_TOKEN": "configuration-test-token-long-enough"}); err == nil {
+	if _, err := config.ParseDocument([]byte(duplicate), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ACCESS_TOKEN": "configuration-test-token-long-enough"}); err == nil {
 		t.Fatal("legacy and current plugin declarations were silently merged")
 	}
 }

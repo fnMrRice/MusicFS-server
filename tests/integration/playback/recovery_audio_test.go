@@ -51,11 +51,11 @@ func TestCrossSourceRecoveryActualAudioWithLeadingSilence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := f.player.RecoverSource(context.Background(), f.who, d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "real-aligned-recovery")
+	result, err := f.player.RecoverSource(context.Background(), d.SessionID, recoveryRequest(d, f.tracks[1].ID, &e), "real-aligned-recovery")
 	if err != nil || result.Decision != "continue" || result.Playback == nil {
 		t.Fatalf("actual recovery: %+v %v", result, err)
 	}
-	stream, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, result.Playback.AttemptID, false)
+	stream, err := f.player.OpenStream(context.Background(), d.SessionID, result.Playback.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}

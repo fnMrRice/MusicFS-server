@@ -28,7 +28,7 @@
 
 ## API
 
-所有路径以 `/api/v1` 为前缀，读取需要本人登录；修改需要允许的 Origin、CSRF 与 `Idempotency-Key`。请求不接受 owner、路径、远端 URL 或音频正文。
+所有路径以 `/api/v1` 为前缀，读取需要本人登录；修改需要允许的 Origin 与 `Idempotency-Key`。请求不接受 owner、路径、远端 URL 或音频正文。
 
 | 方法与路径 | 作用 |
 | --- | --- |

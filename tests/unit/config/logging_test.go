@@ -35,7 +35,7 @@ func TestLoggingDefaultsPathsAndPrecedence(t *testing.T) {
 	t.Setenv("MUSICFS_LOG_LEVEL", "debug")
 	path := filepath.Join(dir, "server.yaml")
 	raw := []byte(minimalYAML + "plugins: []\nlogging: {level: warn, plugins: {musicfs.plugin.source.localfiles: trace}}\n")
-	overrides := map[string]string{"ADMIN_TOKEN": "configuration-logging-test-credential"}
+	overrides := map[string]string{"ACCESS_TOKEN": "configuration-logging-test-credential"}
 	doc, err = config.ParseDocument(raw, path, overrides)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestLoggingSnapshotIsolationAndRestartRequirement(t *testing.T) {
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := config.OpenStore(ctx, path, map[string]string{"ADMIN_TOKEN": "configuration-logging-test-credential"}, nil)
+	store, err := config.OpenStore(ctx, path, map[string]string{"ACCESS_TOKEN": "configuration-logging-test-credential"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
@@ -90,59 +89,41 @@ func TestPersonalCollectionsPersistenceIsolationCursorAndRetention(t *testing.T)
 	if err = s.DB.QueryRow("SELECT COUNT(*) FROM music_playlist_entries WHERE playlist_id='recently-played' AND owner='other'").Scan(&count); err != nil || count != 1 {
 		t.Fatal("history clear touched another user", err)
 	}
-	nickname := "Alice"
-	if _, err = s.SavePersonalProfile(ctx, "admin", &nickname); err != nil {
-		t.Fatal(err)
-	}
-	profile, err := s.PersonalProfile(ctx, "admin")
-	if err != nil || profile.Nickname == nil || *profile.Nickname != nickname {
-		t.Fatal("profile read after write", err)
-	}
+
 }
 
 func TestPersonalHistoryValidatesSessionAndDeduplicatesAcrossAttempts(t *testing.T) {
 	s, _, tracks := matchingFixture(t, 2)
 	ctx := context.Background()
-	who := auth.Session{ID: "login", User: auth.User{ID: "admin"}}
 	d := playback.Description{SessionID: domain.NewID(), AttemptID: domain.NewID(), AssetID: tracks[0].AssetID, SourceTrackID: tracks[0].ID}
 	save := func(state string, expiry time.Time) {
 		t.Helper()
 		raw, _ := json.Marshal(d)
-		if err := s.PlaybackSave(ctx, d.SessionID, who.ID, who.User.ID, raw, state, expiry); err != nil {
+		if err := s.PlaybackSave(ctx, d.SessionID, raw, state, expiry); err != nil {
 			t.Fatal(err)
 		}
 	}
 	save("active", time.Now().Add(time.Hour))
 	input := personal.PlaybackStarted{SourceTrackID: tracks[0].ID, PlaybackSessionID: d.SessionID, AttemptID: d.AttemptID}
-	first, err := s.RecordPlaybackStarted(ctx, who, input)
+	first, err := s.RecordPlaybackStarted(ctx, input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d.AttemptID = domain.NewID()
 	input.AttemptID = d.AttemptID
 	save("active", time.Now().Add(time.Hour))
-	again, err := s.RecordPlaybackStarted(ctx, who, input)
+	again, err := s.RecordPlaybackStarted(ctx, input)
 	if err != nil || !again.RecordedAt.Equal(first.RecordedAt) {
 		t.Fatal("seek attempt duplicated history", err)
 	}
-	wrong := who
-	wrong.ID = "another-login"
-	if _, err = s.RecordPlaybackStarted(ctx, wrong, input); err == nil {
-		t.Fatal("another login reported playback")
-	}
-	wrong = who
-	wrong.User.ID = "other"
-	if _, err = s.RecordPlaybackStarted(ctx, wrong, input); err == nil {
-		t.Fatal("another owner reported playback")
-	}
 	save("stopped", time.Now().Add(time.Hour))
-	if _, err = s.RecordPlaybackStarted(ctx, who, input); err == nil {
+	if _, err = s.RecordPlaybackStarted(ctx, input); err == nil {
 		t.Fatal("stopped session accepted")
 	}
 	if _, err = s.DB.Exec("UPDATE playback_sessions SET state='active',expires_at='2000-01-01T00:00:00Z' WHERE id=?", d.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.RecordPlaybackStarted(ctx, who, input); err == nil {
+	if _, err = s.RecordPlaybackStarted(ctx, input); err == nil {
 		t.Fatal("expired session accepted")
 	}
 }

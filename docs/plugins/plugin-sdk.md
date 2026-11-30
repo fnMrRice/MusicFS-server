@@ -30,7 +30,7 @@ SDK 包入口：
 - `sdk/instanceid`：规范实例 UUID 和已有实例路径兼容规则。
 - `sdk/bundledplugin`：随包插件各自的发行版本声明，供 Worker 和宿主的未启动元数据共用。
 
-在线平台共用一个插件模块维护公共代码。Server 默认装配官方实现，在主进程为每个用户和实例创建独立会话，平台选择必须与握手身份一致。可选的 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-bilibili` 及 `musicfs-plugin-online --plugin <平台>` 保留独立构建与进程部署能力。SDK 不拥有平台登录、加密、HTTP 请求、Cookie 或平台显示名称。新增内置平台由可信启动代码调用 `onlineplugins.Register` 注册工厂，并向宿主 `pluginconfig.Register` 注册身份、版本、角色和平台；配置或 RPC 不能动态注入代码。外部 Worker 同样需要宿主准入声明和程序摘要。
+在线平台共用一个插件模块维护公共代码。Server 默认装配官方实现，在主进程为每个来源实例创建独立会话，平台选择必须与握手身份一致。可选的 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-bilibili` 及 `musicfs-plugin-online --plugin <平台>` 保留独立构建与进程部署能力。SDK 不拥有平台登录、加密、HTTP 请求、Cookie 或平台显示名称。新增内置平台由可信启动代码调用 `onlineplugins.Register` 注册工厂，并向宿主 `pluginconfig.Register` 注册身份、版本、角色和平台；配置或 RPC 不能动态注入代码。外部 Worker 同样需要宿主准入声明和程序摘要。
 
 ## 内容类型与 CUE 增量
 
@@ -71,7 +71,7 @@ DSP 配置新增 `builtin` 布尔字段，只允许已编译的 `musicfs.dsp.gai
 
 ## 分发与旧配置
 
-默认安装包包含 Server 和兼容工具 `musicfs-plugins` 两个程序，后者默认不启动。`plugins/unified` 保留 `local`、`audio-ffmpeg`、`ncm`、`scraper-local`、`netease`、`qqmusic`、`applemusic`、`storage-sqlite`、`dsp-gain` 九种进程入口。默认内置模式保留各自协议和实例隔离；SQLite 仍是必需组件，DSP 仍按配置启用，不进入普通来源发现列表。新增四类能力没有新增独立程序。
+默认安装包包含 Server 和兼容工具 `musicfs-plugins` 两个程序，后者默认不启动。`plugins/unified` 保留 `local`、`audio-ffmpeg`、`ncm`、`scraper-local`、`netease`、`qqmusic`、`applemusic`、`bilibili`、`storage-sqlite` 九种进程入口。默认内置模式保留各自协议和实例隔离；SQLite 仍是必需组件，音效由播放端执行，不进入普通来源发现列表。新增四类能力没有新增独立程序。
 
 普通插件默认 `execution: builtin`，从编译内目录补齐官方插件，发现不依赖可执行文件。旧配置没有执行模式时也采用内置实现，保留实例 UUID、开关、权限及账号状态。旧路径、参数和摘要可以保留在配置中，但内置模式不会执行这些文件。只有显式 `execution: process` 才走已有可执行文件、参数、摘要验证和进程管理逻辑；未知 ID 不会动态加载到主进程。
 

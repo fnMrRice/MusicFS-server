@@ -22,7 +22,7 @@ import (
 
 func TestMetadataHTTPPrivateJobsCandidatesAndInstances(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	if _, _, err := store.Enqueue(ctx, "other", "843558e1-a158-56ac-834a-baffd12bb5c5", testkit.ScanPlan("843558e1-a158-56ac-834a-baffd12bb5c5"), "metadata-private-source"); err != nil {
 		t.Fatal(err)
@@ -82,7 +82,6 @@ func TestMetadataHTTPPrivateJobsCandidatesAndInstances(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "metadata-private-check")
 		w := httptest.NewRecorder()

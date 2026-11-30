@@ -52,7 +52,7 @@ func TestRemotePlaylistsActualServerConservativeSyncAndDisabledRestart(t *testin
 	var first playlists.SnapshotPage
 	t.Run("explicit-import-and-conservative-sync", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		accountID := authenticatePlaylistFixture(t, c)
 		ref := playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", AccountID: accountID, ExternalID: "91"}
 		created := albumRequest[remoteImported](t, c, "POST", "/remote-playlists", ref, "import-first", 201, "RemotePlaylistImported")
@@ -146,7 +146,7 @@ func TestRemotePlaylistsActualServerConservativeSyncAndDisabledRestart(t *testin
 		}
 		cfg.Plugins[0].Enabled = false
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		path := "/remote-playlists/" + imported.ID
 		current := albumRequest[playlists.RemotePlaylist](t, c, "GET", path, nil, "", 200, "RemotePlaylist")
 		if current.ID != imported.ID || current.Revision != 3 {

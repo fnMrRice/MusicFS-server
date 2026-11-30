@@ -206,7 +206,8 @@ func requireMusicCategory(t *testing.T, page catalog.Page, name string, count in
 
 func (f *packageCatalogFixture) assertPackageSourcesRemainPlayable(t *testing.T, packages []workpackages.Package, tracks map[string]library.Track, albumIDs map[string]string) {
 	t.Helper()
-	otherCookie := f.otherUserCookie(t)
+	otherCookie := *f.cookie
+	otherCookie.Value = "invalid-ticket"
 	for _, imported := range packages {
 		var result struct {
 			Items []workpackages.Package `json:"items"`
@@ -237,8 +238,8 @@ func (f *packageCatalogFixture) assertPackageSourcesRemainPlayable(t *testing.T,
 			}
 			f.call(t, "GET", "/source-tracks/"+id+"/details", nil, "", 200, "SourceTrackDetails", nil)
 			ownerCookie := f.cookie
-			f.cookie = otherCookie
-			f.call(t, "GET", "/source-tracks/"+id, nil, "", 404, "Error", nil)
+			f.cookie = &otherCookie
+			f.call(t, "GET", "/source-tracks/"+id, nil, "", 401, "Error", nil)
 			f.cookie = ownerCookie
 			var session playback.Description
 			f.call(t, "POST", "/playback/sessions", playback.CreateRequest{SourceTrackID: id,

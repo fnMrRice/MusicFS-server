@@ -110,8 +110,8 @@ func (c *Client) ClearMusicAlbumScrapedFields(a0 context.Context, a1 string, a2 
 	return r0, err
 }
 
-func (c *Client) CommitPlayback(a0 context.Context, a1 string, a2 string, a3 string, a4 []uint8, a5 time.Time, a6 string, a7 string, a8 string, a9 string, a10 string) (err error) {
-	err = c.Invoke(a0, "CommitPlayback", []any{a1, a2, a3, a4, a5, a6, a7, a8, a9, a10}, []any{})
+func (c *Client) CommitPlayback(a0 context.Context, a1 string, a2 []uint8, a3 time.Time, a4 string, a5 string, a6 string, a7 string, a8 string) (err error) {
+	err = c.Invoke(a0, "CommitPlayback", []any{a1, a2, a3, a4, a5, a6, a7, a8}, []any{})
 	return err
 }
 

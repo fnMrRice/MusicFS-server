@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 歌单、收藏与播放历史（迁移 045）
+title MusicFS 数据库 · 歌单、收藏与播放历史（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei
@@ -29,7 +29,8 @@ entity "关联平台歌单\nplaylist_links" as playlist_links {
   * instance_id : TEXT
   * account_id : TEXT
   * external_id : TEXT
-  * playlist_id : TEXT [FK]
+    personal_playlist_id : TEXT [FK]
+    catalog_job_id : TEXT [FK]
 }
 entity "待同步曲目\nplaylist_link_additions" as playlist_link_additions {
     id : INTEGER [PK1]
@@ -41,7 +42,6 @@ entity "待同步曲目\nplaylist_link_additions" as playlist_link_additions {
 }
 entity "每日推荐与历史页\nrecommendation_pages" as recommendation_pages {
     id : INTEGER [PK1]
-  * owner_id : TEXT [FK]
   * scope : TEXT
   * server_day : TEXT
   * successful : INTEGER
@@ -88,6 +88,7 @@ entity "远程歌单绑定\nremote_playlists" as remote_playlists {
   * binding_revision : INTEGER
   * revision : INTEGER
   * document : BLOB
+    catalog_job_id : TEXT [FK]
 }
 entity "远程来源资料\nremote_sources" as remote_sources {
     id : TEXT [PK1]
@@ -151,17 +152,15 @@ package "其他领域 · 仅列主键" #FAFAFA {
 entity "曲目资料\nmusic_tracks" as music_tracks <<跨域引用>> #F1F1F1 {
     id : TEXT [PK1]
 }
-entity "用户\nusers" as users <<跨域引用>> #F1F1F1 {
-    id : TEXT [PK1]
 }
-}
-playlist_links --> personal_playlists : "playlist_id / CASCADE"
+playlist_links --> remote_sync_jobs : "catalog_job_id"
+playlist_links --> personal_playlists : "personal_playlist_id / CASCADE"
 playlist_link_additions --> playlist_links : "link_id / CASCADE"
-recommendation_pages --> users : "owner_id / CASCADE"
 music_playlist_entries --> music_tracks : "owner, track_id → owner, id"
 personal_playlist_snapshots --> personal_playlists : "playlist_id"
 playlist_hidden_rules --> personal_playlists : "playlist_id"
 playlist_changes --> personal_playlists : "playlist_id"
+remote_playlists --> remote_sync_jobs : "catalog_job_id"
 remote_playlist_snapshots --> remote_playlists : "playlist_id"
 remote_sync_jobs --> remote_playlists : "playlist_id"
 legend bottom left

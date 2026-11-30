@@ -48,7 +48,7 @@ func cacheAudioProcessor(t *testing.T) (*audioffmpeg.Processor, audioffmpeg.Conf
 
 func processedBytes(t *testing.T, f recoveryFixture, d playback.Description) ([]byte, error) {
 	t.Helper()
-	s, err := f.player.OpenStream(context.Background(), f.who, d.SessionID, d.AttemptID, false)
+	s, err := f.player.OpenStream(context.Background(), d.SessionID, d.AttemptID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func TestProcessedCacheActualAudioReuseSeekAndRestart(t *testing.T) {
 	if err != nil || len(records) != 1 || records[0].Identity.WorkerSHA256 != cfg.WorkerSHA256 || records[0].Size != int64(len(full)) {
 		t.Fatal("complete output was not published with its actual tool identity", err)
 	}
-	seek, err := f.player.Control(ctx, f.who, d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 4000}, "cache-seek-four")
+	seek, err := f.player.Control(ctx, d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 4000}, "cache-seek-four")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestProcessedCacheActualAudioReuseSeekAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Rename(cfg.WorkerPath+".disabled", cfg.WorkerPath) })
-	s, err := f.player.OpenStream(ctx, f.who, seek.SessionID, seek.AttemptID, false)
+	s, err := f.player.OpenStream(ctx, seek.SessionID, seek.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,13 +101,8 @@ func TestProcessedCacheActualAudioReuseSeekAndRestart(t *testing.T) {
 	}
 	changed := f.request
 	changed.Preferences.GainDB = -6
-	gain, err := f.player.Create(ctx, f.who, changed, "cache-gain-create")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data, err := processedBytes(t, f, gain); err == nil || len(data) != 0 {
-		t.Fatal("a different gain reused an unrelated cached result")
-	}
+	_, err = f.player.Create(ctx, changed, "cache-gain-create")
+	recoveryError(t, err, "INVALID_ARGUMENT")
 	f.player.Close()
 	if err = os.Rename(cfg.WorkerPath+".disabled", cfg.WorkerPath); err != nil {
 		t.Fatal(err)
@@ -193,7 +188,7 @@ func TestProcessedCacheActualQuotaAndCancellationDoNotPublishPartial(t *testing.
 	d = f.create(t, "cache-cancel-audio")
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s, err := f.player.OpenStream(streamCtx, f.who, d.SessionID, d.AttemptID, false)
+	s, err := f.player.OpenStream(streamCtx, d.SessionID, d.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +198,7 @@ func TestProcessedCacheActualQuotaAndCancellationDoNotPublishPartial(t *testing.
 		t.Fatal("cancelled processing unexpectedly completed")
 	}
 	assertNoProcessedCache(t, f, root)
-	if err = f.player.Stop(ctx, f.who, d.SessionID); err != nil {
+	if err = f.player.Stop(ctx, d.SessionID); err != nil {
 		t.Fatal(err)
 	}
 }

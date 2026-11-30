@@ -5,27 +5,26 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
 
 // RegisterWorks 注册通用作品资料端点，当前不接受文件路径或作品包导入。
 func (s *Server) RegisterWorks(service *works.Service) {
-	s.Handle("GET /api/v1/content-types", true, false, func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("GET /api/v1/content-types", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": service.ContentTypes()})
 	})
-	s.Handle("GET /api/v1/works", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/works", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := workQuery(r)
 		if err != nil {
 			return err
 		}
 		limit := query.Limit
 		query.Limit++
-		items, err := service.Works(r.Context(), session.User.ID, query)
+		items, err := service.Works(r.Context(), domain.LibraryScope, query)
 		if err != nil {
 			return err
 		}
@@ -36,7 +35,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items, "nextAfter": next})
 	})
-	s.Handle("POST /api/v1/works", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/works", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ContentType *string `json:"contentType"`
 			workFieldsInput
@@ -48,7 +47,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		if input.ContentType == nil || !input.valid() {
 			return invalidWorkInput()
 		}
-		result, err := service.CreateWork(r.Context(), session.User.ID, works.CreateRequest{
+		result, err := service.CreateWork(r.Context(), domain.LibraryScope, works.CreateRequest{
 			ContentType: *input.ContentType, Title: *input.Title, Description: *input.Description,
 			ShowInTrackList: *input.ShowInTrackList,
 			ExternalIDs:     *input.ExternalIDs, Credits: *input.Credits, Tags: *input.Tags,
@@ -58,17 +57,17 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusCreated, result)
 	})
-	s.Handle("GET /api/v1/works/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/works/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()
 		}
-		result, err := service.Work(r.Context(), session.User.ID, r.PathValue("id"))
+		result, err := service.Work(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("PUT /api/v1/works/{id}", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/works/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`
 			workFieldsInput
@@ -80,7 +79,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		if input.ExpectedRevision == nil || !input.valid() {
 			return invalidWorkInput()
 		}
-		result, err := service.UpdateWork(r.Context(), session.User.ID, r.PathValue("id"), works.UpdateRequest{
+		result, err := service.UpdateWork(r.Context(), domain.LibraryScope, r.PathValue("id"), works.UpdateRequest{
 			ExpectedRevision: *input.ExpectedRevision, Title: *input.Title, Description: *input.Description,
 			ShowInTrackList: *input.ShowInTrackList,
 			ExternalIDs:     *input.ExternalIDs, Credits: *input.Credits, Tags: *input.Tags,

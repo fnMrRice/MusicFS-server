@@ -114,7 +114,7 @@ func TestOriginalMP3AndNCMReportActualMetadata(t *testing.T) {
 func createOriginalMetadataPlayback(t *testing.T, name string, payload []byte, processor *audioffmpeg.Processor, decoder *ncmdecoder.Processor) playback.OutputProfile {
 	t.Helper()
 	f := metadataPlaybackFixture(t, name, payload, processor, decoder)
-	description, err := f.player.Create(t.Context(), f.who, f.request, "original-metadata-create")
+	description, err := f.player.Create(t.Context(), f.request, "original-metadata-create")
 	if err != nil || description.DeliveryMode != "proxy" {
 		t.Fatalf("metadata probing changed original playback: %+v %v", description, err)
 	}
@@ -123,7 +123,7 @@ func createOriginalMetadataPlayback(t *testing.T, name string, payload []byte, p
 		t.Fatal(err)
 	}
 	testkit.ValidateHTTP(t, "Playback", raw)
-	stream, err := f.player.OpenStream(t.Context(), f.who, description.SessionID, description.AttemptID, false)
+	stream, err := f.player.OpenStream(t.Context(), description.SessionID, description.AttemptID, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func createOriginalMetadataPlayback(t *testing.T, name string, payload []byte, p
 
 func metadataPlaybackFixture(t *testing.T, name string, payload []byte, processor *audioffmpeg.Processor, decoder *ncmdecoder.Processor) recoveryFixture {
 	t.Helper()
-	old, repo, who, request, oldPath := playbackService(t)
+	old, repo, request, oldPath := playbackService(t)
 	old.Close()
 	root := filepath.Dir(oldPath)
 	if err := os.WriteFile(filepath.Join(root, name), payload, 0600); err != nil {
@@ -158,7 +158,7 @@ func metadataPlaybackFixture(t *testing.T, name string, payload []byte, processo
 	if filepath.Ext(name) == ".ncm" {
 		container = "ncm"
 	}
-	if _, _, err := repo.Enqueue(t.Context(), who.User.ID, "root", testkit.ScanPlan("root"), "metadata-fixture-scan"); err != nil {
+	if _, _, err := repo.Enqueue(t.Context(), "admin", "root", testkit.ScanPlan("root"), "metadata-fixture-scan"); err != nil {
 		t.Fatal(err)
 	}
 	job, err := repo.Claim(t.Context())
@@ -174,7 +174,7 @@ func metadataPlaybackFixture(t *testing.T, name string, payload []byte, processo
 	if err := repo.Finish(t.Context(), job, 1, nil); err != nil {
 		t.Fatal(err)
 	}
-	page, err := repo.ListTracks(t.Context(), who.User.ID, "root", "", 50)
+	page, err := repo.ListTracks(t.Context(), "admin", "root", "", 50)
 	if err != nil {
 		t.Fatal("metadata source not published", err)
 	}
@@ -194,5 +194,5 @@ func metadataPlaybackFixture(t *testing.T, name string, payload []byte, processo
 		t.Fatal(err)
 	}
 	t.Cleanup(player.Close)
-	return recoveryFixture{player: player, repo: repo, who: who, request: request, path: filepath.Join(root, name)}
+	return recoveryFixture{player: player, repo: repo, request: request, path: filepath.Join(root, name)}
 }

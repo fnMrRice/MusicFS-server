@@ -13,7 +13,7 @@ import (
 func TestMergeTracksInAlbumRequiresRevisionAndReplays(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
 	server.RegisterMusicLibrary(store)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	album, err := store.SaveMusicAlbum(t.Context(), "admin", "", 0, music.AlbumFields{Name: "Album"}, "create-manual-merge-album")
 	if err != nil {
 		t.Fatal(err)
@@ -44,11 +44,10 @@ func TestMergeTracksInAlbumRequiresRevisionAndReplays(t *testing.T) {
 		}
 		r := httptest.NewRequest("POST", "/api/v1/library/albums/"+album.ID+"/merge-tracks", bytes.NewReader(raw))
 		r.AddCookie(cookie)
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

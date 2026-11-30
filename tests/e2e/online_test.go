@@ -50,7 +50,7 @@ func TestOnlineActualServerRequiresPlatformLoginAndDisabledRestart(t *testing.T)
 	var resolvedID string
 	t.Run("authenticated-source-scope", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		instances := albumRequest[struct {
 			Items []onlinehost.Instance `json:"items"`
 		}](t, c, "GET", "/online-instances", nil, "", 200, "OnlineInstances")
@@ -150,7 +150,7 @@ func TestOnlineActualServerRequiresPlatformLoginAndDisabledRestart(t *testing.T)
 			cfg.Plugins[i].Enabled = false
 		}
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		code, raw, _ := c.request(t, "GET", "/api/v1/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/search?q=Synthetic", nil, "")
 		if code != 503 {
 			t.Fatalf("disabled provider was used: %d %s", code, raw)

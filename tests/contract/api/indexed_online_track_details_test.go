@@ -69,7 +69,7 @@ func TestIndexedOnlineTrackDetailsRouteAndFailures(t *testing.T) {
 	source, other := publish("admin"), publish("other")
 	server, _ := testServer()
 	server.RegisterLibrary(lib)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	get := func(id string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/source-tracks/"+id+"/details", nil)
 		req.AddCookie(cookie)

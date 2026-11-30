@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/core/lifecycle"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -22,7 +21,7 @@ type controlHub struct {
 	mu          sync.Mutex
 	wait        sync.WaitGroup
 	closing     bool
-	connections map[*controlConnection]string
+	connections map[*controlConnection]struct{}
 	plugins     *plugincontrol.Manager
 	lifecycle   *lifecycle.Manager
 	tasks       tasksAPI
@@ -32,8 +31,6 @@ type controlConnection struct {
 	server    *Server
 	conn      *websocket.Conn
 	request   *http.Request
-	session   auth.Session
-	csrf      string
 	ctx       context.Context
 	cancel    context.CancelFunc
 	out       chan any
@@ -68,7 +65,7 @@ func (s *Server) CloseControl() {
 // WaitControl 等待取消后的控制命令退出；调用方必须先调用 CloseControl。
 func (s *Server) WaitControl() { s.control.wait.Wait() }
 
-func (s *Server) openControl(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+func (s *Server) openControl(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.RawQuery != "" || !s.options.Auth.OriginAllowed(r.Header.Get("Origin")) {
 		return domain.Fail("ACCESS_DENIED", "Control origin or URL is not allowed")
 	}
@@ -77,21 +74,15 @@ func (s *Server) openControl(w http.ResponseWriter, r *http.Request, session aut
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	c := &controlConnection{server: s, request: r, session: session, ctx: ctx, cancel: cancel,
+	c := &controlConnection{server: s, request: r, ctx: ctx, cancel: cancel,
 		out: make(chan any, 32), jobs: make(chan controlRequest, 8), leaseJobs: make(chan controlRequest, 8),
 		pending: map[string]bool{}, activity: map[string]struct{}{}, taskWake: make(chan struct{}, 1)}
 	s.control.mu.Lock()
-	count := 0
-	for _, id := range s.control.connections {
-		if id == session.ID {
-			count++
-		}
-	}
-	if s.control.closing || count >= 8 {
+	if s.control.closing || len(s.control.connections) >= 8 {
 		s.control.mu.Unlock()
 		return domain.Fail("RATE_LIMITED", "Control connections are unavailable")
 	}
-	s.control.connections[c] = session.ID
+	s.control.connections[c] = struct{}{}
 	s.control.wait.Add(1)
 	s.control.mu.Unlock()
 	defer func() {
@@ -141,31 +132,13 @@ func (c *controlConnection) authenticate() bool {
 	defer cancel()
 	kind, data, err := c.conn.Read(ctx)
 	var message struct {
-		Type      string `json:"type"`
-		CSRFToken string `json:"csrfToken"`
+		Type string `json:"type"`
 	}
 	if err != nil {
 		return false
 	}
-	if kind != websocket.MessageText || !controlDecode(data, &message) || message.Type != "auth" ||
-		c.server.options.Auth.CheckMutation(c.session, c.request.Header.Get("Origin"), message.CSRFToken) != nil {
+	if kind != websocket.MessageText || !controlDecode(data, &message) || message.Type != "auth" {
 		_ = c.conn.Close(websocket.StatusPolicyViolation, "Invalid control authentication")
-		return false
-	}
-	c.csrf = message.CSRFToken
-	return c.authorized()
-}
-
-func (c *controlConnection) authorized() bool {
-	ctx, cancel := context.WithTimeout(c.ctx, c.server.options.ControlTimeout)
-	defer cancel()
-	cookie, err := c.request.Cookie(CookieName)
-	if err != nil {
-		return false
-	}
-	session, err := c.server.options.Auth.Authenticate(ctx, cookie.Value)
-	if err != nil || session.ID != c.session.ID || session.User != c.session.User || c.server.options.Auth.CheckMutation(session, c.request.Header.Get("Origin"), c.csrf) != nil {
-		_ = c.conn.Close(websocket.StatusPolicyViolation, "Authentication required")
 		return false
 	}
 	return true

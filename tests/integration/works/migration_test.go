@@ -53,8 +53,8 @@ func TestWorkMigrationUpgradesExistingDatabaseAndPreservesBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	var role string
-	if err = store.DB.QueryRowContext(t.Context(), "SELECT role FROM users WHERE id='existing-user'").Scan(&role); err != nil || role != "member" {
+	var count int
+	if err = store.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name='users'").Scan(&count); err != nil || count != 0 {
 		t.Fatal("migration changed existing data", err)
 	}
 	var version int

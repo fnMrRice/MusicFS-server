@@ -42,7 +42,7 @@ func fingerprintTestIdentity() fingerprint.Identity {
 // cancellation deterministic. Actual external tools are covered by server E2E.
 func TestFingerprintHTTPAuthorizationRangesIdempotencyAndCancel(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	source := hashHTTPSource{}
 	publish := func(owner, provider string) identification.HashTarget {
@@ -117,7 +117,6 @@ func TestFingerprintHTTPAuthorizationRangesIdempotencyAndCancel(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -141,7 +140,7 @@ func TestFingerprintHTTPAuthorizationRangesIdempotencyAndCancel(t *testing.T) {
 		mutate          func(*http.Request)
 	}{
 		{"anonymous", valid, "fingerprint-key", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, "fingerprint-key", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, "fingerprint-key", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, "fingerprint-key", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"missing", `{}`, "fingerprint-key", 400, nil}, {"null", `null`, "fingerprint-key", 400, nil},
 		{"missing-start", `{"durationMs":10000}`, "fingerprint-key", 400, nil}, {"null-start", `{"startMs":null,"durationMs":10000}`, "fingerprint-key", 400, nil},
@@ -211,7 +210,7 @@ func TestFingerprintHTTPAuthorizationRangesIdempotencyAndCancel(t *testing.T) {
 	if w = request("POST", jobPath+"/cancel", `{"force":true}`, "", nil); w.Code != 400 {
 		t.Fatal("cancel accepted force")
 	}
-	if w = request("POST", jobPath+"/cancel", `{}`, "", func(r *http.Request) { r.Header.Del("X-CSRF-Token") }); w.Code != 403 {
+	if w = request("POST", jobPath+"/cancel", `{}`, "", func(r *http.Request) { r.Header.Del("Origin") }); w.Code != 403 {
 		t.Fatal("cancel missed CSRF")
 	}
 	var previous identification.FingerprintJob
@@ -238,7 +237,7 @@ func TestFingerprintHTTPAuthorizationRangesIdempotencyAndCancel(t *testing.T) {
 
 func TestFingerprintHTTPDisabled(t *testing.T) {
 	server, _, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	server.RegisterFingerprinting(nil)
 	for _, tc := range []struct{ method, path, body string }{
 		{"POST", "/source-tracks/absent/fingerprint-jobs", `{"startMs":0,"durationMs":10000}`},
@@ -248,7 +247,6 @@ func TestFingerprintHTTPDisabled(t *testing.T) {
 		r := httptest.NewRequest(tc.method, "/api/v1"+tc.path, strings.NewReader(tc.body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

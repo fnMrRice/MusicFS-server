@@ -96,7 +96,7 @@ func TestOriginalFLACMetadataWithoutProbeAndInvalidStructure(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := metadataPlaybackFixture(t, "broken.flac", test.edit(bytes.Clone(payload)), nil, nil)
-			_, err := f.player.Create(t.Context(), f.who, f.request, "flac-invalid-structure")
+			_, err := f.player.Create(t.Context(), f.request, "flac-invalid-structure")
 			recoveryError(t, err, "UNSUPPORTED")
 		})
 	}
@@ -123,11 +123,10 @@ func TestOriginalFLACMultichannelMetadataAndRequiredConversion(t *testing.T) {
 	}
 	processor = flacTestProcessor(t, "5.1")
 	f := metadataPlaybackFixture(t, "source.flac", flacTestPayload(t), processor, nil)
-	f.request.Preferences.DSPExecution = "server"
 	f.request.Capabilities.Formats = append(f.request.Capabilities.Formats, playback.Format{MIME: `audio/webm; codecs="opus"`, CanPlay: "probably"})
 	description := f.create(t, "flac-required-channel-conversion")
-	if description.DeliveryMode != "processed" || description.OutputProfile.Channels != 6 || description.OutputProfile.Codec == nil || *description.OutputProfile.Codec != "opus" {
-		t.Fatal("client FLAC support bypassed required channel conversion", description)
+	if description.DeliveryMode != "proxy" || description.OutputProfile.Channels != 2 || description.OutputProfile.Codec == nil || *description.OutputProfile.Codec != "flac" {
+		t.Fatal("configured output layout changed original FLAC", description)
 	}
 }
 
@@ -156,7 +155,7 @@ func flacTestPayload(t *testing.T) []byte {
 func assertOriginalFLACRanges(t *testing.T, f recoveryFixture, description playback.Description, expected []byte) {
 	t.Helper()
 	for _, ranged := range []bool{false, true} {
-		stream, err := f.player.OpenStream(t.Context(), f.who, description.SessionID, description.AttemptID, false)
+		stream, err := f.player.OpenStream(t.Context(), description.SessionID, description.AttemptID, false)
 		if err != nil {
 			t.Fatal(err)
 		}

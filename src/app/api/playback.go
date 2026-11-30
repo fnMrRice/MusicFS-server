@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/stream"
@@ -14,8 +13,8 @@ import (
 func (s *Server) RegisterPlayback(service *playback.Service) {
 	s.registerTimeline(service)
 	s.registerDownloadDirectory(service)
-	s.Handle("POST /api/v1/playback/sessions/{id}/keepalive", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		expiry, err := service.KeepAlive(r.Context(), a, r.PathValue("id"))
+	s.Handle("POST /api/v1/playback/sessions/{id}/keepalive", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		expiry, err := service.KeepAlive(r.Context(), r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -23,53 +22,53 @@ func (s *Server) RegisterPlayback(service *playback.Service) {
 			ExpiresAt time.Time `json:"expiresAt"`
 		}{expiry})
 	})
-	s.Handle("GET /api/v1/playback/sessions/{id}/attempts/{attempt}/output-profile", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		profile, err := service.AttemptOutputProfile(r.Context(), a, r.PathValue("id"), r.PathValue("attempt"))
+	s.Handle("GET /api/v1/playback/sessions/{id}/attempts/{attempt}/output-profile", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		profile, err := service.AttemptOutputProfile(r.Context(), r.PathValue("id"), r.PathValue("attempt"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, profile)
 	})
-	s.Handle("DELETE /api/v1/source-tracks/{sourceId}/downloads/{versionId}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		if err := service.DeleteOnlineDownload(r.Context(), a.User.ID, r.PathValue("sourceId"), r.PathValue("versionId")); err != nil {
+	s.Handle("DELETE /api/v1/source-tracks/{sourceId}/downloads/{versionId}", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		if err := service.DeleteOnlineDownload(r.Context(), domain.LibraryScope, r.PathValue("sourceId"), r.PathValue("versionId")); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
-	s.Handle("POST /api/v1/playback/sessions", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/playback/sessions", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		request, err := decodeCreate(w, r)
 		if err != nil {
 			return err
 		}
-		d, err := service.Create(r.Context(), a, request, r.Header.Get("Idempotency-Key"))
+		d, err := service.Create(r.Context(), request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, d)
 	})
-	s.Handle("DELETE /api/v1/playback/sessions/{id}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		if err := service.Stop(r.Context(), a, r.PathValue("id")); err != nil {
+	s.Handle("DELETE /api/v1/playback/sessions/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		if err := service.Stop(r.Context(), r.PathValue("id")); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
 	for _, operation := range []string{"seek", "recover"} {
-		s.Handle("POST /api/v1/playback/sessions/{id}/"+operation, true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+		s.Handle("POST /api/v1/playback/sessions/{id}/"+operation, true, true, func(w http.ResponseWriter, r *http.Request) error {
 			request, err := decodeControl(w, r, operation)
 			if err != nil {
 				return err
 			}
-			d, err := service.Control(r.Context(), a, r.PathValue("id"), operation, request, r.Header.Get("Idempotency-Key"))
+			d, err := service.Control(r.Context(), r.PathValue("id"), operation, request, r.Header.Get("Idempotency-Key"))
 			if err != nil {
 				return err
 			}
 			return WriteJSON(w, http.StatusOK, d)
 		})
 	}
-	s.HandleStream("GET /api/v1/playback/sessions/{id}/attempts/{attempt}/stream", func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		media, err := service.OpenStream(r.Context(), a, r.PathValue("id"), r.PathValue("attempt"), r.Method == http.MethodHead)
+	s.HandleStream("GET /api/v1/playback/sessions/{id}/attempts/{attempt}/stream", func(w http.ResponseWriter, r *http.Request) error {
+		media, err := service.OpenStream(r.Context(), r.PathValue("id"), r.PathValue("attempt"), r.Method == http.MethodHead)
 		if err != nil {
 			return err
 		}
@@ -140,9 +139,10 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 	}
 	request.TrackID, request.ForcedSourceID = wire.TrackID, wire.ForcedSourceID
 	request.SourceTrackID, request.Preferences = wire.SourceTrackID, *wire.Preferences
-	if execution := request.Preferences.DSPExecution; execution != "" && execution != "server" && execution != "client" {
-		return request, domain.Fail("INVALID_ARGUMENT", "DSP execution must be server or client")
+	if execution := request.Preferences.DSPExecution; (execution != "" && execution != "client") || request.Preferences.GainDB != 0 {
+		return request, domain.Fail("INVALID_ARGUMENT", "Audio effects run on the playback client")
 	}
+	request.Preferences.DSPExecution = "client"
 	caps := wire.Capabilities
 	switch {
 	case string(caps.HTMLAudio) == "true" && caps.NativeHTTP == nil:

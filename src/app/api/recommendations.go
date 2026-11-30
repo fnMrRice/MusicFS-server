@@ -5,13 +5,12 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
 )
 
 func (s *Server) RegisterRecommendations(service *recommendations.Service) {
-	s.Handle("GET /api/v1/recommendations", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/recommendations", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid recommendation query")
@@ -48,7 +47,7 @@ func (s *Server) RegisterRecommendations(service *recommendations.Service) {
 		if history > 0 && refresh {
 			return domain.Fail("INVALID_ARGUMENT", "Historical recommendations cannot be refreshed")
 		}
-		result, err := service.Page(r.Context(), session.User.ID, recommendations.Request{InstanceIDs: query["instanceId"], Limit: limit, Refresh: refresh, History: history})
+		result, err := service.Page(r.Context(), domain.LibraryScope, recommendations.Request{InstanceIDs: query["instanceId"], Limit: limit, Refresh: refresh, History: history})
 		if err != nil {
 			return err
 		}

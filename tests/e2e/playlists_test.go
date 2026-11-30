@@ -49,7 +49,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 	complete := false
 	t.Run("compose-and-confirm-hidden-intent", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		accountID := authenticatePlaylistFixture(t, c)
 		tracks := scanNCM(t, c)
 		for _, name := range []string{"a.wav", "b.wav", "c.wav"} {
@@ -121,7 +121,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 		}
 		cfg.Plugins[1].Enabled = false
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		path := "/playlists/" + parent.ID
 		restored := albumRequest[playlists.Playlist](t, c, "GET", path, nil, "", 200, "Playlist")
 		if restored.RuleRevision != 2 || restored.HideRevision != 2 {

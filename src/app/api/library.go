@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 )
@@ -14,28 +13,28 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 	s.registerTrackSelection(service)
 	s.registerRecordingCovers(service)
 	s.registerRootStatistics(service)
-	s.Handle("GET /api/v1/source-tracks/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/source-tracks/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		// 显式来源引用不受普通音乐浏览范围影响，仍按当前账号验证所有者。
-		track, err := service.Track(r.Context(), session.User.ID, r.PathValue("id"))
+		track, err := service.Track(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, track)
 	})
-	s.Handle("GET /api/v1/source-tracks/{id}/details", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		details, err := service.Details(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/source-tracks/{id}/details", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		details, err := service.Details(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, details)
 	})
-	s.Handle("GET /api/v1/provider-instances", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/provider-instances", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, http.StatusOK, struct {
 			Items []library.Provider `json:"items"`
-		}{service.Providers(r.Context(), session.User.ID)})
+		}{service.Providers(r.Context(), domain.LibraryScope)})
 	})
-	s.Handle("GET /api/v1/provider-instances/{id}/scan-status", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		status, err := service.ScanStatus(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/provider-instances/{id}/scan-status", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		status, err := service.ScanStatus(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -46,7 +45,7 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, status)
 	})
-	s.Handle("POST /api/v1/provider-instances/{id}/scan-jobs", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/provider-instances/{id}/scan-jobs", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var request struct {
 			Mode           string                     `json:"mode"`
 			SchemaRevision string                     `json:"schemaRevision"`
@@ -60,7 +59,7 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 			return domain.Fail("INVALID_ARGUMENT", "Scan mode, schema revision, roots and options are required")
 		}
 		input := library.ScanInput{Mode: request.Mode, SchemaRevision: request.SchemaRevision, RootIDs: request.RootIDs, Options: request.Options.ImportOverrides, RefreshMetadata: request.Options.RefreshMetadata}
-		job, merged, err := service.Scan(r.Context(), session.User.ID, r.PathValue("id"), input, r.Header.Get("Idempotency-Key"))
+		job, merged, err := service.Scan(r.Context(), domain.LibraryScope, r.PathValue("id"), input, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
@@ -69,8 +68,8 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 			Merged bool   `json:"merged"`
 		}{job.ID, merged})
 	})
-	s.Handle("GET /api/v1/scan-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		job, err := service.Job(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/scan-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		job, err := service.Job(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -81,7 +80,7 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, job)
 	})
-	s.Handle("GET /api/v1/source-tracks", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/source-tracks", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query := r.URL.Query()
 		limit := 50
 		if values, exists := query["limit"]; exists {
@@ -107,7 +106,7 @@ func (s *Server) RegisterLibrary(service *library.Service) {
 		if groupBy == "recording" {
 			list = service.ListGrouped
 		}
-		page, err := list(r.Context(), session.User.ID, query.Get("providerInstanceId"), query.Get("cursor"), limit)
+		page, err := list(r.Context(), domain.LibraryScope, query.Get("providerInstanceId"), query.Get("cursor"), limit)
 		if err != nil {
 			return err
 		}

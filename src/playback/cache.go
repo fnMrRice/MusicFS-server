@@ -22,11 +22,11 @@ type cacheScope struct {
 func (s *Service) cacheScope(a *session) cacheScope {
 	tool := a.processor.RuntimeIdentity(decodePlanOutput(a.decodeOutput))
 	return cacheScope{
-		auth:  processedcache.Authorization{Owner: a.user, AuthID: a.owner, SessionID: a.description.SessionID, AttemptID: a.description.AttemptID},
+		auth:  processedcache.Authorization{SessionID: a.description.SessionID, AttemptID: a.description.AttemptID},
 		track: a.track,
-		identity: processedcache.Identity{Owner: a.user, ProviderID: a.track.ProviderID, SourceTrackID: a.track.ID, AssetID: a.track.AssetID, Version: a.track.Version, PluginID: a.processor.AudioDecoder().PluginID,
+		identity: processedcache.Identity{ProviderID: a.track.ProviderID, SourceTrackID: a.track.ID, AssetID: a.track.AssetID, Version: a.track.Version, PluginID: a.processor.AudioDecoder().PluginID,
 			InputSHA256: strings.Trim(a.etag, "\""), WorkerSHA256: tool.WorkerSHA256, DecoderSHA256: tool.DecoderSHA256, PluginVersion: tool.PluginVersion,
-			PipelineRevision: tool.PipelineRevision, Profile: a.description.OutputProfile.ID, GainDB: a.gain, PositionMs: a.description.PositionOriginMs},
+			PipelineRevision: tool.PipelineRevision, Profile: a.description.OutputProfile.ID, PositionMs: a.description.PositionOriginMs},
 	}
 }
 
@@ -86,7 +86,7 @@ func (s *Service) processCached(stream *Stream, scope cacheScope, output io.Writ
 // A completed cache never substitutes for a fresh provider grant. The source
 // lease already held by the session prevents managed writeback during playback.
 func (s *Service) checkCacheSource(ctx context.Context, scope cacheScope) error {
-	track, err := s.library.Track(ctx, scope.auth.Owner, scope.track.ID)
+	track, err := s.library.Track(ctx, domain.LibraryScope, scope.track.ID)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Service) checkCacheSource(ctx context.Context, scope cacheScope) error 
 // transaction checks current auth, source asset and playback attempt again.
 func (s *Service) authorizeCacheLocked(ctx context.Context, scope cacheScope, r processedcache.Record, publish bool) error {
 	a := s.sessions[scope.auth.SessionID]
-	if s.ctx.Err() != nil || ctx.Err() != nil || a == nil || a.owner != scope.auth.AuthID || a.description.AttemptID != scope.auth.AttemptID || s.cacheScope(a).identity != scope.identity {
+	if s.ctx.Err() != nil || ctx.Err() != nil || a == nil || a.description.AttemptID != scope.auth.AttemptID || s.cacheScope(a).identity != scope.identity {
 		return domain.Fail("CONFLICT", "Processing cache attempt changed")
 	}
 	repo := s.repo.(processedcache.Repository)
@@ -122,7 +122,7 @@ func (s *Service) authorizeCacheLocked(ctx context.Context, scope cacheScope, r 
 
 func (s *Service) attachCachePinLocked(scope cacheScope, pin *processedcache.Pin) {
 	a := s.sessions[scope.auth.SessionID]
-	if a == nil || a.owner != scope.auth.AuthID || a.description.AttemptID != scope.auth.AttemptID {
+	if a == nil || a.description.AttemptID != scope.auth.AttemptID {
 		pin.Close()
 		return
 	}

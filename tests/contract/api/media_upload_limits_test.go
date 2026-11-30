@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 )
 
 type mediaDeadlineRecorder struct {
@@ -31,9 +30,9 @@ func (w *mediaDeadlineRecorder) SetWriteDeadline(value time.Time) error {
 
 func TestMediaDeliveryDeadlineAndCleanup(t *testing.T) {
 	server, _ := testServer()
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	var deadline time.Time
-	server.HandleMediaDelivery("GET /api/v1/media-budget", func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	server.HandleMediaDelivery("GET /api/v1/media-budget", func(w http.ResponseWriter, r *http.Request) error {
 		deadline, _ = r.Context().Deadline()
 		w.WriteHeader(http.StatusNoContent)
 		return nil
@@ -59,10 +58,10 @@ func TestMediaDeliveryDeadlineAndCleanup(t *testing.T) {
 // The ordinary control route must keep its original 64 KiB JSON/body budget.
 func TestMediaUploadDedicatedBudgetAuthorizationAndDeadlineCleanup(t *testing.T) {
 	server, _ := testServer()
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	var received int64
 	var deadline time.Time
-	handler := func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	handler := func(w http.ResponseWriter, r *http.Request) error {
 		deadline, _ = r.Context().Deadline()
 		n, err := io.Copy(io.Discard, r.Body)
 		received = n
@@ -80,7 +79,6 @@ func TestMediaUploadDedicatedBudgetAuthorizationAndDeadlineCleanup(t *testing.T)
 		r.ContentLength = length
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		if mutate != nil {
 			mutate(r)
 		}
@@ -109,7 +107,7 @@ func TestMediaUploadDedicatedBudgetAuthorizationAndDeadlineCleanup(t *testing.T)
 	if w.Code != 400 || received != api.MaxMediaUploadBytes {
 		t.Fatal("chunked upload bypassed the maximum")
 	}
-	for _, mutate := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
+	for _, mutate := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("Origin") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
 		received = -1
 		w = request("/upload-budget", strings.NewReader("private body"), 12, mutate)
 		if w.Code != 401 && w.Code != 403 || received != -1 {

@@ -87,12 +87,12 @@ func newPackageHTTP(t *testing.T) *packageHTTPFixture {
 		t.Fatal(err)
 	}
 	server.RegisterWorks(works.New(store, registry))
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	work, err := store.CreateWork(ctx, "admin", works.CreateRequest{ContentType: "asmr", Title: "雨夜音声"}, "package-work-create")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &packageHTTPFixture{server, store, service, cookie, session.CSRFToken, root, work.ID}
+	return &packageHTTPFixture{server, store, service, cookie, origin, root, work.ID}
 }
 
 func (f *packageHTTPFixture) request(t *testing.T, method, suffix string, body any, key string, change func(*http.Request)) *httptest.ResponseRecorder {
@@ -104,7 +104,7 @@ func (f *packageHTTPFixture) request(t *testing.T, method, suffix string, body a
 	r := httptest.NewRequest(method, "/api/v1/works/"+f.workID+suffix, bytes.NewReader(raw))
 	r.AddCookie(f.cookie)
 	r.Header.Set("Origin", origin)
-	r.Header.Set("X-CSRF-Token", f.csrf)
+	r.Header.Set("Origin", f.csrf)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Idempotency-Key", key)
 	if change != nil {
@@ -236,7 +236,7 @@ func TestWorkPackagesHTTPRejectsChangedPreviewAndUnauthorizedAccess(t *testing.T
 	if w.Code != 400 {
 		t.Fatal("traversal accepted", w.Code)
 	}
-	w = f.request(t, "POST", "/packages", map[string]string{"previewId": preview.ID}, "no-csrf-package", func(r *http.Request) { r.Header.Del("X-CSRF-Token") })
+	w = f.request(t, "POST", "/packages", map[string]string{"previewId": preview.ID}, "no-csrf-package", func(r *http.Request) { r.Header.Del("Origin") })
 	if w.Code != 403 {
 		t.Fatal("missing CSRF accepted", w.Code)
 	}

@@ -6,12 +6,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
 
-func (s *Service) Control(ctx context.Context, who auth.Session, id, operation string, r ControlRequest, key string) (Description, error) {
+func (s *Service) Control(ctx context.Context, id, operation string, r ControlRequest, key string) (Description, error) {
 	applied := false
 	defer func() {
 		if applied {
@@ -32,10 +31,7 @@ func (s *Service) Control(ctx context.Context, who auth.Session, id, operation s
 	if s.ctx.Err() != nil {
 		return Description{}, domain.Fail("TEMPORARY_FAILURE", "Server is draining")
 	}
-	if err := s.liveAuth(ctx, who); err != nil {
-		return Description{}, err
-	}
-	a, err := s.find(who, id)
+	a, err := s.find(id)
 	if err != nil {
 		return Description{}, err
 	}
@@ -44,7 +40,7 @@ func (s *Service) Control(ctx context.Context, who auth.Session, id, operation s
 	}
 	route := "playback/" + id + "/" + operation
 	digest := requestDigest(r)
-	prior, err := s.repo.Result(ctx, who.ID, route, key, digest)
+	prior, err := s.repo.Result(ctx, domain.LibraryScope, route, key, digest)
 	if err != nil {
 		return Description{}, err
 	}
@@ -76,7 +72,7 @@ func (s *Service) Control(ctx context.Context, who auth.Session, id, operation s
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, a.recovery.Deadline())
 		defer cancel()
-		current, err := s.library.Track(ctx, a.user, a.track.ID)
+		current, err := s.library.Track(ctx, domain.LibraryScope, a.track.ID)
 		if err != nil {
 			return Description{}, err
 		}
@@ -98,9 +94,9 @@ func (s *Service) Control(ctx context.Context, who auth.Session, id, operation s
 		if storageErr != nil {
 			return Description{}, storageErr
 		}
-		err = repo.CommitRecovery(ctx, timeline.Commit{SessionID: id, AuthID: a.owner, Owner: a.user, PreviousAttemptID: r.AttemptID, Check: timeline.Check{From: target(a.track), To: target(a.track), PositionMs: r.PositionMs}, Continue: true, Description: raw, Result: raw, ExpiresAt: d.ExpiresAt, Route: route, Key: key, Digest: digest})
+		err = repo.CommitRecovery(ctx, timeline.Commit{SessionID: id, Owner: domain.LibraryScope, PreviousAttemptID: r.AttemptID, Check: timeline.Check{From: target(a.track), To: target(a.track), PositionMs: r.PositionMs}, Continue: true, Description: raw, Result: raw, ExpiresAt: d.ExpiresAt, Route: route, Key: key, Digest: digest})
 	} else {
-		err = s.repo.CommitPlayback(ctx, id, a.owner, a.user, raw, d.ExpiresAt, route, key, digest, "", "")
+		err = s.repo.CommitPlayback(ctx, id, raw, d.ExpiresAt, route, key, digest, "", "")
 	}
 	if err != nil {
 		return Description{}, err

@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
@@ -25,7 +24,7 @@ type mediaAPI interface {
 func (s *Server) RegisterMedia(service mediaAPI) {
 	derived := derivedMedia(service)
 	s.registerDerivedMedia(derived)
-	s.HandleMediaUpload("POST /api/v1/media", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.HandleMediaUpload("POST /api/v1/media", func(w http.ResponseWriter, r *http.Request) error {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid media parameters")
@@ -41,16 +40,16 @@ func (s *Server) RegisterMedia(service mediaAPI) {
 		if _, _, err := mime.ParseMediaType(declared); err != nil {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid media Content-Type")
 		}
-		object, err := service.Upload(r.Context(), session.User.ID, metadata, declared, r.Header.Get("Idempotency-Key"), r.Body)
+		object, err := service.Upload(r.Context(), domain.LibraryScope, metadata, declared, r.Header.Get("Idempotency-Key"), r.Body)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, object)
 	})
-	s.Handle("GET /api/v1/media/{id}/info", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		object, err := service.ContentObject(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/media/{id}/info", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		object, err := service.ContentObject(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if mediaNotFound(err) && derived != nil {
-			o, e := derived.DerivedObject(r.Context(), session.User.ID, r.PathValue("id"))
+			o, e := derived.DerivedObject(r.Context(), domain.LibraryScope, r.PathValue("id"))
 			if e != nil {
 				return e
 			}
@@ -61,10 +60,10 @@ func (s *Server) RegisterMedia(service mediaAPI) {
 		}
 		return WriteJSON(w, http.StatusOK, object)
 	})
-	s.HandleMediaDelivery("GET /api/v1/media/{id}", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		object, body, err := service.Open(r.Context(), session.User.ID, r.PathValue("id"))
+	s.HandleMediaDelivery("GET /api/v1/media/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		object, body, err := service.Open(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if mediaNotFound(err) && derived != nil {
-			return deliverDerived(w, r, session, derived)
+			return deliverDerived(w, r, derived)
 		}
 		if err != nil {
 			return err
@@ -82,14 +81,14 @@ func (s *Server) RegisterMedia(service mediaAPI) {
 		_, err = io.CopyN(w, body, object.Size)
 		return err
 	})
-	s.Handle("GET /api/v1/source-tracks/{id}/media-selection", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		selection, err := service.ContentSelection(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/source-tracks/{id}/media-selection", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		selection, err := service.ContentSelection(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, selection)
 	})
-	s.Handle("PUT /api/v1/source-tracks/{id}/media-selection", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/source-tracks/{id}/media-selection", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ObjectID         string `json:"objectId"`
 			AssetID          string `json:"assetId"`
@@ -103,13 +102,13 @@ func (s *Server) RegisterMedia(service mediaAPI) {
 			return domain.Fail("INVALID_ARGUMENT", "Object, asset version and expectedRevision are required")
 		}
 		request := mediastore.SelectRequest{Target: mediastore.ContentTarget{SourceTrackID: r.PathValue("id"), AssetID: input.AssetID, AssetVersion: input.AssetVersion}, ExpectedRevision: *input.ExpectedRevision, ObjectID: input.ObjectID, Automatic: false}
-		selection, err := service.SelectContent(r.Context(), session.User.ID, request, r.Header.Get("Idempotency-Key"))
+		selection, err := service.SelectContent(r.Context(), domain.LibraryScope, request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, selection)
 	})
-	s.Handle("POST /api/v1/source-tracks/{id}/media-selection/unlock", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/source-tracks/{id}/media-selection/unlock", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			Field            string `json:"field"`
 			Language         string `json:"language"`
@@ -121,7 +120,7 @@ func (s *Server) RegisterMedia(service mediaAPI) {
 		if input.ExpectedRevision == nil || *input.ExpectedRevision < 0 || input.Field == "" {
 			return domain.Fail("INVALID_ARGUMENT", "Field and expectedRevision are required")
 		}
-		selection, err := service.UnlockContent(r.Context(), session.User.ID, mediastore.UnlockRequest{SourceTrackID: r.PathValue("id"), ExpectedRevision: *input.ExpectedRevision, Field: input.Field, Language: input.Language}, r.Header.Get("Idempotency-Key"))
+		selection, err := service.UnlockContent(r.Context(), domain.LibraryScope, mediastore.UnlockRequest{SourceTrackID: r.PathValue("id"), ExpectedRevision: *input.ExpectedRevision, Field: input.Field, Language: input.Language}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

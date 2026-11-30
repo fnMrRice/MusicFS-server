@@ -2,27 +2,27 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"net/http"
 	"net/url"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 )
 
 func (s *Server) RegisterPersonal(service *personal.Service) {
-	s.Handle("GET /api/v1/me/content-history/{type}", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/content-history/{type}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return personal.Invalid()
 		}
-		items, err := service.ContentHistory(r.Context(), a.User.ID, r.PathValue("type"))
+		items, err := service.ContentHistory(r.Context(), domain.LibraryScope, r.PathValue("type"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.Handle("POST /api/v1/me/favorites/batch", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/favorites/batch", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			Selection *library.TrackSelection `json:"selection"`
 			Favorite  *bool                   `json:"favorite"`
@@ -33,43 +33,19 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 		if input.Selection == nil || input.Favorite == nil {
 			return personal.Invalid()
 		}
-		result, err := service.SetFavoritesSelection(r.Context(), a.User.ID, *input.Selection, *input.Favorite)
+		result, err := service.SetFavoritesSelection(r.Context(), domain.LibraryScope, *input.Selection, *input.Favorite)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
-	s.Handle("GET /api/v1/me/profile", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		p, err := service.PersonalProfile(r.Context(), a.User.ID)
-		if err != nil {
-			return err
-		}
-		return WriteJSON(w, http.StatusOK, p)
-	})
-	s.Handle("PUT /api/v1/me/profile", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-		var input struct {
-			Nickname json.RawMessage `json:"nickname"`
-		}
-		if err := DecodeJSON(w, r, &input); err != nil {
-			return err
-		}
-		var nickname *string
-		if len(input.Nickname) == 0 || json.Unmarshal(input.Nickname, &nickname) != nil {
-			return personal.Invalid()
-		}
-		p, err := service.SavePersonalProfile(r.Context(), a.User.ID, nickname)
-		if err != nil {
-			return err
-		}
-		return WriteJSON(w, http.StatusOK, p)
-	})
 	for _, kind := range []string{personal.Favorites, personal.Recent} {
-		s.Handle("GET /api/v1/me/"+kind, true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+		s.Handle("GET /api/v1/library/"+kind, true, false, func(w http.ResponseWriter, r *http.Request) error {
 			limit, cursor, err := personalPagination(r)
 			if err != nil {
 				return err
 			}
-			p, err := service.PersonalCollection(r.Context(), a.User.ID, kind, cursor, limit)
+			p, err := service.PersonalCollection(r.Context(), domain.LibraryScope, kind, cursor, limit)
 			if err != nil {
 				return err
 			}
@@ -79,8 +55,8 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 			return WriteJSON(w, http.StatusOK, p)
 		})
 		for _, suffix := range []string{"", "/{id}"} {
-			s.Handle("DELETE /api/v1/me/"+kind+suffix, true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
-				if err := service.DeletePersonalCollection(r.Context(), a.User.ID, kind, r.PathValue("id")); err != nil {
+			s.Handle("DELETE /api/v1/library/"+kind+suffix, true, true, func(w http.ResponseWriter, r *http.Request) error {
+				if err := service.DeletePersonalCollection(r.Context(), domain.LibraryScope, kind, r.PathValue("id")); err != nil {
 					return err
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -88,11 +64,11 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 			})
 		}
 	}
-	s.Handle("PUT /api/v1/me/favorites/{id}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("PUT /api/v1/library/favorites/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var entry personal.Entry
 		var err error
 		if r.ContentLength == 0 {
-			entry, err = service.PutFavorite(r.Context(), a.User.ID, r.PathValue("id"))
+			entry, err = service.PutFavorite(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		} else {
 			var input struct {
 				Source json.RawMessage `json:"forcedSourceTrackId"`
@@ -104,7 +80,7 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 			if len(input.Source) == 0 || json.Unmarshal(input.Source, &source) != nil || source != nil && !personal.ValidID(*source) {
 				return personal.Invalid()
 			}
-			entry, err = service.SetFavoriteSource(r.Context(), a.User.ID, r.PathValue("id"), source)
+			entry, err = service.SetFavoriteSource(r.Context(), domain.LibraryScope, r.PathValue("id"), source)
 		}
 		if err != nil {
 			return err
@@ -112,7 +88,7 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 		entry.MusicTrack = publicTrack(entry.MusicTrack)
 		return WriteJSON(w, http.StatusOK, entry)
 	})
-	s.Handle("POST /api/v1/me/recently-played", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/recently-played", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			SourceTrackID     string `json:"sourceTrackId"`
 			PlaybackSessionID string `json:"playbackSessionId"`
@@ -121,7 +97,7 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		entry, err := service.RecordPlaybackStarted(r.Context(), a, personal.PlaybackStarted{
+		entry, err := service.RecordPlaybackStarted(r.Context(), personal.PlaybackStarted{
 			SourceTrackID: input.SourceTrackID, PlaybackSessionID: input.PlaybackSessionID, AttemptID: input.AttemptID,
 		})
 		if err != nil {

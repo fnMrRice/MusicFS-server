@@ -19,7 +19,7 @@ func TestOnlinePlaylistDownloadWithExplicitQuality(t *testing.T) {
 	cfg.Plugins = []config.Plugin{plugin}
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	account := authenticatePlaylistFixture(t, c)
 	options := albumRequest[pluginproto.QualityOptions](t, c, "GET", basePath+"/download-qualities", nil, "", 200, "OnlineDownloadQualities")
 	if len(options.Options) != 7 || !options.Supports("lossless") || options.DefaultQuality != "exhigh" {
@@ -84,7 +84,7 @@ func TestOnlinePlaylistDownloadWithExplicitQuality(t *testing.T) {
 	}
 	stop()
 	startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	if resumed := wait(read(pending.JobID)); resumed.Completed != 1 || resumed.Items[0].Version == nil || resumed.Items[0].Version.Quality != "lossless" {
 		t.Fatalf("unfinished download did not resume with the original login: %+v", resumed)
 	}

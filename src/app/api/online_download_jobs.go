@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/downloadjobs"
 )
@@ -12,7 +11,7 @@ import (
 func (s *Server) RegisterOnlineDownloadJobs(service *downloadjobs.Service) {
 	service.OnChange(s.notifyDownload)
 	const maxBody = 2 << 20
-	s.registerBounded("POST /api/v1/online-instances/{id}/download-jobs", true, true, s.options.ControlTimeout, maxBody, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.registerBounded("POST /api/v1/online-instances/{id}/download-jobs", true, true, s.options.ControlTimeout, maxBody, func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
@@ -32,13 +31,13 @@ func (s *Server) RegisterOnlineDownloadJobs(service *downloadjobs.Service) {
 		if input.AccountRevision != nil && (json.Unmarshal(input.AccountRevision, &revision) != nil || revision == "") {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid account revision")
 		}
-		job, err := service.Submit(r.Context(), session.User.ID, r.PathValue("id"), r.Header.Get("Idempotency-Key"), downloadjobs.Request{ExternalIDs: input.ExternalIDs, Quality: *input.Quality, AccountID: *input.AccountID, AccountRevision: revision})
+		job, err := service.Submit(r.Context(), domain.LibraryScope, r.PathValue("id"), r.Header.Get("Idempotency-Key"), downloadjobs.Request{ExternalIDs: input.ExternalIDs, Quality: *input.Quality, AccountID: *input.AccountID, AccountRevision: revision})
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusAccepted, job)
 	})
-	s.Handle("GET /api/v1/online-download-jobs/{jobId}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("GET /api/v1/online-download-jobs/{jobId}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "view")
 		if err != nil {
 			return err
@@ -48,13 +47,13 @@ func (s *Server) RegisterOnlineDownloadJobs(service *downloadjobs.Service) {
 			if query.Get("view") != "summary" {
 				return domain.Fail("INVALID_ARGUMENT", "Unsupported online download job view")
 			}
-			summary, err := service.Summary(session.User.ID, id)
+			summary, err := service.Summary(domain.LibraryScope, id)
 			if err != nil {
 				return err
 			}
 			return WriteJSON(w, http.StatusOK, summary)
 		}
-		job, err := service.Get(session.User.ID, id)
+		job, err := service.Get(domain.LibraryScope, id)
 		if err != nil {
 			return err
 		}

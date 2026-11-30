@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -20,20 +19,19 @@ import (
 const MaxEntries = 128
 
 type Identity struct {
-	Owner, ProviderID, SourceTrackID, AssetID, Version string
+	ProviderID, SourceTrackID, AssetID, Version        string
 	InputSHA256, WorkerSHA256, DecoderSHA256           string
 	PluginID, PluginVersion, PipelineRevision, Profile string
-	GainDB                                             float64
 	PositionMs                                         int64
 }
 
 func (i Identity) Key() (string, error) {
-	for _, value := range []string{i.Owner, i.ProviderID, i.SourceTrackID, i.AssetID, i.Version, i.PluginID, i.PluginVersion} {
+	for _, value := range []string{i.ProviderID, i.SourceTrackID, i.AssetID, i.Version, i.PluginID, i.PluginVersion} {
 		if value == "" || len(value) > 1024 || !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
 			return "", errors.New("invalid processed cache identity")
 		}
 	}
-	if !validHex(i.InputSHA256, 64) || !validHex(i.WorkerSHA256, 64) || !validHex(i.DecoderSHA256, 64) || !timeline.ValidProcessingRevision(i.PipelineRevision) || !timeline.ValidOutputProfile(i.Profile) || math.IsNaN(i.GainDB) || i.GainDB < -60 || i.GainDB > 0 || i.PositionMs < 0 || i.PositionMs > 86400000 {
+	if !validHex(i.InputSHA256, 64) || !validHex(i.WorkerSHA256, 64) || !validHex(i.DecoderSHA256, 64) || !timeline.ValidProcessingRevision(i.PipelineRevision) || !timeline.ValidOutputProfile(i.Profile) || i.PositionMs < 0 || i.PositionMs > 86400000 {
 		return "", errors.New("invalid processed cache configuration")
 	}
 	raw, err := json.Marshal(i)
@@ -60,7 +58,7 @@ func (r Record) Validate() error {
 }
 
 type Authorization struct {
-	Owner, AuthID, SessionID, AttemptID string
+	SessionID, AttemptID string
 }
 
 type Repository interface {

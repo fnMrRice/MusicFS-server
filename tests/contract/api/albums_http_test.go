@@ -25,7 +25,7 @@ import (
 
 func TestAlbumsHTTPIdentityCoverRevisionPrivacyAndPagination(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	tracks := map[string][]library.Track{}
 	for _, owner := range []string{"admin", "other"} {
@@ -97,7 +97,6 @@ func TestAlbumsHTTPIdentityCoverRevisionPrivacyAndPagination(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if change != nil {
@@ -144,7 +143,7 @@ func TestAlbumsHTTPIdentityCoverRevisionPrivacyAndPagination(t *testing.T) {
 	}{
 		{privateArt.ID, map[string]any{}, 404, nil},
 		{art.ID, map[string]any{"path": "bad"}, 400, nil},
-		{art.ID, map[string]any{}, 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{art.ID, map[string]any{}, 403, func(r *http.Request) { r.Header.Del("Origin") }},
 	} {
 		if w := request("POST", "/media/"+tc.id+"/thumbnail", tc.body, "", tc.change); w.Code != tc.status {
 			t.Fatalf("thumbnail rejection: %d %s", w.Code, w.Body.String())
@@ -176,7 +175,7 @@ func TestAlbumsHTTPIdentityCoverRevisionPrivacyAndPagination(t *testing.T) {
 		change func(*http.Request)
 	}{
 		{"auth", valid, 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"null-members", map[string]any{"providerInstanceId": "316664dc-7106-5acd-8df7-88c9d0d9baef", "name": "x", "sourceTrackIds": nil}, 400, nil},
 		{"missing-members", map[string]any{"providerInstanceId": "316664dc-7106-5acd-8df7-88c9d0d9baef", "name": "x"}, 400, nil},

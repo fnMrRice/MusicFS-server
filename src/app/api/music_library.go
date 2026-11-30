@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 )
@@ -19,7 +18,7 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 	registerMusicDetail(s, "tracks", repo.MusicTrack)
 	registerMusicDetail(s, "albums", repo.MusicAlbum)
 	registerMusicDetail(s, "artists", repo.MusicArtist)
-	s.Handle("POST /api/v1/library/albums/{id}/merge-tracks", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/albums/{id}/merge-tracks", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			music.MergeTracksInput
 			ExpectedMatchingRevision *int64 `json:"expectedMatchingRevision"`
@@ -34,13 +33,13 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 		if err := input.MergeTracksInput.Validate(); err != nil {
 			return err
 		}
-		track, err := repo.MergeMusicAlbumTracks(r.Context(), a.User.ID, r.PathValue("id"), input.MergeTracksInput, r.Header.Get("Idempotency-Key"))
+		track, err := repo.MergeMusicAlbumTracks(r.Context(), domain.LibraryScope, r.PathValue("id"), input.MergeTracksInput, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, publicTrack(track))
 	})
-	s.Handle("PUT /api/v1/library/artists/{id}/names", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("PUT /api/v1/library/artists/{id}/names", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			music.ArtistNamesInput
 			ExpectedRevision int64 `json:"expectedRevision"`
@@ -48,34 +47,34 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		item, err := repo.SaveMusicArtistNames(r.Context(), a.User.ID, r.PathValue("id"), in.ExpectedRevision, in.ArtistNamesInput, r.Header.Get("Idempotency-Key"))
+		item, err := repo.SaveMusicArtistNames(r.Context(), domain.LibraryScope, r.PathValue("id"), in.ExpectedRevision, in.ArtistNamesInput, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, item)
 	})
-	s.Handle("GET /api/v1/library/sources/{id}/track", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/sources/{id}/track", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidCatalogParameter()
 		}
-		track, err := repo.MusicTrackForSource(r.Context(), a.User.ID, r.PathValue("id"))
+		track, err := repo.MusicTrackForSource(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, publicTrack(track))
 	})
-	s.Handle("POST /api/v1/library/tracks", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/tracks", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var in music.TrackInput
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		t, err := repo.SaveMusicTrack(r.Context(), a.User.ID, "", 0, in, r.Header.Get("Idempotency-Key"))
+		t, err := repo.SaveMusicTrack(r.Context(), domain.LibraryScope, "", 0, in, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, publicTrack(t))
 	})
-	s.Handle("PUT /api/v1/library/tracks/{id}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("PUT /api/v1/library/tracks/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			music.TrackInput
 			ExpectedRevision int64 `json:"expectedRevision"`
@@ -83,24 +82,24 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		t, err := repo.SaveMusicTrack(r.Context(), a.User.ID, r.PathValue("id"), in.ExpectedRevision, in.TrackInput, r.Header.Get("Idempotency-Key"))
+		t, err := repo.SaveMusicTrack(r.Context(), domain.LibraryScope, r.PathValue("id"), in.ExpectedRevision, in.TrackInput, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, publicTrack(t))
 	})
-	s.Handle("POST /api/v1/library/albums", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("POST /api/v1/library/albums", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var in music.AlbumFields
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		item, err := repo.SaveMusicAlbum(r.Context(), a.User.ID, "", 0, in, r.Header.Get("Idempotency-Key"))
+		item, err := repo.SaveMusicAlbum(r.Context(), domain.LibraryScope, "", 0, in, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, publicAlbum(item))
 	})
-	s.Handle("PUT /api/v1/library/albums/{id}", true, true, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("PUT /api/v1/library/albums/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			music.AlbumFields
 			ExpectedRevision int64 `json:"expectedRevision"`
@@ -108,7 +107,7 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		item, err := repo.SaveMusicAlbum(r.Context(), a.User.ID, r.PathValue("id"), in.ExpectedRevision, in.AlbumFields, r.Header.Get("Idempotency-Key"))
+		item, err := repo.SaveMusicAlbum(r.Context(), domain.LibraryScope, r.PathValue("id"), in.ExpectedRevision, in.AlbumFields, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
@@ -117,7 +116,7 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 }
 
 func registerMusicList[T any](s *Server, kind string, load func(context.Context, string, music.Query) (T, error)) {
-	s.Handle("GET /api/v1/library/"+kind, true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/"+kind, true, false, func(w http.ResponseWriter, r *http.Request) error {
 		params, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return invalidCatalogParameter()
@@ -145,7 +144,7 @@ func registerMusicList[T any](s *Server, kind string, load func(context.Context,
 		}
 		query := music.Query{Limit: limit, After: params.Get("after"), Q: params.Get("q"), ProviderID: params.Get("providerInstanceId"), ArtistID: params.Get("artistId"), AlbumID: params.Get("albumId"), Genre: params.Get("genre"), Unknown: params.Get("unknown"), SourceOnly: params.Get("sourceOnly") == "true"}
 		query.UnscrapedOnly = params.Get("unscrapedOnly") == "true"
-		res, err := load(r.Context(), a.User.ID, query)
+		res, err := load(r.Context(), domain.LibraryScope, query)
 		if err != nil {
 			return err
 		}
@@ -154,11 +153,11 @@ func registerMusicList[T any](s *Server, kind string, load func(context.Context,
 }
 
 func registerMusicDetail[T any](s *Server, kind string, load func(context.Context, string, string) (T, error)) {
-	s.Handle("GET /api/v1/library/"+kind+"/{id}", true, false, func(w http.ResponseWriter, r *http.Request, a auth.Session) error {
+	s.Handle("GET /api/v1/library/"+kind+"/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return domain.Fail("INVALID_ARGUMENT", "Unexpected music detail query")
 		}
-		res, err := load(r.Context(), a.User.ID, r.PathValue("id"))
+		res, err := load(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

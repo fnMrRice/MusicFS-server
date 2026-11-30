@@ -14,15 +14,15 @@ import (
 )
 
 type client struct {
-	http       *http.Client
-	base, csrf string
+	http *http.Client
+	base string
 }
 
 func login(t *testing.T, base, token string) *client {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	c := &client{http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, base: base}
-	r, _ := http.NewRequest("POST", base+"/api/v1/auth/session", nil)
+	r, _ := http.NewRequest("GET", base+"/api/v1/auth/status", nil)
 	r.Header.Set("Origin", base)
 	r.Header.Set("Authorization", "Bearer "+token)
 	response, err := c.http.Do(r)
@@ -31,12 +31,11 @@ func login(t *testing.T, base, token string) *client {
 	}
 	defer response.Body.Close()
 	var body struct {
-		CSRF string `json:"csrfToken"`
+		Authenticated bool
 	}
-	if response.StatusCode != 200 || json.NewDecoder(response.Body).Decode(&body) != nil || body.CSRF == "" {
+	if response.StatusCode != 200 || json.NewDecoder(response.Body).Decode(&body) != nil || !body.Authenticated {
 		t.Fatal("login failed", response.StatusCode)
 	}
-	c.csrf = body.CSRF
 	return c
 }
 
@@ -54,7 +53,7 @@ func (c *client) request(method, path string, value any, key string, target any)
 		return err
 	}
 	r.Header.Set("Origin", c.base)
-	r.Header.Set("X-CSRF-Token", c.csrf)
+
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}

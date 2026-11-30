@@ -14,7 +14,7 @@ import (
 
 func TestPluginSettingsHTTPValidationAuthorizationAndSchema(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	a := matching.NewAutomation(store, store, matching.New(store, nil, standard.Plugin{}), standard.Detector())
 	server.RegisterPluginSettings(settings.New(store, a.Provider()))
 	path := "/api/v1/plugin-settings/" + standard.PluginID
@@ -22,11 +22,10 @@ func TestPluginSettingsHTTPValidationAuthorizationAndSchema(t *testing.T) {
 		raw, _ := json.Marshal(body)
 		r := httptest.NewRequest(method, url, bytes.NewReader(raw))
 		r.AddCookie(cookie)
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", "settings-action-key")
 		if csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

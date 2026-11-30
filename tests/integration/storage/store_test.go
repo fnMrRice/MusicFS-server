@@ -3,10 +3,8 @@ package storage_test
 import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestMigrationPersistenceBackupAndCancellation(t *testing.T) {
@@ -16,8 +14,8 @@ func TestMigrationPersistenceBackupAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := auth.Session{ID: "digest", User: auth.User{ID: "admin", Role: "admin"}, CSRFToken: "csrf", ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	if err = s.SaveAuth(ctx, a); err != nil {
+
+	if _, err = s.PutPluginSettings(ctx, "admin", "sample", 0, map[string]any{"value": "saved"}); err != nil {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(t.TempDir(), "backup.sqlite")
@@ -30,9 +28,9 @@ func TestMigrationPersistenceBackupAndCancellation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.FindAuth(ctx, a.ID)
-		if err != nil || got.User.ID != "admin" {
-			t.Fatal("auth state did not persist", err)
+		got, err := s.GetPluginSettings(ctx, "admin", "sample")
+		if err != nil || got.Values["value"] != "saved" {
+			t.Fatal("settings did not persist", err)
 		}
 		s.Close()
 	}
@@ -43,7 +41,7 @@ func TestMigrationPersistenceBackupAndCancellation(t *testing.T) {
 	defer s.Close()
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err = s.DB.ExecContext(cancelled, "INSERT INTO users VALUES('other','admin')"); err == nil {
+	if _, err = s.DB.ExecContext(cancelled, "UPDATE library_revision SET revision=42 WHERE singleton=1"); err == nil {
 		t.Fatal("cancelled write succeeded")
 	}
 }

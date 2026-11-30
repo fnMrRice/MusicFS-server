@@ -17,7 +17,7 @@ import (
 
 func TestCatalogHTTPAuthenticationValidationFixedQueryAndPrivatePaths(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	server.RegisterCatalog(catalog.New(store))
 	ctx := context.Background()
 	if _, _, err := store.Enqueue(ctx, "admin", "316664dc-7106-5acd-8df7-88c9d0d9baef", testkit.ScanPlan("316664dc-7106-5acd-8df7-88c9d0d9baef"), "catalog-http-fixture"); err != nil {
@@ -43,10 +43,9 @@ func TestCatalogHTTPAuthenticationValidationFixedQueryAndPrivatePaths(t *testing
 			r.AddCookie(cookie)
 		}
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Idempotency-Key", key)
 		if csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

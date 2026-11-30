@@ -12,7 +12,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/lifecycle"
 )
 
@@ -39,7 +38,7 @@ func controlHTTP(t *testing.T, server *api.Server, wrapper func(http.Handler) ht
 	return host
 }
 
-func dialControl(t *testing.T, host *httptest.Server, cookie *http.Cookie, csrf string) *websocket.Conn {
+func dialControl(t *testing.T, host *httptest.Server, cookie *http.Cookie) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -49,7 +48,7 @@ func dialControl(t *testing.T, host *httptest.Server, cookie *http.Cookie, csrf 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.CloseNow() })
-	writeControl(t, conn, map[string]any{"type": "auth", "csrfToken": csrf})
+	writeControl(t, conn, map[string]any{"type": "auth"})
 	return conn
 }
 
@@ -97,7 +96,7 @@ func controlCall(t *testing.T, conn *websocket.Conn, id, method, path string, bo
 func TestControlHandshakeAndStrictRouting(t *testing.T) {
 	s, _ := lifecycleAPI(t)
 	s.RegisterPlayback(nil)
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	host := controlHTTP(t, s, nil)
 	for _, test := range []struct {
 		name, origin, cookie, protocol, suffix string
@@ -120,7 +119,7 @@ func TestControlHandshakeAndStrictRouting(t *testing.T) {
 			}
 		})
 	}
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	ready := readControl(t, conn, "ready")
 	if ready.InstanceID != "test-instance" || ready.HeartbeatIntervalMs != 10000 || ready.HeartbeatTimeoutMs != 30000 {
 		t.Fatal("invalid ready", ready)
@@ -146,10 +145,10 @@ func TestControlHandshakeAndStrictRouting(t *testing.T) {
 
 func TestControlLifecycleOwnershipReplayAndDisconnect(t *testing.T) {
 	s, manager := lifecycleAPI(t)
-	cookie, session := login(t, s)
-	otherCookie, otherSession := login(t, s)
+	cookie := login(t, s)
+	otherCookie := login(t, s)
 	host := controlHTTP(t, s, nil)
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	readControl(t, conn, "ready")
 	initial := readControl(t, conn, "event")
 	if initial.Event != "lifecycle.changed" {
@@ -167,16 +166,16 @@ func TestControlLifecycleOwnershipReplayAndDisconnect(t *testing.T) {
 	if renewed.Status != 200 || string(renewed.Body) != string(replayed.Body) {
 		t.Fatal("renew replay changed lease expiry")
 	}
-	other := dialControl(t, host, otherCookie, otherSession.CSRFToken)
+	other := dialControl(t, host, otherCookie)
 	readControl(t, other, "ready")
-	if response := controlCall(t, other, "other-session", "POST", renewPath, renewBody, ""); response.Status != 404 {
-		t.Fatal("lease ownership bypassed")
+	if response := controlCall(t, other, "other-session", "POST", renewPath, renewBody, ""); response.Status != 200 {
+		t.Fatal("authorized device could not renew lease")
 	}
 	conn.CloseNow()
 	if manager.Status().ActiveLeases != 1 {
 		t.Fatal("disconnect released the lease")
 	}
-	reconnect := dialControl(t, host, cookie, session.CSRFToken)
+	reconnect := dialControl(t, host, cookie)
 	readControl(t, reconnect, "ready")
 	released := controlCall(t, reconnect, "release-lease", "POST", "/lifecycle/leases/"+lease.ID+"/release", map[string]string{"instanceId": "test-instance"}, "")
 	if released.Status != 200 || manager.Status().State != "draining" {
@@ -186,37 +185,21 @@ func TestControlLifecycleOwnershipReplayAndDisconnect(t *testing.T) {
 
 func TestControlRemoteLifecycleDeniedAndRevocation(t *testing.T) {
 	s, _ := lifecycleAPI(t)
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	host := controlHTTP(t, s, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { r.RemoteAddr = "192.0.2.4:2000"; next.ServeHTTP(w, r) })
 	})
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	readControl(t, conn, "ready")
 	if response := controlCall(t, conn, "remote-status", "GET", "/lifecycle", nil, ""); response.Status != 403 {
 		t.Fatal("remote lifecycle exposed", response)
-	}
-	r := httptest.NewRequest("DELETE", "/api/v1/auth/session", nil)
-	r.AddCookie(cookie)
-	r.Header.Set("Origin", origin)
-	r.Header.Set("X-CSRF-Token", session.CSRFToken)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
-	if w.Code != 204 {
-		t.Fatal("logout failed")
-	}
-	writeControl(t, conn, map[string]string{"type": "ping"})
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	_, _, err := conn.Read(ctx)
-	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
-		t.Fatal("revoked socket remained authorized", err)
 	}
 }
 
 func TestControlRejectsInvalidFirstMessageAndReadLimit(t *testing.T) {
 	for _, input := range []any{map[string]string{"type": "auth", "csrfToken": "wrong"}, map[string]string{"type": "ping"}, map[string]string{"type": "auth", "csrfToken": strings.Repeat("x", 65536)}} {
 		s, _ := lifecycleAPI(t)
-		cookie, _ := login(t, s)
+		cookie := login(t, s)
 		host := controlHTTP(t, s, nil)
 		conn, _, err := websocket.Dial(t.Context(), host.URL+"/api/v1/control", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{origin}, "Cookie": []string{cookie.String()}}, Subprotocols: []string{"musicfs.control.v1"}})
 		if err != nil {
@@ -235,16 +218,16 @@ func TestControlRejectsInvalidFirstMessageAndReadLimit(t *testing.T) {
 
 func TestControlHeartbeatRunsDuringCommandAndShutdownCancels(t *testing.T) {
 	s, _ := lifecycleAPI(t)
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	entered, stopped := make(chan struct{}), make(chan struct{})
-	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request) error {
 		close(entered)
 		<-r.Context().Done()
 		close(stopped)
 		return r.Context().Err()
 	})
 	host := controlHTTP(t, s, nil)
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	readControl(t, conn, "ready")
 	created := controlCall(t, conn, "keepalive-acquire", "POST", "/lifecycle/leases", map[string]string{"instanceId": "test-instance", "clientId": "client-waiting"}, "slow-playback-lease")
 	var lease lifecycle.Lease

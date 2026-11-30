@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
@@ -30,7 +29,7 @@ func validObserved(observed *ObservedError) bool {
 	return observed != nil && len(observed.Code) > 0 && len(observed.Code) <= 128 && len(observed.Message) <= 1024
 }
 
-func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string, r RecoverSourceRequest, key string) (RecoveryResult, error) {
+func (s *Service) RecoverSource(ctx context.Context, id string, r RecoverSourceRequest, key string) (RecoveryResult, error) {
 	var empty RecoveryResult
 	if err := checkKey(key); err != nil {
 		return empty, err
@@ -51,7 +50,7 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 		return empty, domain.Fail("TEMPORARY_FAILURE", "Server is draining")
 	}
 	s.mu.Lock()
-	a, prior, err := s.beginRecovery(ctx, who, id, r, key)
+	a, prior, err := s.beginRecovery(ctx, id, r, key)
 	if err != nil || prior != nil {
 		s.mu.Unlock()
 		if prior != nil {
@@ -65,13 +64,11 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 	}
 	ctx, cancel := context.WithDeadline(ctx, a.recovery.Deadline())
 	unlink := context.AfterFunc(a.ctx, cancel)
-	s.preparing[who.ID] = cancel
-	from, capabilities, gain := target(a.track), a.capabilities, a.gain
+	from, capabilities := target(a.track), a.capabilities
 	fromProfile, fromProfileErr := recoveryProfile(a.processor, a.decodeOutput)
-	fromProfile.GainDB = gain
 	s.mu.Unlock()
-	defer func() { unlink(); cancel(); s.mu.Lock(); delete(s.preparing, who.ID); s.mu.Unlock() }()
-	t, err := s.library.Track(ctx, who.User.ID, r.TargetSourceTrackID)
+	defer func() { unlink(); cancel() }()
+	t, err := s.library.Track(ctx, domain.LibraryScope, r.TargetSourceTrackID)
 	if err != nil {
 		return empty, err
 	}
@@ -88,14 +85,13 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 		return empty, domain.Fail("RESOURCE_CHANGED", "Recovery source changed")
 	}
 	handle.Close()
-	// 恢复沿用会话创建时的 DSP；用户编辑只影响新播放。
-	profile, profileErr := s.recoveryProfileForSession(ctx, who.User.ID, a)
-	profile.GainDB = gain
+	// 恢复沿用会话创建时的编码参数。
+	profile, profileErr := s.recoveryProfileForSession(ctx, domain.LibraryScope, a)
 	check := timeline.Check{From: from, To: target(t), PositionMs: r.PositionMs, Profile: profile}
 	if r.EvidenceID != nil {
 		check.EvidenceID = *r.EvidenceID
 	}
-	evidence, checkErr := repo.CheckTimeline(ctx, who.User.ID, check)
+	evidence, checkErr := repo.CheckTimeline(ctx, domain.LibraryScope, check)
 	reason := "TIMELINE_EVIDENCE_REQUIRED"
 	if checkErr != nil {
 		var failure *domain.Error
@@ -120,7 +116,7 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 		if err != nil {
 			return empty, err
 		}
-		prepared, err = s.prepare(ctx, who.User.ID, domain.NewID(), CreateRequest{SourceTrackID: r.TargetSourceTrackID, Capabilities: capabilities, Preferences: Preferences{ForceProcessing: true, GainDB: gain, DSPExecution: a.description.DSPExecution}}, a.processor)
+		prepared, err = s.prepare(ctx, domain.LibraryScope, domain.NewID(), CreateRequest{SourceTrackID: r.TargetSourceTrackID, Capabilities: capabilities, Preferences: Preferences{ForceProcessing: true, DSPExecution: a.description.DSPExecution}}, a.processor)
 		if err != nil {
 			return empty, err
 		}
@@ -133,7 +129,6 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 			return empty, domain.Fail("RESOURCE_CHANGED", "Recovery target changed during preparation")
 		}
 		preparedProfile, preparedProfileErr := recoveryProfile(prepared.processor, prepared.decodeOutput)
-		preparedProfile.GainDB = gain
 		if preparedProfileErr != nil || preparedProfile != profile {
 			return empty, domain.Fail("RESOURCE_CHANGED", "Recovery processor changed during preparation")
 		}
@@ -141,7 +136,7 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	current, err := s.find(who, id)
+	current, err := s.find(id)
 	if err != nil {
 		return empty, err
 	}
@@ -156,9 +151,9 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 			return empty, err
 		}
 	}
-	commit := timeline.Commit{SessionID: id, AuthID: who.ID, Owner: who.User.ID, PreviousAttemptID: r.AttemptID, Check: check, Continue: prepared != nil, ExpiresAt: a.description.ExpiresAt, Route: "playback/" + id + "/recover-source", Key: key, Digest: requestDigest(r)}
+	commit := timeline.Commit{SessionID: id, Owner: domain.LibraryScope, PreviousAttemptID: r.AttemptID, Check: check, Continue: prepared != nil, ExpiresAt: a.description.ExpiresAt, Route: "playback/" + id + "/recover-source", Key: key, Digest: requestDigest(r)}
 	if prepared != nil {
-		d := prepared.describe(id, gain, a.description.ExpiresAt, a.capabilities.transport())
+		d := prepared.describe(id, a.description.ExpiresAt, a.capabilities.transport())
 		setAttempt(&d, position)
 		result.Playback = &d
 		commit.Description, _ = json.Marshal(d)
@@ -176,18 +171,15 @@ func (s *Service) RecoverSource(ctx context.Context, who auth.Session, id string
 }
 
 // beginRecovery is under mu; reservations are retained on all later failures.
-func (s *Service) beginRecovery(ctx context.Context, who auth.Session, id string, r RecoverSourceRequest, key string) (*session, *RecoveryResult, error) {
+func (s *Service) beginRecovery(ctx context.Context, id string, r RecoverSourceRequest, key string) (*session, *RecoveryResult, error) {
 	if s.ctx.Err() != nil {
 		return nil, nil, domain.Fail("TEMPORARY_FAILURE", "Server is draining")
 	}
-	if err := s.liveAuth(ctx, who); err != nil {
-		return nil, nil, err
-	}
-	a, err := s.find(who, id)
+	a, err := s.find(id)
 	if err != nil {
 		return nil, nil, err
 	}
-	prior, err := s.repo.Result(ctx, who.ID, "playback/"+id+"/recover-source", key, requestDigest(r))
+	prior, err := s.repo.Result(ctx, domain.LibraryScope, "playback/"+id+"/recover-source", key, requestDigest(r))
 	if err != nil {
 		return nil, nil, err
 	}

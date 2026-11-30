@@ -1,12 +1,10 @@
 package audioffmpeg
 
 import (
-	"context"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audiocodecs"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audioruntime"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/codecsettings"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/dspsettings"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 )
 
@@ -44,23 +42,14 @@ func (p *Processor) RuntimeCapabilities() audioruntime.Capabilities {
 	return audioruntime.Capabilities{Version: p.Capabilities.Version, DecoderSHA256: p.Capabilities.FFmpegSHA256, Normalization: p.Capabilities.Normalization, Profiles: append([]Profile(nil), p.Capabilities.Profiles...)}
 }
 func (p *Processor) LookupProfile(id string) (Profile, bool) { return ProfileByID(id) }
-func (p *Processor) SelectSettings(ctx context.Context, options dspsettings.Options) (audioruntime.Processor, error) {
-	return p.WithSettings(ctx, options)
-}
 func (p *Processor) SelectSourceBitrate(value int64) (audioruntime.Processor, error) {
 	return p.WithSourceBitrate(value)
 }
 func (p *Processor) SelectSourceChannels(value int, surround bool) audioruntime.Processor {
 	return p.WithSourceChannels(value, surround)
 }
-func (p *Processor) SelectPolicy(effects, channels bool) audioruntime.Processor {
-	if effects {
-		p = p.WithoutEffects()
-	}
-	if channels {
-		p = p.WithoutChannelMix()
-	}
-	return p
+func (p *Processor) ForPlayback() audioruntime.Processor {
+	return p.WithoutEffects().WithoutChannelMix()
 }
 func runtimeIdentity(i ProcessingIdentity) audiotypes.ProcessingIdentity {
 	return audiotypes.ProcessingIdentity{WorkerSHA256: i.WorkerSHA256, DecoderSHA256: i.FFmpegSHA256, PluginVersion: i.PluginVersion, PipelineRevision: i.PipelineRevision}

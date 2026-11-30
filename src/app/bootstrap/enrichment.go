@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"log/slog"
 
 	_ "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
@@ -24,7 +25,7 @@ func configureEnrichment(ctx context.Context, c config.Config, log *slog.Logger,
 			continue
 		}
 		for _, instance := range plugin.Instances {
-			runtime := enrichmentworker.Runtime{ID: instance.InstanceID, Name: instance.Name, Owner: "admin", Descriptor: registration.Descriptor, Enabled: plugin.CanStart(instance)}
+			runtime := enrichmentworker.Runtime{ID: instance.InstanceID, Name: instance.Name, Owner: domain.LibraryScope, Descriptor: registration.Descriptor, Enabled: plugin.CanStart(instance)}
 			if plugin.CanStart(instance) {
 				var err error
 				runtime.Host, err = registration.Open(enrichment.HostConfig{Builtin: plugin.InProcess(), WorkerPath: plugin.Executable, WorkerArgs: plugin.Args, WorkerSHA256: pluginChecksum(plugin), WorkDir: c.DataRoot, InstanceID: instance.InstanceID, MaxConcurrent: 1})

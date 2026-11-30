@@ -17,7 +17,7 @@ import (
 
 func TestOnlineDisplayHTTPKindsBatchAndSourcePermissions(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	runtimes := []onlinehost.Runtime{}
 	for _, label := range []string{"albums", "artists", "playlists", "batch", "detail", "albumdetail", "artistdetail", "albumtracks", "artistalbums", "artisttracks"} {
 		id := fixtureInstanceID(label)
@@ -38,10 +38,9 @@ func TestOnlineDisplayHTTPKindsBatchAndSourcePermissions(t *testing.T) {
 	request := func(method, path, body string, csrf bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		if csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

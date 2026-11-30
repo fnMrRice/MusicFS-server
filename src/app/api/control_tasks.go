@@ -16,7 +16,6 @@ const maxChangedTasks = 200
 
 type taskSubscription struct {
 	id      string
-	owner   string // 仅已授权的 all 使用空 owner。
 	reset   bool
 	pending map[string]struct{}
 }
@@ -30,16 +29,10 @@ type taskSnapshot struct {
 
 func (c *controlConnection) configureTaskSubscription(r controlRequest) {
 	var input struct {
-		ID    string `json:"subscriptionId"`
-		Scope string `json:"scope"`
+		ID string `json:"subscriptionId"`
 	}
-	if r.Method != "POST" || r.IdempotencyKey != "" || !controlDecode(r.Body, &input) || !safeRequestID.MatchString(input.ID) || input.Scope == "" {
+	if r.Method != "POST" || r.IdempotencyKey != "" || !controlDecode(r.Body, &input) || !safeRequestID.MatchString(input.ID) {
 		c.send(c.failure(r.ID, domain.Fail("INVALID_ARGUMENT", "Invalid task subscription")))
-		return
-	}
-	owner, err := taskOwner(input.Scope, c.session)
-	if err != nil {
-		c.send(c.failure(r.ID, err))
 		return
 	}
 	if c.server.control.tasks == nil {
@@ -48,7 +41,7 @@ func (c *controlConnection) configureTaskSubscription(r controlRequest) {
 	}
 	c.server.control.mu.Lock()
 	defer c.server.control.mu.Unlock()
-	c.taskView = &taskSubscription{id: input.ID, owner: owner, reset: true}
+	c.taskView = &taskSubscription{id: input.ID, reset: true}
 	c.send(controlResponse{Type: "response", ID: r.ID, Status: 204})
 	c.wakeTaskSnapshot()
 }
@@ -111,7 +104,7 @@ func (c *controlConnection) publishTaskSnapshot(view *taskSubscription, pending 
 	ctx, cancel := context.WithTimeout(c.ctx, c.server.options.ControlTimeout)
 	defer cancel()
 	service := c.server.control.tasks
-	page, err := service.List(ctx, view.owner, "", 50)
+	page, err := service.List(ctx, domain.LibraryScope, "", 50)
 	if err != nil {
 		return false
 	}
@@ -121,7 +114,7 @@ func (c *controlConnection) publishTaskSnapshot(view *taskSubscription, pending 
 	}
 	snapshot := taskSnapshot{SubscriptionID: view.id, Page: page, Changed: []tasks.Task{}, Reset: reset}
 	for _, id := range slices.Sorted(maps.Keys(pending)) {
-		task, err := service.Get(ctx, view.owner, id)
+		task, err := service.Get(ctx, domain.LibraryScope, id)
 		var detail *domain.Error
 		if errors.As(err, &detail) && detail.Code == "NOT_FOUND" {
 			snapshot.Changed, snapshot.Reset = []tasks.Task{}, true
@@ -134,7 +127,7 @@ func (c *controlConnection) publishTaskSnapshot(view *taskSubscription, pending 
 		snapshot.Changed = append(snapshot.Changed, task)
 	}
 	frame, err := snapshot.encode()
-	if err != nil || !c.authorized() {
+	if err != nil {
 		return false
 	}
 	c.server.control.mu.Lock()

@@ -22,7 +22,7 @@ import (
 
 func TestWriteBackHTTPExplicitInputOwnerAndNaturalCancellation(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := context.Background()
 	files, err := mediastore.OpenFiles(t.TempDir())
 	if err != nil {
@@ -82,7 +82,6 @@ func TestWriteBackHTTPExplicitInputOwnerAndNaturalCancellation(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if change != nil {
@@ -109,7 +108,7 @@ func TestWriteBackHTTPExplicitInputOwnerAndNaturalCancellation(t *testing.T) {
 		{"disabled", valid, "new-disabled-write", 403, nil},
 		{"missing-key", valid, "", 400, nil},
 		{"anonymous", valid, "writeback-auth-check", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, "writeback-auth-check", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, "writeback-auth-check", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, "writeback-auth-check", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"missing-fields", `{}`, "invalid-write-input", 400, nil},
 		{"path", strings.TrimSuffix(valid, "}") + `,"path":"private-source/song.flac"}`, "invalid-write-input", 400, nil},

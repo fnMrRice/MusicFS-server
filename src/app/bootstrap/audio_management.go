@@ -52,14 +52,6 @@ func configureAudioManagement(c config.Config, manager *plugincontrol.Manager, p
 			}
 			hooks := plugincontrol.Hooks{
 				Ready: func() bool { mu.Lock(); defer mu.Unlock(); return ready },
-				DSPVersion: func(name string) string {
-					mu.Lock()
-					defer mu.Unlock()
-					if isAudio && currentAudio != nil && currentAudio.AudioDecoder().PluginID == plugin.PluginID {
-						return currentAudio.DSPPluginVersion(name)
-					}
-					return ""
-				},
 				PluginVersion: func() string {
 					mu.Lock()
 					defer mu.Unlock()
@@ -80,11 +72,7 @@ func configureAudioManagement(c config.Config, manager *plugincontrol.Manager, p
 					if !isAudio {
 						return []string{"audio.decrypt"}
 					}
-					caps := []string{"audio.decode", "audio.transcode", "audio.dsp", "audio.encode", "audio.mux"}
-					if currentAudio != nil && currentAudio.RuntimeCapabilities().Normalization {
-						caps = append(caps, "audio.normalize")
-					}
-					return caps
+					return []string{"audio.decode", "audio.transcode", "audio.encode", "audio.mux"}
 				},
 				Start: func(ctx context.Context, p config.Plugin, i config.Instance) error {
 					changeMu.Lock()

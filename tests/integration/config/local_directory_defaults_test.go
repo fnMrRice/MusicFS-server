@@ -38,7 +38,7 @@ plugins:
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
-	overrides := map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}
+	overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
 	doc, err := config.ReadDocument(path, overrides)
 	if err != nil {
 		t.Fatal(err)

@@ -85,7 +85,6 @@ def body(name):
     return {'required': True, 'content': {'application/json': {'schema': {'$ref': './http.schema.json#/$defs/' + name}}}}
 
 
-csrf = {'$ref': '#/components/parameters/CSRF'}
 key = {'$ref': '#/components/parameters/Idempotency'}
 paths = {
     '/matching/candidates': {'get': {'operationId': 'listLibraryMatchCandidates',
@@ -96,13 +95,13 @@ paths = {
     '/plugin-settings/{pluginId}': {
         'parameters': [{'name': 'pluginId', 'in': 'path', 'required': True, 'schema': text}],
         'get': {'operationId': 'getPluginSettings', 'responses': responses('PluginSettingsPage')},
-        'put': {'operationId': 'updatePluginSettings', 'x-idempotency': 'natural', 'parameters': [csrf], 'requestBody': body('PluginSettingsRequest'),
+        'put': {'operationId': 'updatePluginSettings', 'x-idempotency': 'natural', 'requestBody': body('PluginSettingsRequest'),
                 'description': '按schema与设置修订校验后替换当前用户偏好。写入仅在expectedRevision匹配时生效；原修订重试返回CONFLICT而不重复写入，响应不确定时先GET确认。只接受插件声明的字段，不执行脚本、URL或任意宿主命令。',
                 'responses': responses('PluginSettingsPage')}},
     '/plugin-settings/{pluginId}/actions/{actionId}': {
         'parameters': [{'name': 'pluginId', 'in': 'path', 'required': True, 'schema': text},
                        {'name': 'actionId', 'in': 'path', 'required': True, 'schema': text}],
-        'post': {'operationId': 'executePluginSettingsAction', 'parameters': [csrf, key],
+        'post': {'operationId': 'executePluginSettingsAction', 'parameters': [key],
                  'requestBody': {'required': True, 'content': {'application/json': {'schema': obj({})}}},
                  'description': '调用插件声明的动作。立即识别返回持久任务；同幂等键返回原任务，异键并发返回RATE_LIMITED。',
                  'responses': responses('PluginSettingsJob', '202')}}

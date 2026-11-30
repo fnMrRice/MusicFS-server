@@ -32,7 +32,7 @@ func libraryManagementChange(t *testing.T, c *client, path string, input any) pl
 	}
 	r.Header.Set("Origin", c.base)
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("X-CSRF-Token", c.csrf)
+
 	r.Header.Set("Idempotency-Key", domain.NewID())
 	r.Header.Set("If-Match", `"`+snapshot.Revision+`"`)
 	response, err := c.http.Do(r)
@@ -108,7 +108,7 @@ func TestManagedLocalDisableRequiresRestartAndSettingsRebuildWatch(t *testing.T)
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer func() { stop() }()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	tracks := waitManagedLibraryTracks(t, c, 1)
 	first := tracks["first.wav"]
 	request := playback.CreateRequest{SourceTrackID: first.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}}}}
@@ -200,7 +200,7 @@ func TestManagedLocalDisableRequiresRestartAndSettingsRebuildWatch(t *testing.T)
 	waitLibraryOperation(t, c, operation.ID)
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	code, raw, _ = c.request(t, "GET", "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/configuration", nil, "")
 	if code != 200 || !bytes.Contains(raw, []byte("Updated music")) {
 		t.Fatalf("database configuration was not restored: %d %s", code, raw)

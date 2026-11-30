@@ -17,29 +17,29 @@ sh scripts/release.sh --os linux --output ./build/releases/linux-amd64 --web-roo
 
 Web 先在独立仓库按自己的工具链构建。`--web-root` 可省略；只复制静态制品，拒绝隐藏文件、链接、源码映射和超限文件，不复制 Web 源码或 Git。默认 `bin` 保留 `musicfs` 和 `musicfs-plugins` 两个文件（Windows 带 `.exe`），运行时只启动 `musicfs`，官方内置插件全部在主进程。后一个程序仅是显式外部进程模式的兼容入口，保留九种 `--plugin <用途>` 选择值。
 
-需要外部兼容程序时，在 PowerShell 构建或发布命令加 `-SplitPlugins`，Shell 命令加 `--split-plugins`。此时额外输出 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-online`、`musicfs-plugin-storage-sqlite`、`musicfs-plugin-dsp-gain`，合计八个程序；默认配置仍使用内置实现，构建文件本身不会启动插件进程。
+需要外部兼容程序时，在 PowerShell 构建或发布命令加 `-SplitPlugins`，Shell 命令加 `--split-plugins`。此时额外输出 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-bilibili`、`musicfs-plugin-online`、`musicfs-plugin-storage-sqlite`，合计八个程序；默认配置仍使用内置实现，构建文件本身不会启动插件进程。
 
 发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、三个源码模块和实际编译依赖，并在 `components[].args` 中记录角色；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
 
 安装包不包含 `docs/` 目录，运行、配置和协议文档保留在对应版本的源码仓库中。
 
-三个在线平台由 Server 编译内的独立平台模块装配，每个用户与实例保持独立账号。普通插件默认 `execution: builtin`，不依赖旧路径是否存在；显式 `execution: process` 才使用统一或独立入口及摘要校验。发现范围和旧配置的 UUID、账号、禁用状态保留规则见[发现与迁移](configuration.md#内置插件程序与自动发现)。
+三个在线平台由 Server 编译内的独立平台模块装配，每个在线来源实例保持独立的平台账号。普通插件默认 `execution: builtin`，不依赖旧路径是否存在；显式 `execution: process` 才使用统一或独立入口及摘要校验。发现范围和旧配置的 UUID、账号、禁用状态保留规则见[发现与迁移](configuration.md#内置插件程序与自动发现)。
 
 SQLite 是必需基础设施，`release.json` 标记 `required: true`；生成配置默认 `storage.backend: sqlite`，在 Server 主进程打开主库与实例状态库，不需要数据库插件程序。数据库初始化失败仍拒绝启动，不提供禁用或旁路开关。只有显式外部配置才校验程序和摘要，旧官方 Worker 配置的迁移及外部身份见[存储插件](../plugins/storage-plugins.md)。
 
-存储与可选 DSP 通过各自配置启动，不加入普通插件自动发现。默认 `audioDSP.chain/plugins` 均为空；官方 `musicfs.dsp.gain` 使用内置实现，登记名称及超时后配置处理链并重启，无需可执行路径或摘要，详见[DSP 插件](../plugins/dsp-plugins.md)。第三方外部节点仍须明确登记程序与固定摘要。音频工具 FFmpeg、ffprobe、fpcalc 可在主进程插件的控制下外部执行。
+存储通过专用配置启动。音频工具 FFmpeg、ffprobe、fpcalc 可在主进程插件控制下执行必要的编解码和分析。音效只在播放设备执行。
 
 本版官方 FFmpeg 实现为 `0.2.0`，Server 仍精确校验握手；内置代码随 Server 升级，显式外部模式须同步升级对应程序和固定摘要。四类新增算法及其他插件各自维护发行版本，不依赖 Server 版本号代替。
 
-配置示例自动改为 `../bin`，Windows 保留 `.exe`；内置插件默认自动发现，本地音乐默认没有选定的导入目录。允许访问的范围采用当前运行用户的 Music 目录及 Windows 首次探测结果，也可通过 `permissions.readDirectories` 显式覆盖；缺配置的插件显示待配置。复制为 `configs/server.yaml`，需要禁用时设置插件或实例 enabled: false，然后创建管理员令牌并启动。实际导入目录启动后从 Web 管理页面选择，保存不会自动扫描：
+配置示例自动改为 `../bin`，Windows 保留 `.exe`；内置插件默认自动发现，本地音乐默认没有选定的导入目录。允许访问的范围采用当前运行用户的 Music 目录及 Windows 首次探测结果，也可通过 `permissions.readDirectories` 显式覆盖；缺配置的插件显示待配置。复制为 `configs/server.yaml`，需要禁用时设置插件或实例 enabled: false，然后创建登录令牌并启动。实际导入目录启动后从 Web 管理页面选择，保存不会自动扫描：
 
 ```powershell
-$env:MUSICFS_ADMIN_TOKEN = (& ./bin/musicfs.exe token).Trim()
+$env:MUSICFS_ACCESS_TOKEN = (& ./bin/musicfs.exe token).Trim()
 ./bin/musicfs.exe serve --config ./configs/server.yaml
 ```
 
 ```sh
-export MUSICFS_ADMIN_TOKEN="$(./bin/musicfs token)"
+export MUSICFS_ACCESS_TOKEN="$(./bin/musicfs token)"
 ./bin/musicfs serve --config ./configs/server.yaml
 ```
 
@@ -65,7 +65,7 @@ Dockerfile 默认基础镜像为 `debian:bookworm-slim`；正式使用前将 `BA
 
 Linux 发布流程会将包内 `deploy/server.container.example.yaml` 改为 `storage.backend: plugin`，程序为 `/opt/musicfs/bin/musicfs-plugins`，参数为 `['--plugin', 'storage-sqlite']`，摘要取该 Linux 包的实际程序文件；缺少文件时拒绝打包。源码与 Windows 包内的容器示例保留内置 SQLite 兼容，不能替代 Linux 发布配置。这里的生成与摘要测试不代表已经运行 Docker。
 
-把 `deploy/compose.example.yaml` 复制到独立安装目录。创建 `configuration/server.yaml`（取自容器 YAML 示例）、`music` 和 `tls` 目录；配置目录须允许 10001 写入，私钥只授予服务用户读取。`musicfs.env` 由管理员在该安装目录创建，只包含自己的 `MUSICFS_ADMIN_TOKEN`，不要加入 Git。TLS 证书须匹配浏览器使用的名字；示例健康检查使用 `localhost`，其证书也须包含该名称，CA 放 `tls/ca.pem`。端口仅发布到宿主 loopback。
+把 `deploy/compose.example.yaml` 复制到独立安装目录。创建 `configuration/server.yaml`（取自容器 YAML 示例）、`music` 和 `tls` 目录；配置目录须允许 10001 写入，私钥只授予服务用户读取。`musicfs.env` 在该安装目录创建，只包含自己的 `MUSICFS_ACCESS_TOKEN`，不要加入 Git。TLS 证书须匹配浏览器使用的名字；示例健康检查使用 `localhost`，其证书也须包含该名称，CA 放 `tls/ca.pem`。端口仅发布到宿主 loopback。
 
 data/media/cache 分别为持久卷，配置为持久挂载，音乐默认 `ro`。SQLite data 卷须使用本地可靠文件系统；音乐可绑定已挂载 NAS 的宿主路径，但容器配置只写容器内 `/music`。不要把数据库放在 NAS 上。Linux 原件写回当前不支持，不能通过改为 `rw` 就宣称可用。
 
@@ -77,6 +77,6 @@ Server 对非 loopback 监听要求直接配置 TLS，不根据 `X-Forwarded-*` 
 
 代理关闭响应和请求缓冲，读/写空闲超时为 120 秒，上传外层限额为 16 MiB，Server 各接口仍执行自身限制。`/api/v1/control` 必须转发 HTTP/1.1 的 Upgrade/Connection 头，支持 `musicfs.control.v1` WebSocket；HTTPS 页面使用 WSS，CSP 的 connect-src 需允许对应受信任来源，不能用通配来源代替。连接鉴权、10 秒心跳及 30 秒超时见[控制协议](../contracts/control-channel.md)，本机生命周期仍检查实际 loopback 连接。
 
-音频保持独立 HTTP 流，不经 WS；反向代理不能缓冲完整处理音频后才发送。配置依据 [Nginx 代理文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)，实际 Nginx/TLS 与浏览器联调仍待验收。远程启用前验证证书、Cookie、Origin/首帧 CSRF、WS 升级/重连/登录撤销、长音频流、seek 和停止，健康检查不能代替播放验收。
+音频保持独立 HTTP 流，不经 WS；反向代理不能缓冲完整处理音频后才发送。配置依据 [Nginx 代理文档](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)，实际 Nginx/TLS 与浏览器联调仍待验收。远程启用前验证证书、Cookie、Origin/auth 首帧、WS 升级/重连/登录撤销、长音频流、seek 和停止，健康检查不能代替播放验收。
 
 升级、完整备份、新目录恢复和回滚见[备份恢复](backup.md)。对应制品和音乐原件应独立保存，不能仅复制数据库后丢弃人工媒体与恢复记录。

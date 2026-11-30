@@ -87,6 +87,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 	if err := validateNodes(root, 1); err != nil {
 		return nil, err
 	}
+	discardRetiredSettings(root)
 	normalizeIdentityNodes(root)
 	if err := discoverBundle(root, filepath.Dir(abs)); err != nil {
 		return nil, err
@@ -118,7 +119,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		return nil, err
 	}
 	if expected != nil && !SameStartupSettings(*expected, c) {
-		return nil, errors.New("storage, data roots, logging or DSP configuration changed; restart is required")
+		return nil, errors.New("storage, data roots, logging configuration changed; restart is required")
 	}
 	if err := loadLocalDirectoryDefaults(context.Background(), &c); err != nil {
 		return nil, err
@@ -162,7 +163,7 @@ func documentPath(path string) (string, error) {
 }
 
 func applyOverrides(c *Config, overrides map[string]string) error {
-	fields := map[string]*string{"LISTEN": &c.Listen, "DATA_ROOT": &c.DataRoot, "MEDIA_ROOT": &c.MediaRoot, "CACHE_ROOT": &c.CacheRoot, "WEB_ROOT": &c.WebRoot, "ADMIN_TOKEN": &c.AdminToken, "LOG_LEVEL": &c.Logging.Level}
+	fields := map[string]*string{"LISTEN": &c.Listen, "DATA_ROOT": &c.DataRoot, "MEDIA_ROOT": &c.MediaRoot, "CACHE_ROOT": &c.CacheRoot, "WEB_ROOT": &c.WebRoot, "ACCESS_TOKEN": &c.AccessToken, "LOG_LEVEL": &c.Logging.Level}
 	for key := range overrides {
 		if _, ok := fields[key]; !ok {
 			return errors.New("unsupported configuration override")

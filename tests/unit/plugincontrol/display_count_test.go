@@ -11,12 +11,12 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
 
-func TestDisplayCountUsesOnlyVisiblePluginValues(t *testing.T) {
+func TestDisplayCountAggregatesLibraryInstances(t *testing.T) {
 	const aliceID = "3bdd4699-d687-43f4-a96f-1ff50d5b2cce"
 	const bobID = "3bdd4699-d687-43f4-a96f-1ff50d5b2ccf"
 	manager := displayCountManager(t, []config.Instance{
-		{InstanceID: aliceID, OwnerUserID: "alice"},
-		{InstanceID: bobID, OwnerUserID: "bob"},
+		{InstanceID: aliceID},
+		{InstanceID: bobID},
 	})
 	alice := displayCount(7, "members", "位听众")
 	bob := displayCount(9, "members", "位听众")
@@ -33,35 +33,19 @@ func TestDisplayCountUsesOnlyVisiblePluginValues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, unscoped := range []plugincontrol.Snapshot{manager.Snapshot(), manager.SnapshotFor(context.Background(), "alice")} {
-		if unscoped.Items[0].DisplayCount != nil {
-			t.Fatal("unscoped snapshot exposed a count")
-		}
-	}
-	visible := manager.SnapshotForScope(context.Background(), "alice", false).Items[0]
-	if len(visible.Instances) != 1 || visible.DisplayCount == nil || visible.DisplayCount.Value != 7 || visible.DisplayCount.Unit != "members" || visible.DisplayCount.LocalizedUnits["zh"] != "位听众" {
+	visible := manager.SnapshotFor(context.Background()).Items[0]
+	if len(visible.Instances) != 2 || visible.DisplayCount == nil || visible.DisplayCount.Value != 16 || visible.DisplayCount.Unit != "members" || visible.DisplayCount.LocalizedUnits["zh"] != "位听众" {
 		t.Fatal("snapshot did not preserve visible plugin data", visible)
 	}
-	if calls[aliceID] != 1 || calls[bobID] != 0 {
-		t.Fatal("snapshot read a hidden runtime count", calls)
+	if calls[aliceID] != 1 || calls[bobID] != 1 {
+		t.Fatal("snapshot did not collect both instance counts", calls)
 	}
 	visible.DisplayCount.LocalizedUnits["zh"] = "API mutation"
 	visible.DisplayCount.Value = 99
 	if alice.Value != 7 || alice.LocalizedUnits["zh"] != "位听众" {
 		t.Fatal("snapshot aliases the plugin count")
 	}
-	all := manager.SnapshotForScope(context.Background(), "alice", true).Items[0]
-	if all.DisplayCount == nil || all.DisplayCount.Value != 16 {
-		t.Fatal("authorized all-user count did not aggregate plugin values", all)
-	}
-	empty := manager.SnapshotForScope(context.Background(), "nobody", false).Items[0]
-	if len(empty.Instances) != 0 || empty.DisplayCount != nil {
-		t.Fatal("empty scope invented a count", empty)
-	}
-	bob.Value = -1
-	if got := manager.SnapshotForScope(context.Background(), "alice", false).Items[0].DisplayCount; got == nil || got.Value != 7 {
-		t.Fatal("hidden invalid count affected the visible user's total", got)
-	}
+
 }
 
 func TestDisplayCountRequiresCompleteConsistentPluginData(t *testing.T) {
@@ -94,7 +78,7 @@ func TestDisplayCountRequiresCompleteConsistentPluginData(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			item := manager.SnapshotForScope(context.Background(), "admin", false).Items[0]
+			item := manager.SnapshotFor(context.Background()).Items[0]
 			if test.want == nil {
 				if item.DisplayCount != nil {
 					t.Fatal("invalid or incomplete data produced a total", item.DisplayCount)
@@ -125,7 +109,7 @@ func TestDisplayCountIncludesSharedLocalSource(t *testing.T) {
 	}}, false); err != nil {
 		t.Fatal(err)
 	}
-	count := manager.SnapshotForScope(context.Background(), "another-user", false).Items[0].DisplayCount
+	count := manager.SnapshotFor(context.Background()).Items[0].DisplayCount
 	if count == nil || count.Value != 2 || count.Unit != "allowed directories" || count.LocalizedUnits["zh-Hans"] != "个允许访问的目录" {
 		t.Fatal("shared plugin count was incorrectly filtered", count)
 	}

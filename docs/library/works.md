@@ -24,12 +24,12 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 
 | 请求 | 行为 |
 | --- | --- |
-| `POST /api/v1/works` | 新建本人作品，校验已注册类型及其角色／编号命名空间 |
-| `GET /api/v1/works/{id}` | 读取本人作品；其他用户返回404；类型不再注册仍可读 |
+| `POST /api/v1/works` | 新建曲库作品，校验已注册类型及其角色／编号命名空间 |
+| `GET /api/v1/works/{id}` | 读取曲库作品；未知作品返回404；类型不再注册仍可读 |
 | `PUT /api/v1/works/{id}` | 按 `expectedRevision` 完整替换资料，不能更改内容类型 |
 | `GET /api/v1/works` | 按本人范围检索，返回 `items/nextAfter` |
 
-创建正文必须显式提供 `contentType/title/description/externalIds/credits/tags`；编辑用 `expectedRevision` 替代 `contentType`。空资料使用空字符串或空数组，不使用 null。修改要求允许的 Origin、CSRF 和8—128字符的幂等键。同用户、同操作、同键同参数重放原结果，不同参数409；窗口沿用内容操作的24小时。编辑修订不符返回409，不自动覆盖。
+创建正文必须显式提供 `contentType/title/description/externalIds/credits/tags`；编辑用 `expectedRevision` 替代 `contentType`。空资料使用空字符串或空数组，不使用 null。修改要求允许的 Origin 和8—128字符的幂等键。同曲库、同操作、同键同参数重放原结果，不同参数409；窗口沿用内容操作的24小时。编辑修订不符返回409，不自动覆盖。
 
 创建和完整替换均可传布尔值 `showInTrackList`，省略时取 `false`。仅声明 `library.trackListOptional` 的类型可请求 `true`。作品读取与列表均返回当前值。切换 CD 专辑展示后，新建的普通音乐查询使用新值，无需重扫或重新导入文件。
 

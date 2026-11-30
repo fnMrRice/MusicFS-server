@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
@@ -21,13 +20,12 @@ import (
 )
 
 type Repository interface {
-	FindAuth(context.Context, string) (auth.Session, error)
 	PlaybackReset(context.Context) error
-	PlaybackSave(context.Context, string, string, string, []byte, string, time.Time) error
-	PlaybackOwner(context.Context, string) (string, error)
+	PlaybackSave(context.Context, string, []byte, string, time.Time) error
+	PlaybackExists(context.Context, string) (bool, error)
 	Result(context.Context, string, string, string, string) ([]byte, error)
 	SaveResult(context.Context, string, string, string, string, []byte) error
-	CommitPlayback(context.Context, string, string, string, []byte, time.Time, string, string, string, string, string) error
+	CommitPlayback(context.Context, string, []byte, time.Time, string, string, string, string, string) error
 }
 type Config struct {
 	Decoder                   audioruntime.Decoder
@@ -36,34 +34,30 @@ type Config struct {
 	ValidateDownloadDirectory func(string) error
 	MaxSessions               int
 	MaxCacheBytes             int64
-	RequireDSP                bool
-	DisableEffects            bool
-	DisableChannelMix         bool
 }
 type session struct {
-	forcedSourceID          string
-	description             Description
-	owner, user, path, etag string
-	size                    int64
-	track                   library.Track
-	gain                    float64
-	ctx                     context.Context
-	cancel                  context.CancelFunc
-	attemptCtx              context.Context
-	cancelAttempt           context.CancelFunc
-	active                  int
-	consumers               map[string]int
-	capabilities            Capabilities
-	recovery                timeline.Budget
-	sourceLease             *library.ReadLease
-	cachePin                *processedcache.Pin
-	processor               audioruntime.Processor
-	decodeOutput            string
-	processing              *plugincontrol.Lease
-	decoding                []*plugincontrol.Lease
-	unlinkPlugins           []func() bool
-	online, onlineOpened    bool
-	network                 networkInput
+	forcedSourceID       string
+	description          Description
+	path, etag           string
+	size                 int64
+	track                library.Track
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	attemptCtx           context.Context
+	cancelAttempt        context.CancelFunc
+	active               int
+	consumers            map[string]int
+	capabilities         Capabilities
+	recovery             timeline.Budget
+	sourceLease          *library.ReadLease
+	cachePin             *processedcache.Pin
+	processor            audioruntime.Processor
+	decodeOutput         string
+	processing           *plugincontrol.Lease
+	decoding             []*plugincontrol.Lease
+	unlinkPlugins        []func() bool
+	online, onlineOpened bool
+	network              networkInput
 }
 type Service struct {
 	mu            sync.Mutex
@@ -84,11 +78,10 @@ type Service struct {
 	cancel        context.CancelFunc
 	done          chan struct{}
 	creation      chan struct{}
-	preparing     map[string]context.CancelFunc
 }
 
 func New(ctx context.Context, repo Repository, lib *library.Service, processor audioruntime.Processor, c Config) (*Service, error) {
-	processor = audioruntime.Safe(processor)
+	processor = audioruntime.Safe(processor).ForPlayback()
 	dir := filepath.Join(c.CacheRoot, "playback")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
@@ -109,7 +102,7 @@ func New(ctx context.Context, repo Repository, lib *library.Service, processor a
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Service{repo: repo, library: lib, processor: processor, config: c, sessions: map[string]*session{}, garbage: map[string]int64{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), creation: make(chan struct{}, 1), preparing: map[string]context.CancelFunc{}}
+	s := &Service{repo: repo, library: lib, processor: processor, config: c, sessions: map[string]*session{}, garbage: map[string]int64{}, ctx: ctx, cancel: cancel, done: make(chan struct{}), creation: make(chan struct{}, 1)}
 	s.decoder = c.Decoder
 	s.readers = map[string]int{}
 	s.budget, err = processedcache.NewBudget(c.MaxCacheBytes)
@@ -186,31 +179,19 @@ func (s *Service) Close() {
 		s.cache.Close()
 	}
 }
-func (s *Service) Revoke(owner string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cancel := s.preparing[owner]; cancel != nil {
-		cancel()
-	}
-	for id, a := range s.sessions {
-		if a.owner == owner {
-			s.stopLocked(context.Background(), id, a)
-		}
-	}
-}
-func (s *Service) Stop(ctx context.Context, who auth.Session, id string) error {
+func (s *Service) Stop(ctx context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := s.sessions[id]
 	if a == nil {
-		owner, err := s.repo.PlaybackOwner(ctx, id)
-		if err != nil || owner != who.ID {
+		exists, err := s.repo.PlaybackExists(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !exists {
 			return domain.Fail("NOT_FOUND", "Playback session not found")
 		}
 		return nil
-	}
-	if a.owner != who.ID {
-		return domain.Fail("NOT_FOUND", "Playback session not found")
 	}
 	s.stopLocked(ctx, id, a)
 	return nil
@@ -230,14 +211,14 @@ func (s *Service) stopLocked(ctx context.Context, id string, a *session) {
 	}
 	s.collect()
 	raw, _ := json.Marshal(a.description)
-	if err := s.repo.PlaybackSave(ctx, id, a.owner, a.user, raw, "stopped", a.description.ExpiresAt); err != nil {
+	if err := s.repo.PlaybackSave(ctx, id, raw, "stopped", a.description.ExpiresAt); err != nil {
 		logPlaybackFailure(ctx, "Playback stopped state persistence failed", err, "sessionId", id)
 	}
 	slog.InfoContext(ctx, "Playback session stopped", "sessionId", id, "instanceId", a.track.ProviderID)
 }
-func (s *Service) find(who auth.Session, id string) (*session, error) {
+func (s *Service) find(id string) (*session, error) {
 	a := s.sessions[id]
-	if a == nil || a.owner != who.ID {
+	if a == nil {
 		return nil, domain.Fail("NOT_FOUND", "Playback session not found")
 	}
 	if a.ctx.Err() != nil || time.Now().After(a.description.ExpiresAt) {

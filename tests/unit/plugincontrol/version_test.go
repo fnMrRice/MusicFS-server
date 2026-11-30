@@ -43,7 +43,7 @@ func TestPluginSnapshotUsesVerifiedInstanceVersion(t *testing.T) {
 		t.Fatal("plugin version did not use the verified instance", got)
 	}
 	version = "3.0.0"
-	if got := manager.SnapshotFor(context.Background(), "owner").Items[0].Version; got != version {
+	if got := manager.SnapshotFor(context.Background()).Items[0].Version; got != version {
 		t.Fatal("plugin version did not follow the current worker", got)
 	}
 	for _, invalid := range []string{"", " ", "v1.0.0", "1.0", "1.0.0-01"} {

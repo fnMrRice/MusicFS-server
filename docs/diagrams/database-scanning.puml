@@ -1,5 +1,5 @@
 @startuml
-title MusicFS 数据库 · 扫描、查询与固定快照（迁移 045）
+title MusicFS 数据库 · 扫描、查询与固定快照（迁移 055）
 ' 由 scripts/generate-database-diagrams.py 从当前 SQL 和建表代码生成。
 hide circle
 skinparam defaultFontName Microsoft YaHei

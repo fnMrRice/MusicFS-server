@@ -6,8 +6,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspworker"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/dspsettings"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"io"
 )
@@ -43,26 +41,11 @@ func (Unavailable) OutputProfile() (audiotypes.Profile, error) {
 func (Unavailable) LookupProfile(string) (audiotypes.Profile, bool) {
 	return audiotypes.Profile{}, false
 }
-func (Unavailable) SupportsProfile(audiotypes.Profile) bool { return false }
-func (Unavailable) SupportsDecodeOutput(string) error       { return unavailable() }
-func (u Unavailable) SelectSettings(context.Context, dspsettings.Options) (Processor, error) {
-	return u, unavailable()
-}
+func (Unavailable) SupportsProfile(audiotypes.Profile) bool        { return false }
+func (Unavailable) SupportsDecodeOutput(string) error              { return unavailable() }
 func (u Unavailable) SelectSourceBitrate(int64) (Processor, error) { return u, unavailable() }
 func (u Unavailable) SelectSourceChannels(int, bool) Processor     { return u }
-func (u Unavailable) SelectPolicy(bool, bool) Processor            { return u }
-func (Unavailable) EffectsDisabled() bool                          { return false }
-func (Unavailable) ChannelMixDisabled() bool                       { return false }
-func (Unavailable) RequiresChannelConversion() bool                { return false }
-func (Unavailable) HasDSP() bool                                   { return false }
-func (Unavailable) DSPChain() []audio.NodeSpec                     { return nil }
-func (Unavailable) DSPPlugins() []dspworker.Config                 { return nil }
-func (Unavailable) DSPPluginVersion(string) string                 { return "" }
-func (Unavailable) Defaults() dspsettings.Options {
-	return dspsettings.Options{Chain: []audio.NodeSpec{}, OutputLayout: "stereo", BufferFrames: 4096}
-}
-func (Unavailable) AvailableOutputLayouts() []string                            { return nil }
-func (Unavailable) ValidateSettings(context.Context, dspsettings.Options) error { return unavailable() }
+func (u Unavailable) ForPlayback() Processor                       { return u }
 func (Unavailable) RuntimeIdentity(string) audiotypes.ProcessingIdentity {
 	return audiotypes.ProcessingIdentity{}
 }

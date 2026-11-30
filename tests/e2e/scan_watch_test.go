@@ -36,7 +36,7 @@ func TestYAMLWatchRealEventsScopeRestartAndDefaultOff(t *testing.T) {
 	disableLocalLyricsImport(&cfg)
 	t.Run("default-off", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		// The normal startup interval exceeds the enabled test's debounce and scan duration.
 		time.Sleep(1200 * time.Millisecond)
 		page := albumRequest[library.Page](t, c, "GET", "/source-tracks", nil, "", 200, "SourceTracks")
@@ -53,7 +53,7 @@ func TestYAMLWatchRealEventsScopeRestartAndDefaultOff(t *testing.T) {
 	originalID := ""
 	t.Run("native-notifications", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		items := waitWatchedTracks(t, c, func(items map[string]library.Track) bool {
 			return len(items) == 1 && items["original.wav"].Availability == "available"
 		})
@@ -90,7 +90,7 @@ func TestYAMLWatchRealEventsScopeRestartAndDefaultOff(t *testing.T) {
 	write("offline-added.wav")
 	t.Run("startup-reconciles-offline-changes", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		items := waitWatchedTracks(t, c, func(items map[string]library.Track) bool {
 			return items["offline-added.wav"].Availability == "available"
 		})

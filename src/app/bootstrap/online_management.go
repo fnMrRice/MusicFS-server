@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"path/filepath"
 	"sync"
 	"time"
@@ -144,7 +145,7 @@ func (s *managedOnline) start(ctx context.Context, p config.Plugin, i config.Ins
 		name = pluginconfig.Identity(p.PluginID).Name
 	}
 	hash := pluginChecksum(p)
-	owner := i.OnlineOwnerUserID()
+	owner := domain.LibraryScope
 	binding, _ := json.Marshal(struct{ Plugin, Instance, Owner, Binary, Schema string }{p.PluginID, i.InstanceID, owner, hash, pluginproto.OnlineRevision})
 	r := onlinehost.Runtime{Owner: owner, InstanceID: i.InstanceID, Name: name, Platform: config.OnlinePlatform(p.PluginID), ConfigRevision: fmt.Sprintf("%x", sha256.Sum256(binding)), Enabled: true, Gate: s.runtime.Gate}
 	stateDir, err := instanceid.StateDirectory(filepath.Join(s.dataRoot, "online"), i.InstanceID)

@@ -23,7 +23,7 @@ func TestMigrationBatchesUpgradeAcrossBatchBoundaries(t *testing.T) {
 	}
 	latest := steps[len(steps)-1].Version
 	var freshSchema []string
-	for _, version := range []int{0, 9, 19, 24, 27, 28, 31, 45, 46, 48, 49} {
+	for _, version := range []int{0, 9, 19, 24, 27, 28, 31, 45, 46, 48, 49, 54} {
 		t.Run(fmt.Sprintf("version_%03d", version), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "library.sqlite")
 			if version > 0 {
@@ -43,6 +43,9 @@ func TestMigrationBatchesUpgradeAcrossBatchBoundaries(t *testing.T) {
 					}
 				}
 				seedMigrationUser(t, db)
+				if version == 54 {
+					seedSingleLibraryUpgrade(t, db)
+				}
 				if err := db.Close(); err != nil {
 					t.Fatal(err)
 				}
@@ -54,10 +57,12 @@ func TestMigrationBatchesUpgradeAcrossBatchBoundaries(t *testing.T) {
 			}
 			t.Cleanup(func() { store.Close() })
 			if version == 0 {
-				seedMigrationUser(t, store.DB)
 				freshSchema = migrationSchema(t, store.DB)
 			}
 			assertMigrationState(t, store.DB, latest, freshSchema)
+			if version == 54 {
+				assertSingleLibraryUpgrade(t, store)
+			}
 			wantBackups := make([]string, 0, latest)
 			for next := max(2, version+1); next <= latest; next++ {
 				wantBackups = append(wantBackups, fmt.Sprintf("%s.before-%03d", path, next))
@@ -129,10 +134,8 @@ func assertMigrationState(t *testing.T, db *sql.DB, latest int, wantSchema []str
 		t.Fatalf("migration history ends at %d, want %d", want-1, latest)
 	}
 	var count int
-	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM users u JOIN auth_sessions s ON s.user_id=u.id
-		WHERE u.id='existing-user' AND u.role='member' AND s.id='existing-session'
-		AND s.csrf='original-csrf' AND s.expires_at='2099-01-01T00:00:00Z'`).Scan(&count); err != nil || count != 1 {
-		t.Fatalf("existing user data changed: count=%d err=%v", count, err)
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name IN ('auth_sessions','users','personal_profiles')").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unexpected authentication tables: %d, %v", count, err)
 	}
 	if got := migrationSchema(t, db); !reflect.DeepEqual(got, wantSchema) {
 		t.Fatalf("upgraded schema differs from fresh schema:\ngot: %v\nwant: %v", got, wantSchema)

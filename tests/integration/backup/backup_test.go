@@ -8,19 +8,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/plugins/transform/thumbnail"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/storage/backup"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
-	"go.yaml.in/yaml/v3"
 )
 
 func installation(t *testing.T) (*config.Document, string, string) {
@@ -32,7 +31,7 @@ func installation(t *testing.T) (*config.Document, string, string) {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := config.ReadDocument(path, map[string]string{"ADMIN_TOKEN": "test-credential-must-never-be-backed-up"})
+	doc, err := config.ReadDocument(path, map[string]string{"ACCESS_TOKEN": "test-credential-must-never-be-backed-up"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +74,7 @@ func installation(t *testing.T) (*config.Document, string, string) {
 	if _, err = content.SelectContent(ctx, "admin", mediastore.SelectRequest{Target: target, ObjectID: object.ID}, domain.NewID()); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.SaveAuth(ctx, auth.Session{ID: "old-browser-cookie", User: auth.User{ID: "admin", Role: "admin"}, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+	if err = store.SaveResult(ctx, "admin", "playback/create", "fixture-key", "digest", []byte("obsolete")); err != nil {
 		t.Fatal(err)
 	}
 	state := filepath.Join(doc.Config.DataRoot, "providers", "local", "identity.json")
@@ -88,7 +87,7 @@ func installation(t *testing.T) (*config.Document, string, string) {
 	return doc, track.ID, object.ID
 }
 
-func TestOfflineBackupRestorePreservesManualFilesAndRevokesCookies(t *testing.T) {
+func TestOfflineBackupRestorePreservesManualFilesAndDropsPlaybackReceipts(t *testing.T) {
 	doc, trackID, objectID := installation(t)
 	ctx := context.Background()
 	result, err := backup.Create(ctx, doc, t.TempDir())
@@ -106,7 +105,7 @@ func TestOfflineBackupRestorePreservesManualFilesAndRevokesCookies(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte(doc.Config.AdminToken)) {
+		if bytes.Contains(raw, []byte(doc.Config.AccessToken)) {
 			t.Fatal("administrator credential included")
 		}
 	}
@@ -118,7 +117,7 @@ func TestOfflineBackupRestorePreservesManualFilesAndRevokesCookies(t *testing.T)
 	if !restored.RequiresLogin || restored.WriteBackEnabled || restored.PluginsEnabled {
 		t.Fatal("restore enabled credentials or source mutation")
 	}
-	loaded, err := config.Load(restored.Configuration, map[string]string{"ADMIN_TOKEN": domain.NewID()})
+	loaded, err := config.Load(restored.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,8 +129,8 @@ func TestOfflineBackupRestorePreservesManualFilesAndRevokesCookies(t *testing.T)
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err = store.FindAuth(ctx, "old-browser-cookie"); err == nil {
-		t.Fatal("restored browser credential remained valid")
+	if receipt, err := store.Result(ctx, "admin", "playback/create", "fixture-key", "digest"); err != nil || receipt != nil {
+		t.Fatal("restored playback receipt survived restore")
 	}
 	files, err := mediastore.OpenFiles(loaded.MediaRoot)
 	if err != nil {

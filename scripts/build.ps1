@@ -17,21 +17,20 @@ foreach ($directory in @((Join-Path $repositoryRoot 'build'), $outputRoot)) {
         throw "Build output must not be a link: $directory"
     }
 }
-$splitNames = @('musicfs-plugin-storage-sqlite', 'musicfs-plugin-dsp-gain', 'musicfs-plugin-netease', 'musicfs-plugin-qqmusic', 'musicfs-plugin-applemusic', 'musicfs-plugin-bilibili', 'musicfs-plugin-online')
+$splitNames = @('musicfs-plugin-storage-sqlite', 'musicfs-plugin-netease', 'musicfs-plugin-qqmusic', 'musicfs-plugin-applemusic', 'musicfs-plugin-bilibili', 'musicfs-plugin-online')
 $programs = [ordered]@{
     'musicfs' = './src/app/musicfs'
     'musicfs-plugins' = './src/app/musicfs-plugins'
 }
 if ($SplitPlugins) {
     $programs['musicfs-plugin-storage-sqlite'] = './plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite'
-    $programs['musicfs-plugin-dsp-gain'] = './plugins/dsp/gain/cmd/musicfs-plugin-dsp-gain'
 }
 foreach ($program in $programs.Keys) {
     $packagePath = $programs[$program]
     go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o "build/$TargetOS/$program$suffix" $packagePath
     if ($LASTEXITCODE) { throw "Build failed: $program" }
 }
-$obsoleteNames = @('musicfs-plugin-local', 'musicfs-plugin-audio-ffmpeg', 'musicfs-plugin-ncm', 'musicfs-plugin-scraper-local')
+$obsoleteNames = @('musicfs-plugin-dsp-gain', 'musicfs-plugin-local', 'musicfs-plugin-audio-ffmpeg', 'musicfs-plugin-ncm', 'musicfs-plugin-scraper-local')
 if (-not $SplitPlugins) { $obsoleteNames += $splitNames }
 foreach ($program in $obsoleteNames) {
         $obsoletePath = [System.IO.Path]::GetFullPath((Join-Path $outputRoot "$program$suffix"))

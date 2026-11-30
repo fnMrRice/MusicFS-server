@@ -21,25 +21,21 @@ import (
 )
 
 func TestPlaybackWebSocketControlsKeepHTTPAudioAndRange(t *testing.T) {
-	player, repo, _, create, path := playbackService(t)
-	authentication := auth.New(repo.Store, "test-control-secret", []string{"http://localhost"}, time.Hour)
-	who, cookie, err := authentication.Login(t.Context(), "test-control-secret", "http://localhost", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
+	player, _, create, path := playbackService(t)
+	authentication := auth.New("test-control-secret", []string{"http://localhost"})
 	server := api.New(api.Options{Auth: authentication, InstanceID: "test-instance", Ready: func() bool { return true }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.RegisterPlayback(player)
 	host := httptest.NewServer(server)
 	defer func() { server.CloseControl(); server.WaitControl(); host.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	cookieHeader := (&http.Cookie{Name: api.CookieName, Value: cookie}).String()
+	cookieHeader := (&http.Cookie{Name: api.CookieName, Value: authentication.BrowserTicket()}).String()
 	conn, _, err := websocket.Dial(ctx, host.URL+"/api/v1/control", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{"http://localhost"}, "Cookie": []string{cookieHeader}}, Subprotocols: []string{"musicfs.control.v1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
-	if err := wsjson.Write(ctx, conn, map[string]string{"type": "auth", "csrfToken": who.CSRFToken}); err != nil {
+	if err := wsjson.Write(ctx, conn, map[string]string{"type": "auth"}); err != nil {
 		t.Fatal(err)
 	}
 	var ready struct {

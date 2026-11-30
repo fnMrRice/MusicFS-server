@@ -8,8 +8,8 @@ Web 创建播放会话时提交 `preferences.dspExecution: client`，播放响�
 
 本地 DSP 会话的人工时间轴证据通过 `GET /api/v1/playback/recovery-profile?dspExecution=client` 获取无效果处理身份；提交证据时服务端核验该身份和零服务端增益，不接受旧服务端效果链的证据自动继续。
 
-`audioDSP.enabled` 与 `audioChannels.enabled` 均默认 `false`，示例部署也显式关闭。禁用时不装配听感效果、外部 DSP 或声道插件，忽略相应历史设置。管理列表的音效条目显示 `configuredEnabled=false`、`chainState=disabled`，声道插件显示 `configuredEnabled=false`、`builtin.configured=false`。源码与历史配置保留，日后明确启用并重启可恢复服务端插件；客户端仍通过 `dspExecution=client` 完整旁路。
+服务端始终关闭听感音效与声道扩展。旧部署文件中的音效选项在启动时忽略。
 
-省略请求执行归属时按 `server`，但部署禁用仍优先。更新代码和配置后需部署新版并重启；不会修改已运行旧服务或现有数据。
+省略执行归属时使用 `client`。显式请求服务端音效或非零服务端增益返回 400。更新代码和配置后需部署新版并重启；不会修改已运行旧服务或现有数据。
 
 音频 Worker 使用 `disableEffects` 与 `disableChannelMix` 请求字段，其官方实现版本见安装包 `release.json`；宿主拒绝旧 Worker，避免旧实现忽略旁路指令。HTTP 请求无需新增字段。见 [HTTP 契约](../contracts/http.schema.json)、[音频插件协议](../contracts/plugins/v1/protocol.schema.json)。

@@ -28,9 +28,9 @@ for entry in \
     package_path="${entry#*:}"
     go build -mod=readonly -trimpath -ldflags="$plugin_flags" -o "$output_root/$name$suffix" "$package_path"
 done
-obsolete_names="musicfs-plugin-local musicfs-plugin-audio-ffmpeg musicfs-plugin-ncm musicfs-plugin-scraper-local"
+obsolete_names="musicfs-plugin-dsp-gain musicfs-plugin-local musicfs-plugin-audio-ffmpeg musicfs-plugin-ncm musicfs-plugin-scraper-local"
 if [ "$split_plugins" = false ]; then
-    obsolete_names="$obsolete_names musicfs-plugin-storage-sqlite musicfs-plugin-dsp-gain musicfs-plugin-netease musicfs-plugin-qqmusic musicfs-plugin-applemusic musicfs-plugin-bilibili musicfs-plugin-online"
+    obsolete_names="$obsolete_names musicfs-plugin-storage-sqlite musicfs-plugin-netease musicfs-plugin-qqmusic musicfs-plugin-applemusic musicfs-plugin-bilibili musicfs-plugin-online"
 fi
 for name in $obsolete_names; do
     obsolete="$output_root/$name$suffix"
@@ -40,8 +40,7 @@ if [ "$split_plugins" = false ]; then
     exit 0
 fi
 for entry in \
-    musicfs-plugin-storage-sqlite:./plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite \
-    musicfs-plugin-dsp-gain:./plugins/dsp/gain/cmd/musicfs-plugin-dsp-gain; do
+    musicfs-plugin-storage-sqlite:./plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite; do
     name="${entry%%:*}"
     package_path="${entry#*:}"
     go build -mod=readonly -trimpath -ldflags="$plugin_flags" -o "build/$target/$name$suffix" "$package_path"

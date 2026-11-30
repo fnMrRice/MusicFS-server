@@ -13,28 +13,28 @@ func (s *Store) PlaybackReset(ctx context.Context) error {
 	_, err := s.DB.ExecContext(ctx, "UPDATE playback_sessions SET state='expired' WHERE state='active'")
 	return err
 }
-func (s *Store) PlaybackSave(ctx context.Context, id, auth, user string, description []byte, state string, expiry time.Time) error {
+func (s *Store) PlaybackSave(ctx context.Context, id string, description []byte, state string, expiry time.Time) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	until := expiry.UTC().Format(time.RFC3339Nano)
-	if _, err = tx.ExecContext(ctx, "INSERT INTO playback_sessions VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET description=excluded.description,state=excluded.state,expires_at=excluded.expires_at", id, auth, user, description, state, until); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO playback_sessions VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET description=excluded.description,state=excluded.state,expires_at=excluded.expires_at", id, description, state, until); err != nil {
 		return err
 	}
 	if state == "active" {
 		// 去重记录与播放会话一起续期，恢复播放时仍只记一次历史。
-		if _, err = tx.ExecContext(ctx, "UPDATE personal_playback_receipts SET expires_at=? WHERE owner=? AND playback_session_id=?", until, user, id); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE personal_playback_receipts SET expires_at=? WHERE owner=? AND playback_session_id=?", until, domain.LibraryScope, id); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
-func (s *Store) PlaybackOwner(ctx context.Context, id string) (string, error) {
-	var owner string
-	err := s.DB.QueryRowContext(ctx, "SELECT auth_session FROM playback_sessions WHERE id=?", id).Scan(&owner)
-	return owner, err
+func (s *Store) PlaybackExists(ctx context.Context, id string) (bool, error) {
+	var exists bool
+	err := s.DB.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM playback_sessions WHERE id=?)", id).Scan(&exists)
+	return exists, err
 }
 func (s *Store) Result(ctx context.Context, owner, route, key, digest string) ([]byte, error) {
 	var old, expiry string
@@ -62,7 +62,7 @@ func (s *Store) SaveResult(ctx context.Context, owner, route, key, digest string
 	_, err := s.DB.ExecContext(ctx, "INSERT INTO idempotency VALUES(?,?,?,?,?,?)", owner, route, key, digest, raw, time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano))
 	return err
 }
-func (s *Store) CommitPlayback(ctx context.Context, id, owner, user string, raw []byte, expiry time.Time, route, key, digest, trackID, sourceID string) error {
+func (s *Store) CommitPlayback(ctx context.Context, id string, raw []byte, expiry time.Time, route, key, digest, trackID, sourceID string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -70,7 +70,7 @@ func (s *Store) CommitPlayback(ctx context.Context, id, owner, user string, raw 
 	defer tx.Rollback()
 	if trackID != "" {
 		var valid bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM music_sources s JOIN tracks t ON s.id=t.id AND s.owner=t.owner WHERE s.owner=? AND s.track_id=? AND s.id=? AND json_extract(t.document,'$.availability')='available')`, user, trackID, sourceID).Scan(&valid)
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM music_sources s JOIN tracks t ON s.id=t.id AND s.owner=t.owner WHERE s.owner=? AND s.track_id=? AND s.id=? AND json_extract(t.document,'$.availability')='available')`, domain.LibraryScope, trackID, sourceID).Scan(&valid)
 		if err != nil {
 			return err
 		}
@@ -78,11 +78,11 @@ func (s *Store) CommitPlayback(ctx context.Context, id, owner, user string, raw 
 			return domain.Fail("CONFLICT", "Selected source is no longer an available member of the track")
 		}
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO playback_sessions VALUES(?,?,?,?,'active',?) ON CONFLICT(id) DO UPDATE SET description=excluded.description", id, owner, user, raw, expiry.UTC().Format(time.RFC3339Nano))
+	_, err = tx.ExecContext(ctx, "INSERT INTO playback_sessions VALUES(?,?,'active',?) ON CONFLICT(id) DO UPDATE SET description=excluded.description", id, raw, expiry.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO idempotency VALUES(?,?,?,?,?,?)", owner, route, key, digest, raw, time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano))
+	_, err = tx.ExecContext(ctx, "INSERT INTO idempotency VALUES(?,?,?,?,?,?)", domain.LibraryScope, route, key, digest, raw, time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano))
 	if err != nil {
 		return err
 	}

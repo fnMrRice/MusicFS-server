@@ -1,7 +1,9 @@
 [
+  {"name":"auth-status","schema":"AuthStatus","valid":true,"value":{"authenticated":true}},
+  {"name":"auth-missing-token","schema":"AuthStatus","valid":false,"value":{"authenticated":false}},
   {"name":"health","schema":"Health","valid":true,"value":{"product":"MusicFS","instanceId":"instance-1","serverVersion":"0.1.0","apiVersion":"1","ready":true}},
-  {"name":"session","schema":"Session","valid":true,"value":{"user":{"id":"user-1","role":"admin"},"csrfToken":"test-csrf-not-a-credential","expiresAt":"2026-10-09T12:00:00Z"}},
-  {"name":"session-reject-local-time","schema":"Session","valid":false,"value":{"user":{"id":"user-1","role":"admin"},"csrfToken":"test-csrf-not-a-credential","expiresAt":"2026-10-09T20:00:00+08:00"}},
+
+
   {"name":"providers","schema":"Providers","valid":true,"value":{"items":[{"id":"b1548e96-3081-5c9c-8376-bf290e369d51","name":"测试音乐","sourceType":"local","capabilities":["library.scan","metadata.read","stream.resolve"],"availability":"available","accountState":"notRequired","configuration":null,"roots":[]}]}},
   {"name":"scan-request","schema":"ScanRequest","valid":true,"value":{"mode":"full","schemaRevision":"local-import-v3","rootIds":["music"],"options":{}}},
   {"name":"scan-reject-unknown-mode","schema":"ScanRequest","valid":false,"value":{"mode":"erase","schemaRevision":"local-import-v3","rootIds":["music"],"options":{}}},
@@ -14,9 +16,11 @@
   {"name":"create-playback","schema":"CreatePlayback","valid":true,"value":{"sourceTrackId":"track-1","capabilities":{"htmlAudio":true,"formats":[{"mime":"audio/wav","canPlay":"probably"}]},"preferences":{"forceProcessing":false,"gainDb":0}}},
   {"name":"reject-path-instead-of-track","schema":"CreatePlayback","valid":false,"value":{"path":"C:/private/song.wav","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{}}},
   {"name":"reject-positive-gain","schema":"Preferences","valid":false,"value":{"gainDb":12}},
-  {"name":"client-dsp-preferences","schema":"Preferences","valid":true,"value":{"dspExecution":"client","gainDb":-6}},
+  {"name":"server-effects-rejected","schema":"Preferences","valid":false,"value":{"dspExecution":"server"}},
+  {"name":"gain-rejected","schema":"Preferences","valid":false,"value":{"gainDb":-6}},
+  {"name":"client-dsp-preferences","schema":"Preferences","valid":true,"value":{"dspExecution":"client","gainDb":0}},
   {"name":"reject-shared-dsp-execution","schema":"Preferences","valid":false,"value":{"dspExecution":"both"}},
-  {"name":"playback","schema":"Playback","valid":true,"value":{"sourceTrackId":"source-1","dspExecution":"server","sessionId":"session-1","attemptId":"attempt-1","assetId":"asset-1","representationId":"representation-1","deliveryMode":"proxy","outputProfile":{"mime":"audio/wav","codec":"pcm_s16le","container":"wav","transport":"htmlAudio"},"streamUrl":"/api/v1/playback/sessions/session-1/attempts/attempt-1/stream","expiresAt":"2026-10-09T12:00:00Z","seekMode":"byteRange","seekableRange":{"startMs":0,"endMs":6000},"positionOriginMs":0,"effectiveProcessing":[],"resumeDecision":"continue"}},
+  {"name":"playback","schema":"Playback","valid":true,"value":{"sourceTrackId":"source-1","dspExecution":"client","sessionId":"session-1","attemptId":"attempt-1","assetId":"asset-1","representationId":"representation-1","deliveryMode":"proxy","outputProfile":{"mime":"audio/wav","codec":"pcm_s16le","container":"wav","transport":"htmlAudio"},"streamUrl":"/api/v1/playback/sessions/session-1/attempts/attempt-1/stream","expiresAt":"2026-10-09T12:00:00Z","seekMode":"byteRange","seekableRange":{"startMs":0,"endMs":6000},"positionOriginMs":0,"effectiveProcessing":[],"resumeDecision":"continue"}},
   {"name":"seek","schema":"Seek","valid":true,"value":{"attemptId":"attempt-1","positionMs":2000}},
   {"name":"seek-negative","schema":"Seek","valid":false,"value":{"attemptId":"attempt-1","positionMs":-1}},
   {"name":"seek-requires-attempt","schema":"Seek","valid":false,"value":{"positionMs":2000}},

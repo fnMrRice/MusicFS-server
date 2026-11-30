@@ -19,7 +19,7 @@ func TestOnlineLiveAnonymousHTTP(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, build(t, "musicfs-plugin-netease"), "7fe223d0-a3bd-5e87-87f8-305dc26d9041"), onlinePlugin(online.QQMusic, build(t, "musicfs-plugin-qqmusic"), "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80"), onlinePlugin(online.AppleMusic, build(t, "musicfs-plugin-applemusic"), "2e2b7962-89d2-5815-9804-0d395497f906")}
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	page := albumRequest[online.SearchPage](t, c, "GET", "/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/search?q=MusicFS&limit=1", nil, "", 200, "OnlineSearchPage")
 	if len(page.Tracks) != 1 {
 		t.Fatal("live search did not return a usable public sample")

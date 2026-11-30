@@ -16,7 +16,6 @@ import (
 func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	external := "plugins: []\nstorage: {backend: plugin, executable: './storage-worker', sha256: '" + digest + "'}\n"
-	dsp := "audioDSP:\n  enabled: true\n  chain: [{name: gain, version: 1, params: {gainDB: -3.5}}]\n"
 	for name, tc := range map[string]struct {
 		raw string
 		ok  bool
@@ -24,17 +23,9 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 		"default sqlite":         {minimalYAML + "storage: {backend: sqlite}\n", true},
 		"cannot disable storage": {minimalYAML + "storage: {backend: sqlite, enabled: false}\n", false},
 		"external storage":       {minimalYAML + external, true},
-		"builtin gain DSP":       {minimalYAML + "audioDSP: {plugins: [{name: musicfs.dsp.gain, builtin: true}]}\n", true},
-		"unknown builtin DSP":    {minimalYAML + "audioDSP: {plugins: [{name: custom.dsp, builtin: true, executable: './dsp', sha256: '" + digest + "'}]}\n", false},
-		"explicit external DSP":  {minimalYAML + "audioDSP: {plugins: [{name: custom.dsp, builtin: false, executable: './dsp', sha256: '" + digest + "'}]}\n", true},
-		"ordered DSP":            {minimalYAML + pluginYAML + dsp, true},
 		"missing hash":           {minimalYAML + "storage: {backend: plugin, executable: worker}\n", false},
 		"driver executable":      {minimalYAML + "storage: {backend: sqlite, executable: worker}\n", false},
 		"unknown field":          {minimalYAML + "storage: {backend: sqlite, password: secret}\n", false},
-		"missing version":        {minimalYAML + pluginYAML + "audioDSP: {chain: [{name: gain}]}\n", false},
-		"wrong version":          {minimalYAML + pluginYAML + strings.Replace(dsp, "version: 1", "version: 2", 1), false},
-		"string parameter":       {minimalYAML + pluginYAML + strings.Replace(dsp, "-3.5", "'-3.5'", 1), false},
-		"unknown DSP field":      {minimalYAML + pluginYAML + strings.Replace(dsp, "params:", "parameters:", 1), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc, err := parse(t, tc.raw)
@@ -51,21 +42,13 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 			}
 			err = configurationSchema(t).Validate(testkit.DecodeJSON(t, raw))
 			// 静态 Schema 接受注册形状；是否存在对应工厂由加载器校验。
-			if (err == nil) != (tc.ok || name == "unknown builtin DSP") {
+			if (err == nil) != (tc.ok) {
 				t.Fatalf("schema validity differs: %v", err)
 			}
 			if tc.ok && strings.Contains(tc.raw, "backend: plugin") && !filepath.IsAbs(doc.Config.Storage.Executable) {
 				t.Fatal("storage executable was not resolved against configuration directory")
 			}
 		})
-	}
-	for _, number := range []string{".nan", ".inf", "-.inf", "1e1000"} {
-		if _, err := parse(t, minimalYAML+pluginYAML+strings.Replace(dsp, "-3.5", number, 1)); err == nil {
-			t.Fatal("non-finite DSP parameter accepted")
-		}
-	}
-	if _, err := parse(t, minimalYAML+dsp); err == nil {
-		t.Fatal("required DSP accepted without an enabled audio processor")
 	}
 }
 
@@ -76,7 +59,7 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := config.OpenStore(context.Background(), path, map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}, nil)
+	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +87,7 @@ func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
-	overrides := map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}
+	overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
 	doc, err := config.ReadDocument(path, overrides)
 	if err != nil {
 		t.Fatal(err)
@@ -120,10 +103,8 @@ func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 
 func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 	for name, change := range map[string]string{
-		"storage":  "storage: {backend: plugin, executable: './must-not-run', sha256: '" + strings.Repeat("a", 64) + "'}\n",
-		"roots":    "dataRoot: './new-data'\n",
-		"dsp":      "audioDSP: {chain: [{name: bypass, version: 1}]}\n",
-		"channels": "audioChannels: {outputLayout: '7.1'}\n",
+		"storage": "storage: {backend: plugin, executable: './must-not-run', sha256: '" + strings.Repeat("a", 64) + "'}\n",
+		"roots":   "dataRoot: './new-data'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "server.yaml")
@@ -131,7 +112,7 @@ func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			overrides := map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}
+			overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
 			store, err := config.OpenStore(context.Background(), path, overrides, nil)
 			if err != nil {
 				t.Fatal(err)

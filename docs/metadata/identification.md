@@ -32,15 +32,15 @@ NCM 的上述大小、版本和完整文件摘要属于原始加密容器；解�
 
 Provider 本轮撤销的申报会退出当前证据；探测成功但缺值或改用其他来源时，对应旧探测/估算证据也会失效。探测失败或未尝试时，保留同一资产最后成功的探测证据；这些规则不覆盖人工值或完整文件摘要。
 
-内部 `BeginEvidence` 为当前资产创建持久代次，`PublishEvidence` 在同一事务中复核用户、曲目、资产版本、算法/配置/范围和代次，`CancelEvidence` 结束待完成任务。Provider 输入不能指定 `verified` 或冒充宿主探测来源。摘要在数据库中另以 64 字节值保存，公开协议再转为小写十六进制。
+内部 `BeginEvidence` 为当前资产创建持久代次，`PublishEvidence` 在同一事务中复核曲库、曲目、资产版本、算法/配置/范围和代次，`CancelEvidence` 结束待完成任务。Provider 输入不能指定 `verified` 或冒充宿主探测来源。摘要在数据库中另以 64 字节值保存，公开协议再转为小写十六进制。
 
-证据更新生成新的 `libraryRevision`，已经发出的分页快照保持原内容；新列表读取新证据。历史查询按用户隔离并限制每页大小，不向公开列表附加私有路径。程序接口与 HTTP 模型以 [OpenAPI](../contracts/openapi.yaml) 和 [Schema](../contracts/http.schema.json) 为准。
+证据更新生成新的 `libraryRevision`，已经发出的分页快照保持原内容；新列表读取新证据。历史查询按曲库查询并限制每页大小，不向公开列表附加私有路径。程序接口与 HTTP 模型以 [OpenAPI](../contracts/openapi.yaml) 和 [Schema](../contracts/http.schema.json) 为准。
 
 ## 后台完整文件摘要
 
 完整摘要使用独立持久队列，通过标准库 SHA-512 顺序读取原始文件。每次读取最多 64 KiB，检查连续偏移、预期长度和末尾 EOF，不对解密载荷或 PCM 计算 `fileSha512`。空文件也必须先取得稳定读取保护。
 
-默认 `hashing.auto: false`，扫描不会自动提交完整文件 SHA-512 验证任务。显式触发使用 `POST /api/v1/source-tracks/{id}/hash-jobs`（需要 `Idempotency-Key`），返回任务及是否复用；随后通过 `GET /api/v1/hash-jobs/{jobId}` 读取状态与字节进度。`POST /api/v1/hash-jobs/{jobId}/cancel` 自然幂等，重复取消不会重启任务。写请求沿用会话、Origin 和 CSRF 校验。管理流程由 API 完成，最简 Web 不增加操作页面。
+默认 `hashing.auto: false`，扫描不会自动提交完整文件 SHA-512 验证任务。显式触发使用 `POST /api/v1/source-tracks/{id}/hash-jobs`（需要 `Idempotency-Key`），返回任务及是否复用；随后通过 `GET /api/v1/hash-jobs/{jobId}` 读取状态与字节进度。`POST /api/v1/hash-jobs/{jobId}/cancel` 自然幂等，重复取消不会重启任务。写请求沿用会话、Origin 校验。管理流程由 API 完成，最简 Web 不增加操作页面。
 
 启用自动计算后，只为本地 Provider 的当前资产排队；相同资产的活动任务合并，已验证结果复用。自动任务不会反复重试失败资产，手动请求使用新幂等键可重试。再次设为 `auto: false` 只停止发现新任务，已授权且持久排队的任务仍会恢复执行，可逐任务取消。默认最多一个任务、所有任务合计 4 MiB/s，手动任务优先于尚未开始的自动任务；这些是保守资源限制，不构成所有磁盘或 NAS 的性能承诺。配置范围见[配置说明](../operations/configuration.md)。
 
@@ -90,7 +90,7 @@ NCM 使用独立解密插件读取内部音频，再进入同一规范化链；�
 
 ### 管理接口
 
-沿用会话 Cookie、Origin 和 CSRF 校验。创建任务还要求 `Idempotency-Key`；同一键不能改参数。同一用户/资产/工具身份/范围的活动任务合并，已有有效结果可复用。所有读取按用户归属检查，不能查询其他用户的私人来源。
+沿用会话 Cookie、Origin 校验。创建任务还要求 `Idempotency-Key`；同一键不能改参数。同一曲库/资产/工具身份/范围的活动任务合并，已有有效结果可复用。只读取曲库中已配置的来源。
 
 | 接口 | 用途 |
 | --- | --- |

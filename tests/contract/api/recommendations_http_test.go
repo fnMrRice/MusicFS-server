@@ -41,7 +41,7 @@ func (p *recommendationHTTPProvider) PublicRecommendations(context.Context, int)
 
 func TestRecommendationsHTTPGroupedCacheRefreshAndPrivacy(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	p, private := &recommendationHTTPProvider{}, &recommendationHTTPProvider{}
 	service, err := recommendations.New([]recommendations.Runtime{
 		{Owner: "admin", InstanceID: "8df55a88-1c78-50ac-ac6b-27110484abd7", Platform: online.Netease, ConfigRevision: "rev1", Provider: p},

@@ -8,8 +8,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspworker"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/dspsettings"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
 
@@ -38,20 +36,9 @@ type Processor interface {
 	LookupProfile(string) (audiotypes.Profile, bool)
 	SupportsProfile(audiotypes.Profile) bool
 	SupportsDecodeOutput(string) error
-	SelectSettings(context.Context, dspsettings.Options) (Processor, error)
 	SelectSourceBitrate(int64) (Processor, error)
 	SelectSourceChannels(int, bool) Processor
-	SelectPolicy(bool, bool) Processor
-	EffectsDisabled() bool
-	ChannelMixDisabled() bool
-	RequiresChannelConversion() bool
-	HasDSP() bool
-	DSPChain() []audio.NodeSpec
-	DSPPlugins() []dspworker.Config
-	DSPPluginVersion(string) string
-	Defaults() dspsettings.Options
-	AvailableOutputLayouts() []string
-	ValidateSettings(context.Context, dspsettings.Options) error
+	ForPlayback() Processor
 	RuntimeIdentity(string) audiotypes.ProcessingIdentity
 	DeploymentIdentityValue() audiotypes.ProcessingIdentity
 }

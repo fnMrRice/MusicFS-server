@@ -51,7 +51,7 @@ func TestNeteaseImportMatchesNewSourcesOnly(t *testing.T) {
 	}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	account := authenticatePlaylistFixture(t, c)
 	// 旧来源先于本地文件建档。同一次歌单同步也必须保留它原有的曲目身份。
 	old := albumRequest[library.Track](t, c, "POST", remote+"/tracks/43/resolve", struct{}{}, "", 200, "SourceTrack")
@@ -82,7 +82,7 @@ func TestNeteaseImportMatchesNewSourcesOnly(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	favorites := albumRequest[personal.Page](t, c, "GET", "/me/favorites", nil, "", 200, "PersonalCollectionPage")
+	favorites := albumRequest[personal.Page](t, c, "GET", "/library/favorites", nil, "", 200, "PersonalCollectionPage")
 	if len(favorites.Items) != 2 {
 		t.Fatalf("unexpected favorites count: %d", len(favorites.Items))
 	}

@@ -65,7 +65,7 @@ func TestStrictYAMLRejectsUnsafeDocuments(t *testing.T) {
 
 func TestYAMLBoundsExtensionsAndDiagnostics(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
-	credentials := map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}
+	credentials := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
 	for _, name := range []string{"", "server.json", "server", "server.yaml.bak"} {
 		if _, err := config.ParseDocument([]byte(minimalYAML), name, credentials); err == nil {
 			t.Fatalf("invalid extension accepted: %s", name)
@@ -75,7 +75,7 @@ func TestYAMLBoundsExtensionsAndDiagnostics(t *testing.T) {
 		t.Fatal("missing file accepted")
 	}
 	for _, key := range []string{"PLUGIN_PATH", "FFMPEG_PATH", "NCM_WORKER_PATH", "ENABLED", "ADMIN_PRIVATE_VALUE"} {
-		if _, err := config.ParseDocument([]byte(minimalYAML), path, map[string]string{"ADMIN_TOKEN": credentials["ADMIN_TOKEN"], key: "PRIVATE-SENTINEL"}); err == nil || strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "PRIVATE-SENTINEL") {
+		if _, err := config.ParseDocument([]byte(minimalYAML), path, map[string]string{"ACCESS_TOKEN": credentials["ACCESS_TOKEN"], key: "PRIVATE-SENTINEL"}); err == nil || strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "PRIVATE-SENTINEL") {
 			t.Fatalf("unsupported override accepted or leaked: %v", err)
 		}
 	}

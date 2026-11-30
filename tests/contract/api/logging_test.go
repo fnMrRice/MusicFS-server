@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
@@ -16,7 +15,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
-func loggingServer(t *testing.T) (*api.Server, *logging.Manager, *memoryAuth) {
+func loggingServer(t *testing.T) (*api.Server, *logging.Manager) {
 	t.Helper()
 	manager, err := logging.New(logging.Options{Directory: t.TempDir(), Level: "info", Console: io.Discard})
 	if err != nil {
@@ -27,16 +26,15 @@ func loggingServer(t *testing.T) (*api.Server, *logging.Manager, *memoryAuth) {
 			t.Error(err)
 		}
 	})
-	repository := &memoryAuth{sessions: map[string]auth.Session{}}
-	service := auth.New(repository, testToken, []string{origin}, time.Hour)
+	service := auth.New(testToken, []string{origin})
 	server := api.New(api.Options{Auth: service, SecureCookie: true, Logger: manager.Logger()})
 	server.RegisterLogging(manager)
-	return server, manager, repository
+	return server, manager
 }
 
 func TestLoggingReadUpdateReplacementAndAuthorization(t *testing.T) {
-	server, manager, repository := loggingServer(t)
-	cookie, session := login(t, server)
+	server, manager := loggingServer(t)
+	cookie := login(t, server)
 	request := func(method, body string, authenticated, csrf bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/v1/admin/logging", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
@@ -45,7 +43,6 @@ func TestLoggingReadUpdateReplacementAndAuthorization(t *testing.T) {
 		}
 		if csrf {
 			r.Header.Set("Origin", origin)
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
@@ -82,21 +79,11 @@ func TestLoggingReadUpdateReplacementAndAuthorization(t *testing.T) {
 			t.Fatalf("update did not replace all settings: %+v", manager.Settings())
 		}
 	}
-	repository.mu.Lock()
-	stored := repository.sessions[auth.Digest(cookie.Value)]
-	stored.User.Role = "user"
-	repository.sessions[stored.ID] = stored
-	repository.mu.Unlock()
-	for _, method := range []string{"GET", "PUT"} {
-		if w := request(method, `{"level":"trace","plugins":{}}`, true, true); w.Code != 403 {
-			t.Fatalf("non-admin %s returned %d", method, w.Code)
-		}
-	}
 }
 
 func TestLoggingInvalidUpdatesPreserveSettings(t *testing.T) {
-	server, manager, _ := loggingServer(t)
-	cookie, session := login(t, server)
+	server, manager := loggingServer(t)
+	cookie := login(t, server)
 	before := manager.Settings()
 	for _, body := range []string{
 		`{}`, `null`, `[]`, `{"level":"debug"}`, `{"plugins":{}}`,
@@ -116,7 +103,6 @@ func TestLoggingInvalidUpdatesPreserveSettings(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPut, "/api/v1/admin/logging", strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
@@ -132,10 +118,6 @@ func TestLoggingOpenAPIAndSettingsSchema(t *testing.T) {
 	path, ok := doc["paths"].(map[string]any)["/admin/logging"].(map[string]any)
 	if !ok || path["get"].(map[string]any)["operationId"] != "getLoggingSettings" || path["put"].(map[string]any)["operationId"] != "setLoggingSettings" {
 		t.Fatal("logging management operations missing")
-	}
-	parameters := path["put"].(map[string]any)["parameters"].([]any)
-	if len(parameters) != 1 || parameters[0].(map[string]any)["$ref"] != "#/components/parameters/CSRF" {
-		t.Fatal("logging update CSRF contract missing")
 	}
 	schema := testkit.ContractSchema(t, "http", "LoggingSettings")
 	for _, raw := range []string{

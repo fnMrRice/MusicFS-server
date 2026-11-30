@@ -33,7 +33,7 @@ func TestExclusionYAMLValidationAndSnapshotIsolation(t *testing.T) {
 	if err := os.WriteFile(file, []byte(withRules(`['cache']`)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := config.OpenStore(context.Background(), file, map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"}, nil)
+	store, err := config.OpenStore(context.Background(), file, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

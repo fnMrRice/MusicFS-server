@@ -17,5 +17,6 @@ SQLite 插件在打开主库时执行内嵌 SQL。每个版本独立记录在 `s
 | [052](052_music_album_tag_aliases.sql) | 保存显式合并的专辑来源标签，使重新扫描和来源实例改名继续归入同一专辑 |
 | [053](053_music_album_source_tag_overrides.sql) | 为同名发行记录逐音源的专辑归属，仅在音源的原标签仍匹配时优先采用 |
 | [054](054_music_album_release_identities.sql) | 按账号和原生目录的发行号归并来源，保留逐音源归属及未识别同名专辑 |
+| [055](055_single_library.sql) | 移除服务端账户、登录会话与个人资料，保留曲库、收藏、最近播放，清除旧服务端音效设置 |
 
 [存储插件契约](../../../../docs/plugins/storage-plugins.md) · [备份与恢复](../../../../docs/operations/backup.md)

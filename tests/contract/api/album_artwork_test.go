@@ -40,7 +40,7 @@ func TestMusicAlbumArtworkHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	server.RegisterAlbumArtwork(onlinescrape.NewAlbumArtwork(t.TempDir(), scrapers, store, nil))
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	request := func(method, path, body, key string, signed, csrf bool, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -49,7 +49,6 @@ func TestMusicAlbumArtworkHTTP(t *testing.T) {
 		}
 		if csrf {
 			r.Header.Set("Origin", origin)
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		}
 		if body != "" {
 			r.Header.Set("Content-Type", "application/json")

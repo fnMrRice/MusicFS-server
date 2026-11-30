@@ -17,7 +17,7 @@ import (
 
 func TestMatchingBulkMergeHTTPValidationPrivacyAndIdempotency(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	server.RegisterMatching(matching.New(store, nil, standard.Plugin{}))
 	ctx := t.Context()
 	privateIDs := []string{}
@@ -59,7 +59,6 @@ func TestMatchingBulkMergeHTTPValidationPrivacyAndIdempotency(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if mutate != nil {
@@ -98,7 +97,7 @@ func TestMatchingBulkMergeHTTPValidationPrivacyAndIdempotency(t *testing.T) {
 		mutate func(*http.Request)
 	}{
 		{"anonymous", valid, "bulk-http-invalid", 401, func(r *http.Request) { r.Header.Del("Cookie") }},
-		{"csrf", valid, "bulk-http-invalid", 403, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }},
+		{"csrf", valid, "bulk-http-invalid", 403, func(r *http.Request) { r.Header.Del("Origin") }},
 		{"origin", valid, "bulk-http-invalid", 403, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }},
 		{"no-key", valid, "", 400, nil},
 		{"long-key", valid, strings.Repeat("x", 129), 400, nil},

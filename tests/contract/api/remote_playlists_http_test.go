@@ -39,7 +39,7 @@ func (*playlistHTTPProvider) ObservePlaylist(context.Context, string) (online.Pl
 
 func TestRemotePlaylistsHTTPImportSyncSnapshotPrivacyAndErrors(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	host, err := onlinehost.New([]onlinehost.Runtime{
 		{Owner: "admin", InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", Platform: online.Netease, ConfigRevision: "private-config-revision", Enabled: true, Provider: &playlistHTTPProvider{}},
 		{Owner: "admin", InstanceID: "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80", Platform: online.QQMusic, ConfigRevision: "private-config-revision", Enabled: true, Provider: &playlistHTTPProvider{platform: online.QQMusic}},
@@ -66,7 +66,6 @@ func TestRemotePlaylistsHTTPImportSyncSnapshotPrivacyAndErrors(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		if change != nil {
@@ -120,7 +119,7 @@ func TestRemotePlaylistsHTTPImportSyncSnapshotPrivacyAndErrors(t *testing.T) {
 	}{{playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", AccountID: "other", ExternalID: "91"}, 403}, {playlists.RemoteRef{InstanceID: "843558e1-a158-56ac-834a-baffd12bb5c5", ExternalID: "91"}, 404}, {playlists.RemoteRef{InstanceID: "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80", AccountID: "12345", ExternalID: "91"}, 415}, {playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", ExternalID: "https://private.invalid"}, 400}} {
 		expect("POST", "/remote-playlists", tc.ref, "invalid-ref", tc.status, "Error")
 	}
-	for _, change := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("X-CSRF-Token") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
+	for _, change := range []func(*http.Request){func(r *http.Request) { r.Header.Del("Cookie") }, func(r *http.Request) { r.Header.Del("Origin") }, func(r *http.Request) { r.Header.Set("Origin", "https://untrusted.invalid") }} {
 		w := request("POST", "/remote-playlists", ref, "denied-import", change)
 		if w.Code < 400 {
 			t.Fatal("unauthenticated mutation succeeded")

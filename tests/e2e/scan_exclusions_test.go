@@ -38,7 +38,7 @@ func TestYAMLScanExclusionsRealWorkerAndSafeReconciliation(t *testing.T) {
 	var before map[string]library.Track
 	t.Run("scan", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		request := providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51")
 		sequence := 0
 		submit := func(options map[string]any) jobs.Job {
@@ -97,7 +97,7 @@ func TestYAMLScanExclusionsRealWorkerAndSafeReconciliation(t *testing.T) {
 	})
 	t.Run("restart-and-remove-exclusion", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		request := providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51")
 		request["options"] = map[string]any{"excludePatterns": []string{}}
 		accepted := albumRequest[struct {

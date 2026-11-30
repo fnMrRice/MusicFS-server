@@ -46,7 +46,7 @@ func setup(t *testing.T, wrap ...func(plugincontrol.Repository) plugincontrol.Re
 
 func setupDocument(t *testing.T, raw string, wrap ...func(plugincontrol.Repository) plugincontrol.Repository) *harness {
 	t.Helper()
-	t.Setenv("MUSICFS_ADMIN_TOKEN", "test-only-long-administrator-token")
+	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-only-long-administrator-token")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yaml")
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {

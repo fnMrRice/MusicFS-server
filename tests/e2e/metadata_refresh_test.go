@@ -37,7 +37,7 @@ func TestDirectoryMetadataRefreshReplacesUnlockedContentWithinOneRoot(t *testing
 		{PluginID: "musicfs.scraper.local", Execution: "builtin", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
 	}
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	scan, tracks := automaticScan(t, c, map[string]any{"importLyrics": true, "importArtwork": true}, "refresh-initial-import")
 	waitAutomatic(t, c, scan, 6)
 	firstID, secondID := tracks["first.mp3"].ID, tracks["second.mp3"].ID

@@ -35,7 +35,7 @@ route = {
     "post": {
         "operationId": "setRecordingDefaultSource",
         "description": "指定本人录音的默认来源；sourceTrackId必须为成员或null，null取消手动指定。手动来源不可用时仍保留。自动选择依次按可用性、码率和原文件大小降序。",
-        "parameters": [{"$ref": "#/components/parameters/CSRF"}, {"$ref": "#/components/parameters/Idempotency"}],
+        "parameters": [{"$ref": "#/components/parameters/Idempotency"}],
         "requestBody": {"required": True, "content": {"application/json": {"schema": {"$ref": "./http.schema.json#/$defs/DefaultSourceRequest"}}}},
         "responses": {"200": {"$ref": "#/components/responses/MatchingMutation"}, "default": {"$ref": "#/components/responses/Error"}},
     }

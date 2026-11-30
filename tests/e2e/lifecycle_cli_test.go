@@ -27,7 +27,7 @@ func TestLifecycleActualCLIExitsAfterLastLease(t *testing.T) {
 			cmd.Env = append(cmd.Env, env)
 		}
 	}
-	cmd.Env = append(cmd.Env, "MUSICFS_ADMIN_TOKEN="+cfg.AdminToken)
+	cmd.Env = append(cmd.Env, "MUSICFS_ACCESS_TOKEN="+cfg.AccessToken)
 	log, err := os.Create(filepath.Join(t.TempDir(), "server.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestLifecycleActualCLIExitsAfterLastLease(t *testing.T) {
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	status := lifecycleStatus(t, c)
 	if status.StartupMode != lifecycle.ClientManaged || status.LeaseTTLMillis != 30000 {
 		t.Fatal("CLI did not fix managed startup and default lease duration")

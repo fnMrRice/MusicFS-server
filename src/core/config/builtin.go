@@ -41,7 +41,7 @@ func discoverDefaultInstance(node *yaml.Node, name string, used map[string]bool)
 	return setNode(node, "instances", []Instance{{InstanceID: id, Enabled: true}})
 }
 
-// NormalizeRuntime 补齐日志默认值，并将旧随包 SQLite/DSP 配置迁移为主进程内执行。
+// NormalizeRuntime 补齐日志默认值，并将旧随包 SQLite 配置迁移为主进程内执行。
 // 不改写磁盘配置，也不影响显式选择的外部存储后端。
 func (c *Config) NormalizeRuntime() {
 	c.Logging = c.Logging.normalized(c.DataRoot)
@@ -52,9 +52,7 @@ func (c *Config) NormalizeRuntime() {
 			c.Storage.Executable, c.Storage.SHA256, c.Storage.Args = "", "", nil
 		}
 	}
-	for i := range c.AudioDSP.Plugins {
-		if c.AudioDSP.Plugins[i].Name == "musicfs.dsp.gain" {
-			c.AudioDSP.Plugins[i].Builtin = true
-		}
-	}
+	// 旧配置中的服务端音效不会进入播放或插件运行时。
+	c.AudioDSP = AudioDSPConfig{}
+	c.AudioChannels = AudioChannelsConfig{}
 }

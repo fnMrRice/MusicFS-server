@@ -3,13 +3,12 @@ package api
 import (
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
 
 func (s *Server) registerPluginDirectories(manager *plugincontrol.Manager) {
-	s.Handle("GET /api/v1/admin/plugin-instances/{id}/directories", true, false, requireAdmin(func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("GET /api/v1/admin/plugin-instances/{id}/directories", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		query, err := onlineQuery(r, "path", "cursor")
 		if err != nil {
 			return err
@@ -26,5 +25,5 @@ func (s *Server) registerPluginDirectories(manager *plugincontrol.Manager) {
 		w.Header().Set("ETag", `"`+page.Revision+`"`)
 		w.Header().Set("Cache-Control", "no-store")
 		return WriteJSON(w, http.StatusOK, page)
-	}))
+	})
 }

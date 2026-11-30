@@ -12,7 +12,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audioruntime"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/dspsettings"
 )
 
 // 独立 PCM 实现直接传递 WAV 字节，不调用官方解码器或任何外部工具。
@@ -40,16 +39,9 @@ func (p *independentPCM) SupportsProfile(profile audiotypes.Profile) bool {
 	return profile == independentProfile
 }
 func (p *independentPCM) SupportsDecodeOutput(string) error                         { return nil }
-func (p *independentPCM) SelectPolicy(bool, bool) audioruntime.Processor            { return p }
+func (p *independentPCM) ForPlayback() audioruntime.Processor                       { return p }
 func (p *independentPCM) SelectSourceChannels(int, bool) audioruntime.Processor     { return p }
 func (p *independentPCM) SelectSourceBitrate(int64) (audioruntime.Processor, error) { return p, nil }
-func (p *independentPCM) SelectSettings(context.Context, dspsettings.Options) (audioruntime.Processor, error) {
-	return p, nil
-}
-func (p *independentPCM) ValidateSettings(context.Context, dspsettings.Options) error { return nil }
-func (p *independentPCM) AvailableOutputLayouts() []string                            { return []string{"stereo"} }
-func (p *independentPCM) ChannelMixDisabled() bool                                    { return true }
-func (p *independentPCM) EffectsDisabled() bool                                       { return true }
 func (p *independentPCM) RuntimeIdentity(string) audiotypes.ProcessingIdentity {
 	return audiotypes.ProcessingIdentity{WorkerSHA256: strings.Repeat("c", 64), DecoderSHA256: strings.Repeat("d", 64), PluginVersion: "1.0.0", PipelineRevision: "dsp-v1:" + strings.Repeat("e", 64)}
 }
@@ -101,11 +93,8 @@ func TestIndependentProcessorControlsPlaybackCacheAndRecovery(t *testing.T) {
 	if err != nil || profile.OutputProfile != independentProfile.ID || profile.DecoderSHA256 != strings.Repeat("d", 64) {
 		t.Fatalf("independent recovery identity rejected: %+v %v", profile, err)
 	}
-	if !f.player.DSPSettingsConfig().Available {
-		t.Fatal("DSP settings incorrectly require an official processor")
-	}
 	evidence := f.evidence(t, 1)
-	result, err := f.player.RecoverSource(t.Context(), f.who, first.SessionID, recoveryRequest(first, f.tracks[1].ID, &evidence), "independent-recovery")
+	result, err := f.player.RecoverSource(t.Context(), first.SessionID, recoveryRequest(first, f.tracks[1].ID, &evidence), "independent-recovery")
 	if err != nil || result.Decision != "continue" {
 		t.Fatalf("independent recovery rejected: %+v %v", result, err)
 	}

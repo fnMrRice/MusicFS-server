@@ -46,11 +46,10 @@ func TestRegisteredAudioFactoryOwnsRuntimeAndGate(t *testing.T) {
 		{PluginID: id, Enabled: true, Instances: []config.Instance{{InstanceID: uuid.NewString(), Enabled: true}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: false, Instances: []config.Instance{{InstanceID: uuid.NewString(), Enabled: true}}},
 	}
-	cookies := withSessions(t, &cfg)
 	base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 	defer stop()
 	var snapshot plugincontrol.Snapshot
-	if readJSON(t, base, "/api/v1/admin/plugins", cookies["admin"], &snapshot) != 200 {
+	if readJSON(t, base, "/api/v1/admin/plugins", browserCookie(t, base, cfg.AccessToken), &snapshot) != 200 {
 		t.Fatal("management snapshot unavailable")
 	}
 	if calls.Load() != 1 || processor.gate == nil || !processor.gate.Accepting() {

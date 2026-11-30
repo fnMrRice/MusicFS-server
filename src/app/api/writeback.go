@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writebackhost"
 )
@@ -17,7 +16,7 @@ type writeBackAPI interface {
 }
 
 func (s *Server) RegisterWriteBack(service writeBackAPI) {
-	s.Handle("POST /api/v1/writeback-jobs", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/writeback-jobs", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input writeBackInput
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -26,7 +25,7 @@ func (s *Server) RegisterWriteBack(service writeBackAPI) {
 		if err != nil {
 			return err
 		}
-		job, merged, err := service.Submit(r.Context(), session.User.ID, request, r.Header.Get("Idempotency-Key"))
+		job, merged, err := service.Submit(r.Context(), domain.LibraryScope, request, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
@@ -35,24 +34,24 @@ func (s *Server) RegisterWriteBack(service writeBackAPI) {
 			Merged bool   `json:"merged"`
 		}{job.ID, merged})
 	})
-	s.Handle("GET /api/v1/writeback-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		job, err := service.Get(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/writeback-jobs/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		job, err := service.Get(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return writeBackJob(w, r, job)
 	})
 	for _, action := range []string{"cancel", "recover"} {
-		s.Handle("POST /api/v1/writeback-jobs/{id}/"+action, true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+		s.Handle("POST /api/v1/writeback-jobs/{id}/"+action, true, true, func(w http.ResponseWriter, r *http.Request) error {
 			if err := DecodeJSON(w, r, &struct{}{}); err != nil {
 				return err
 			}
 			var job writebackhost.Job
 			var err error
 			if action == "cancel" {
-				job, err = service.Cancel(r.Context(), session.User.ID, r.PathValue("id"))
+				job, err = service.Cancel(r.Context(), domain.LibraryScope, r.PathValue("id"))
 			} else {
-				job, err = service.Recover(r.Context(), session.User.ID, r.PathValue("id"))
+				job, err = service.Recover(r.Context(), domain.LibraryScope, r.PathValue("id"))
 			}
 			if err != nil {
 				return err

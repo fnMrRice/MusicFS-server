@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	audioffmpeg "github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"io"
 	"log/slog"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -19,7 +19,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/content/radio"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
-	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
@@ -105,7 +104,7 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 	service := workpackages.New(store, store, lib, map[string]contenttype.PackageOrganizer{
 		"asmr": asmr.PackageOrganizer(), "cd_album": cdalbum.PackageOrganizer(), "radio": radio.PackageOrganizer(),
 	})
-	server := api.New(api.Options{Auth: auth.New(store, testToken, []string{origin}, time.Hour), InstanceID: "package-catalog-test", SecureCookie: true,
+	server := api.New(api.Options{Auth: auth.New(testToken, []string{origin}), InstanceID: "package-catalog-test", SecureCookie: true,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.RegisterLibrary(lib)
 	server.RegisterCatalog(catalog.New(store))
@@ -122,8 +121,8 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 	}
 	t.Cleanup(player.Close)
 	server.RegisterPlayback(player)
-	cookie, session := login(t, server)
-	return &packageCatalogFixture{packageHTTPFixture: &packageHTTPFixture{server: server, store: store, service: service, cookie: cookie, csrf: session.CSRFToken, root: root}, waves: waves, schemaRevision: declaration.SchemaRevision}
+	cookie := login(t, server)
+	return &packageCatalogFixture{packageHTTPFixture: &packageHTTPFixture{server: server, store: store, service: service, cookie: cookie, csrf: origin, root: root}, waves: waves, schemaRevision: declaration.SchemaRevision}
 }
 
 func (f *packageCatalogFixture) call(t *testing.T, method, path string, body any, key string, status int, schema string, result any) *httptest.ResponseRecorder {
@@ -138,7 +137,7 @@ func (f *packageCatalogFixture) call(t *testing.T, method, path string, body any
 	r := httptest.NewRequest(method, path, bytes.NewReader(raw))
 	r.AddCookie(f.cookie)
 	r.Header.Set("Origin", origin)
-	r.Header.Set("X-CSRF-Token", f.csrf)
+	r.Header.Set("Origin", f.csrf)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Idempotency-Key", key)
 	w := httptest.NewRecorder()
@@ -190,18 +189,4 @@ func (f *packageCatalogFixture) importCopy(t *testing.T, name, contentType, kind
 	var imported workpackages.Package
 	f.call(t, "POST", "/works/"+work.ID+"/packages", map[string]string{"previewId": preview.ID}, "import-"+name, 200, "WorkPackage", &imported)
 	return imported
-}
-
-func (f *packageCatalogFixture) otherUserCookie(t *testing.T) *http.Cookie {
-	t.Helper()
-	// 当前登录只提供管理员账号；补入第二个账号夹具，后续仍经真实 HTTP 鉴权检查。
-	if _, err := f.store.DB.ExecContext(t.Context(), "INSERT INTO users(id,role) VALUES(?,?)", "other", "admin"); err != nil {
-		t.Fatal(err)
-	}
-	value := strings.Repeat("a", 48)
-	err := f.store.SaveAuth(t.Context(), auth.Session{ID: auth.Digest(value), User: auth.User{ID: "other", Role: "admin"}, CSRFToken: "other-user-csrf", ExpiresAt: time.Now().Add(time.Hour)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &http.Cookie{Name: api.CookieName, Value: value}
 }

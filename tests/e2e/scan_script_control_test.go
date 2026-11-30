@@ -26,11 +26,11 @@ func TestScanScriptWaitsAcrossIdleConnectionAndReconnect(t *testing.T) {
 	defer cancel()
 	var submitted, connected, reads atomic.Int32
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v1/auth/session", func(w http.ResponseWriter, _ *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "musicfs_session", Value: "fixture-session", Path: "/"})
-		fmt.Fprint(w, `{"csrfToken":"fixture-csrf-token"}`)
+	mux.HandleFunc("GET /api/v1/auth/status", func(w http.ResponseWriter, _ *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "musicfs_access", Value: "fixture-session", Path: "/"})
+		fmt.Fprint(w, `{"authenticated":true}`)
 	})
-	mux.HandleFunc("DELETE /api/v1/auth/session", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("DELETE /api/v1/auth/status", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /api/v1/provider-instances", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"items":[{"id":"local","roots":[{"id":"music"}],"configuration":{"schemaRevision":"revision"}}]}`)
 	})
@@ -46,7 +46,7 @@ func TestScanScriptWaitsAcrossIdleConnectionAndReconnect(t *testing.T) {
 		fmt.Fprintf(w, `{"jobId":"test-scan","status":%q}`, status)
 	})
 	mux.HandleFunc("GET /api/v1/control", func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie("musicfs_session")
+		cookie, err := r.Cookie("musicfs_access")
 		if err != nil || cookie.Value != "fixture-session" || r.Header.Get("Origin") != "http://"+r.Host {
 			t.Error("missing handshake credentials or origin")
 			w.WriteHeader(http.StatusForbidden)
@@ -58,8 +58,8 @@ func TestScanScriptWaitsAcrossIdleConnectionAndReconnect(t *testing.T) {
 			return
 		}
 		defer conn.CloseNow()
-		var auth struct{ Type, CSRFToken string }
-		if err := wsjson.Read(ctx, conn, &auth); err != nil || auth.Type != "auth" || auth.CSRFToken != "fixture-csrf-token" {
+		var auth struct{ Type string }
+		if err := wsjson.Read(ctx, conn, &auth); err != nil || auth.Type != "auth" {
 			t.Error("invalid first frame", err)
 			return
 		}
@@ -100,7 +100,7 @@ func TestScanScriptWaitsAcrossIdleConnectionAndReconnect(t *testing.T) {
 	host := httptest.NewServer(mux)
 	defer host.Close()
 	cmd := exec.CommandContext(ctx, pwsh, "-NoProfile", "-File", filepath.Join("..", "..", "scripts", "scan.ps1"), "-BaseURL", host.URL)
-	cmd.Env = append(os.Environ(), "MUSICFS_ADMIN_TOKEN=test-token")
+	cmd.Env = append(os.Environ(), "MUSICFS_ACCESS_TOKEN=test-token")
 	output, err := cmd.CombinedOutput()
 	var job struct{ JobID, Status string }
 	if err != nil || json.Unmarshal(output, &job) != nil || job.JobID != "test-scan" || job.Status != "succeeded" {

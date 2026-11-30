@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"math"
+	"slices"
 	"strconv"
 
 	"go.yaml.in/yaml/v3"
@@ -133,7 +134,7 @@ func yamlField(node *yaml.Node, key string) *yaml.Node {
 
 func validateDocumentShape(root *yaml.Node) error {
 	instance := mappingShape(map[string]fieldShape{
-		"instanceId": stringShape, "name": stringShape, "ownerUserId": stringShape,
+		"instanceId": stringShape, "name": stringShape,
 		"enabled": boolShape, "config": {tag: "!!map"}, "importDefaults": importDefaultsShape(),
 		"permissions": mappingShape(map[string]fieldShape{"readDirectories": sequenceShape(stringShape)}, "readDirectories"),
 	}, "instanceId", "config")
@@ -144,14 +145,13 @@ func validateDocumentShape(root *yaml.Node) error {
 	}, "pluginId", "instances")
 	shape := mappingShape(map[string]fieldShape{
 		"discovery": mappingShape(map[string]fieldShape{"enabled": boolShape, "origin": stringShape}),
-		"storage":   storageShape(), "audioDSP": audioDSPShape(), "audioChannels": audioChannelsShape(), "logging": loggingShape(),
+		"storage":   storageShape(), "logging": loggingShape(),
 		"pluginBundle":  stringShape,
 		"configVersion": intShape, "listen": stringShape, "dataRoot": stringShape,
 		"mediaRoot": stringShape, "cacheRoot": stringShape, "webRoot": stringShape,
 		"allowLoopbackHttp": boolShape, "allowedOrigins": sequenceShape(stringShape),
 		"tlsCert": stringShape, "tlsKey": stringShape, "plugins": sequenceShape(plugin),
 		"maxSessions": intShape, "maxProcessing": intShape, "maxCacheBytes": intShape,
-		"sessionTtlSeconds": intShape,
 		"hashing": mappingShape(map[string]fieldShape{
 			"auto": boolShape, "maxConcurrent": intShape, "bytesPerSecond": intShape,
 		}),
@@ -178,11 +178,6 @@ func validateDocumentShape(root *yaml.Node) error {
 	if err := validateLoggingNodes(root); err != nil {
 		return err
 	}
-	if channels := yamlField(root, "audioChannels"); channels != nil {
-		if layout := yamlField(channels, "outputLayout"); layout != nil && layout.Value == "" {
-			return nodeError(layout, "config.audioChannels.outputLayout", "expected a supported channel layout")
-		}
-	}
 	if version := yamlField(root, "configVersion"); version.Value != "1" {
 		return nodeError(version, "config.configVersion", "unsupported configuration version")
 	}
@@ -206,13 +201,45 @@ func validateDocumentShape(root *yaml.Node) error {
 			settings = mappingShape(map[string]fieldShape{})
 		}
 		for _, instance := range yamlField(plugin, "instances").Content {
-			if owner := yamlField(instance, "ownerUserId"); owner != nil && owner.Value == "" {
-				return nodeError(owner, "config.plugins[].instances[].ownerUserId", "expected a nonempty user identity")
-			}
 			if err := validateShape(yamlField(instance, "config"), settings, "config.plugins[].instances[].config"); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// 移除旧版本部署文件中的账号及播放端选项。新配置和写回结果只保留服务端设置。
+func discardRetiredSettings(root *yaml.Node) {
+	drop := func(node *yaml.Node, keys ...string) {
+		if node == nil || node.Kind != yaml.MappingNode {
+			return
+		}
+		fields := node.Content[:0]
+		for i := 0; i < len(node.Content); i += 2 {
+			key := node.Content[i].Value
+			if slices.Contains(keys, key) {
+				continue
+			}
+			fields = append(fields, node.Content[i], node.Content[i+1])
+		}
+		node.Content = fields
+	}
+	drop(root, "audioDSP", "audioChannels", "sessionTtlSeconds")
+	plugins := mappingValue(root, "plugins")
+	if plugins == nil || plugins.Kind != yaml.SequenceNode {
+		return
+	}
+	for _, plugin := range plugins.Content {
+		if plugin.Kind != yaml.MappingNode {
+			continue
+		}
+		instances := mappingValue(plugin, "instances")
+		if instances == nil || instances.Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, instance := range instances.Content {
+			drop(instance, "ownerUserId")
+		}
+	}
 }

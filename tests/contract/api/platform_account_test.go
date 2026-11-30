@@ -24,7 +24,7 @@ func (p accountFake) PlatformAccount(_ context.Context, r online.AccountRequest)
 }
 func TestPlatformAccountHTTPIsolationAndCSRF(t *testing.T) {
 	server, _, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	c, err := onlineplugins.New(online.Netease, online.Scope{UserID: "admin", InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041"}, onlineplugins.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -55,10 +55,9 @@ func TestPlatformAccountHTTPIsolationAndCSRF(t *testing.T) {
 	} {
 		r := httptest.NewRequest(tc.method, "/api/v1/online-instances/"+tc.path, strings.NewReader(tc.body))
 		r.AddCookie(cookie)
-		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		if tc.csrf {
-			r.Header.Set("X-CSRF-Token", session.CSRFToken)
+			r.Header.Set("Origin", origin)
 		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
@@ -72,7 +71,7 @@ func TestPlatformAccountHTTPIsolationAndCSRF(t *testing.T) {
 			t.Fatal("private snapshot leaked over HTTP")
 		}
 	}
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/status", nil)
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	server.ServeHTTP(w, r)

@@ -5,15 +5,14 @@ import (
 	"os"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"github.com/fnMrRice/MusicFS-server/src/storage/rpcbackend"
 )
 
 type crashBackend struct{ storage.Backend }
 
-func (s *crashBackend) SaveAuth(ctx context.Context, session auth.Session) error {
-	if err := s.Backend.SaveAuth(ctx, session); err != nil {
+func (s *crashBackend) SaveResult(ctx context.Context, owner, route, key, digest string, raw []byte) error {
+	if err := s.Backend.SaveResult(ctx, owner, route, key, digest, raw); err != nil {
 		return err
 	}
 	os.Exit(23)

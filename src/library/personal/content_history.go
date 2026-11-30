@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
@@ -62,13 +61,13 @@ func (s *Service) ContentHistory(ctx context.Context, owner, id string) ([]conte
 	return s.histories[id].List(ctx, owner)
 }
 
-func (s *Service) RecordPlaybackStarted(ctx context.Context, who auth.Session, input PlaybackStarted) (Entry, error) {
+func (s *Service) RecordPlaybackStarted(ctx context.Context, input PlaybackStarted) (Entry, error) {
 	input.SeparateTypes = slices.Clone(s.separateTypes)
-	entry, err := s.Repository.RecordPlaybackStarted(ctx, who, input)
+	entry, err := s.Repository.RecordPlaybackStarted(ctx, input)
 	if err != nil || entry.HistoryTarget == nil {
 		return entry, err
 	}
-	err = s.DeliverHistory(ctx, who.User.ID, entry.HistoryTarget.TypeID)
+	err = s.DeliverHistory(ctx, domain.LibraryScope, entry.HistoryTarget.TypeID)
 	entry.HistoryTarget = nil
 	return entry, err
 }

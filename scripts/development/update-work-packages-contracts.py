@@ -52,9 +52,8 @@ def operation(name, model, description, request=None, idempotent=False):
         "responses": {"200": helpers["response"](model, description), "default": {"$ref": "#/components/responses/Error"}},
     }
     if request:
-        result["parameters"] = [{"$ref": "#/components/parameters/CSRF"}]
         if idempotent:
-            result["parameters"].append({"$ref": "#/components/parameters/Idempotency"})
+            result["parameters"] = [{"$ref": "#/components/parameters/Idempotency"}]
         else:
             result["x-idempotency"] = "read-only"
         result["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"$ref": f"./http.schema.json#/$defs/{request}"}}}}

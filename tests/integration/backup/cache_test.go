@@ -54,7 +54,7 @@ func testPortableProcessingRestore(t *testing.T, layout, profile, extension stri
 	payload := []byte("Disposable processing cache fixture")
 	hash := sha256.Sum256(payload)
 	digest := hex.EncodeToString(hash[:])
-	i := processedcache.Identity{Owner: "admin", ProviderID: "local", SourceTrackID: trackID, PluginID: "musicfs.plugin.decoder.ffmpeg",
+	i := processedcache.Identity{ProviderID: "local", SourceTrackID: trackID, PluginID: "musicfs.plugin.decoder.ffmpeg",
 		AssetID: "stale-asset", Version: "v1", InputSHA256: digest, WorkerSHA256: digest,
 		DecoderSHA256: digest, PluginVersion: "0.1.0", PipelineRevision: "gain-v1", Profile: profile}
 	if layout != "" {
@@ -76,8 +76,8 @@ func testPortableProcessingRestore(t *testing.T, layout, profile, extension stri
 		t.Fatal(err)
 	}
 	// Persist a complete but stale index, as can exist after its source changes.
-	_, err = store.DB.ExecContext(ctx, "INSERT INTO processed_cache VALUES(?,?,?,?,?,?,?,?,?,?)",
-		r.ID, r.Key, i.Owner, i.AssetID, i.Version, r.Size, r.SHA256,
+	_, err = store.DB.ExecContext(ctx, "INSERT INTO processed_cache VALUES(?,?,?,?,?,?,?,?,?)",
+		r.ID, r.Key, i.AssetID, i.Version, r.Size, r.SHA256,
 		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), raw)
 	if err != nil {
 		t.Fatal(err)
@@ -100,8 +100,8 @@ func testPortableProcessingRestore(t *testing.T, layout, profile, extension stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := config.Load(restored.Configuration, map[string]string{"ADMIN_TOKEN": domain.NewID()})
-	if err != nil || loaded.AudioChannels.OutputLayout != "stereo" || loaded.AudioChannels.RequiresProcessing() || len(loaded.AudioDSP.Chain) != 0 || len(loaded.AudioDSP.Plugins) != 0 {
+	loaded, err := config.Load(restored.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
+	if err != nil || loaded.AudioChannels.Enabled || loaded.AudioDSP.Enabled {
 		t.Fatalf("portable restore retained required audio processing: %+v %v", loaded.AudioChannels, err)
 	}
 	for _, plugin := range loaded.Plugins {

@@ -17,7 +17,7 @@ import (
 )
 
 func TestRecoveryCommitRechecksEvidenceAuthAndOldAttemptAtomically(t *testing.T) {
-	for _, change := range []string{"revoke", "auth", "attempt", "asset"} {
+	for _, change := range []string{"revoke", "attempt", "asset"} {
 		t.Run(change, func(t *testing.T) {
 			f := recoverySetup(t, nil, 0)
 			e := f.evidence(t, 1)
@@ -33,13 +33,8 @@ func TestRecoveryCommitRechecksEvidenceAuthAndOldAttemptAtomically(t *testing.T)
 				if _, err := f.repo.RevokeTimeline(ctx, "admin", e.ID, 1, "late-revocation"); err != nil {
 					t.Fatal(err)
 				}
-			case "auth":
-				if err := f.repo.DeleteAuth(ctx, f.who.ID); err != nil {
-					t.Fatal(err)
-				}
-				want = "AUTH_REQUIRED"
 			case "attempt":
-				if _, err := f.player.Control(ctx, f.who, d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000}, "late-attempt-change"); err != nil {
+				if _, err := f.player.Control(ctx, d.SessionID, "seek", playback.ControlRequest{AttemptID: d.AttemptID, PositionMs: 2000}, "late-attempt-change"); err != nil {
 					t.Fatal(err)
 				}
 				want = "CONFLICT"
@@ -52,7 +47,7 @@ func TestRecoveryCommitRechecksEvidenceAuthAndOldAttemptAtomically(t *testing.T)
 			candidate.AssetID = e.To.AssetID
 			candidate.PositionOriginMs = 5000
 			raw, _ := json.Marshal(candidate)
-			err := f.repo.CommitRecovery(ctx, timeline.Commit{SessionID: d.SessionID, AuthID: f.who.ID, Owner: "admin", PreviousAttemptID: d.AttemptID, Check: check, Continue: true, Description: raw, Result: raw, ExpiresAt: d.ExpiresAt, Route: "late-commit-test", Key: "late-commit-key", Digest: "test"})
+			err := f.repo.CommitRecovery(ctx, timeline.Commit{SessionID: d.SessionID, Owner: "admin", PreviousAttemptID: d.AttemptID, Check: check, Continue: true, Description: raw, Result: raw, ExpiresAt: d.ExpiresAt, Route: "late-commit-test", Key: "late-commit-key", Digest: "test"})
 			recoveryError(t, err, want)
 			var count int
 			if err = f.repo.DB.QueryRow("SELECT COUNT(*) FROM idempotency WHERE route='late-commit-test'").Scan(&count); err != nil || count != 0 {

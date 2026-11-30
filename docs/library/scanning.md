@@ -1,6 +1,6 @@
 # 扫描范围、排除规则与文件通知
 
-Local Files 提供配置说明与校验 Schema，当前声明为 `local-import-v5`。宿主依次合成插件默认、实例默认、各目录默认和本次请求覆盖。管理员通过“添加本地目录”选择授权根或子目录，逐目录编辑查找设置；保存入数据库并重建实例，不自动扫描。YAML 限定访问权限，修改权限需重启；扫描请求只选择已配置音乐根 ID。具体接口见[插件配置](../plugins/plugin-configuration.md)。
+Local Files 提供配置说明与校验 Schema，当前声明为 `local-import-v5`。宿主依次合成插件默认、实例默认、各目录默认和本次请求覆盖。通过“添加本地目录”选择授权根或子目录，逐目录编辑查找设置；保存入数据库并重建实例，不自动扫描。YAML 限定访问权限，修改权限需重启；扫描请求只选择已配置音乐根 ID。具体接口见[插件配置](../plugins/plugin-configuration.md)。
 
 ```yaml
 importDefaults:
@@ -47,7 +47,7 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 {"mode":"full","schemaRevision":"local-import-v5","rootIds":["local"],"options":{"excludePatterns":["**/cache"]}}
 ```
 
-每一层的 `excludePatterns` 都整组替换，省略继承、显式 `[]` 清除，不自动追加。`scripts/scan.ps1 -ProviderID b1548e96-3081-5c9c-8376-bf290e369d51 -ExcludePatterns '**/cache','**/*.tmp'` 可提交本次规则；传 `-ExcludePatterns @()` 清除实例继承。登录、Origin/CSRF、幂等键和等待任务由脚本处理。
+每一层的 `excludePatterns` 都整组替换，省略继承、显式 `[]` 清除，不自动追加。`scripts/scan.ps1 -ProviderID b1548e96-3081-5c9c-8376-bf290e369d51 -ExcludePatterns '**/cache','**/*.tmp'` 可提交本次规则；传 `-ExcludePatterns @()` 清除实例继承。登录、Origin、幂等键和等待任务由脚本处理。
 
 有效递归、规则、根身份、插件/配置/声明版本共同进入不可变计划及摘要；有独立目录设置时使用 `rootOptions` 按根记录完整有效值。任务响应的 `effectiveRootOptions` 提供相应目录选项，未列出的目录使用 `effectiveOptions`。同一规则集或根列表调换顺序可重放相同幂等键，改变有效规则则冲突。Host遍历、返回观测检查和数据库缺失对账使用同一个匹配器；被排除、超深或未选择根的旧记录保持原样，包括已验证摘要和人工内容。清除排除后，完整复核才可以把确实消失的同一来源标为missing。排除不是撤销读取权限，也不是删除曲库操作。
 
@@ -59,9 +59,9 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 
 `scripts/scan.ps1` 只提交一次扫描，之后通过 WebSocket 等待。首次连接或重连就绪时读取该 `jobId`，随后仅在 `activity.changed` 的资源包含 `scans` 时重新查询。等待期间脚本按服务端协商的间隔发送心跳，最多等待一小时。超时后可用原 `jobId` 继续查询。消息格式见[控制通道](../contracts/control-channel.md)。
 
-进入页面或刷新后可直接查询 `GET /api/v1/provider-instances/{id}/scan-status`，响应为 `{"job": ScanJob或null}`，无需重新提交扫描。查询仅包含当前用户、指定来源的已有任务，优先 `running`，其次 `retry_wait`、`queued`；同状态活动任务按创建时间、编号升序稳定选择。没有活动任务时返回最近更新的终态任务，无历史返回 `null`。来源离线仍可读取历史，未知或他人来源返回 `NOT_FOUND`；查询不会创建任务、领取执行权或改变进度。
+进入页面或刷新后可直接查询 `GET /api/v1/provider-instances/{id}/scan-status`，响应为 `{"job": ScanJob或null}`，无需重新提交扫描。查询仅包含指定来源的已有任务，优先 `running`，其次 `retry_wait`、`queued`；同状态活动任务按创建时间、编号升序稳定选择。没有活动任务时返回最近更新的终态任务，无历史返回 `null`。来源离线仍可读取历史，未知或他人来源返回 `NOT_FOUND`；查询不会创建任务、领取执行权或改变进度。
 
-目录统计通过 `GET /api/v1/provider-instances/{id}/root-statistics` 读取，返回 `{roots:[{rootId,trackCount,sizeBytes}]}`。统计来自当前用户、当前来源已完整发布的曲库，按根汇总仍为 `available` 的来源文件数量和原始文件大小；NCM 等封装文件按原文件容量计算，不按录音去重，不包含 `missing` 文件、歌词或封面附件。扫描进行中或失败时沿用上次发布结果，来源离线仍可查询，不遍历磁盘。配置中的空目录返回零值；无配置目录且无历史时返回空数组。
+目录统计通过 `GET /api/v1/provider-instances/{id}/root-statistics` 读取，返回 `{roots:[{rootId,trackCount,sizeBytes}]}`。统计来自当前来源已完整发布的曲库，按根汇总仍为 `available` 的来源文件数量和原始文件大小；NCM 等封装文件按原文件容量计算，不按录音去重，不包含 `missing` 文件、歌词或封面附件。扫描进行中或失败时沿用上次发布结果，来源离线仍可查询，不遍历磁盘。配置中的空目录返回零值；无配置目录且无历史时返回空数组。
 
 ## 任务重试
 

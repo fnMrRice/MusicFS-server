@@ -6,13 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"math"
 	"mime"
 	"strings"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 )
@@ -66,7 +64,7 @@ func checkKey(key string) error {
 	return nil
 }
 
-func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest, key string) (result Description, resultErr error) {
+func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (result Description, resultErr error) {
 	var created bool
 	var instance string
 	var started time.Time
@@ -78,14 +76,14 @@ func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest,
 	if err := checkKey(key); err != nil {
 		return Description{}, err
 	}
-	if len(r.TrackID) > 128 || (r.ForcedSourceID != "" && (r.TrackID == "" || r.ForcedSourceID != r.SourceTrackID)) || r.SourceTrackID == "" || r.Capabilities.HTMLAudio == r.Capabilities.NativeHTTP || len(r.Capabilities.Formats) > 32 || math.IsNaN(r.Preferences.GainDB) || r.Preferences.GainDB < -60 || r.Preferences.GainDB > 0 {
+	if len(r.TrackID) > 128 || (r.ForcedSourceID != "" && (r.TrackID == "" || r.ForcedSourceID != r.SourceTrackID)) || r.SourceTrackID == "" || r.Capabilities.HTMLAudio == r.Capabilities.NativeHTTP || len(r.Capabilities.Formats) > 32 || r.Preferences.GainDB != 0 {
 		return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid playback capabilities or preferences")
 	}
 	if r.Preferences.DSPExecution == "" {
-		r.Preferences.DSPExecution = "server"
+		r.Preferences.DSPExecution = "client"
 	}
-	if r.Preferences.DSPExecution != "server" && r.Preferences.DSPExecution != "client" {
-		return Description{}, domain.Fail("INVALID_ARGUMENT", "DSP execution must be server or client")
+	if r.Preferences.DSPExecution != "client" {
+		return Description{}, domain.Fail("INVALID_ARGUMENT", "Audio effects must run on the playback client")
 	}
 	select {
 	case s.creation <- struct{}{}:
@@ -103,14 +101,8 @@ func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest,
 		s.mu.Unlock()
 		return Description{}, domain.Fail("TEMPORARY_FAILURE", "Server is draining")
 	}
-	fresh, err := s.repo.FindAuth(ctx, who.ID)
-	if err != nil || fresh.User.ID != who.User.ID || !time.Now().Before(fresh.ExpiresAt) {
-		s.mu.Unlock()
-		return Description{}, domain.Fail("AUTH_REQUIRED", "Authentication session expired or was revoked")
-	}
-	who = fresh
 	digest := requestDigest(r)
-	prior, err := s.repo.Result(ctx, who.ID, "playback/create", key, digest)
+	prior, err := s.repo.Result(ctx, domain.LibraryScope, "playback/create", key, digest)
 	if err != nil {
 		s.mu.Unlock()
 		return Description{}, err
@@ -121,7 +113,7 @@ func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest,
 			s.mu.Unlock()
 			return Description{}, err
 		}
-		current, currentErr := s.find(who, d.SessionID)
+		current, currentErr := s.find(d.SessionID)
 		if currentErr != nil {
 			s.mu.Unlock()
 			return d, domain.Fail("SESSION_EXPIRED", "Playback result expired; create a new operation")
@@ -138,17 +130,11 @@ func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest,
 		s.mu.Unlock()
 		return Description{}, domain.Fail("RATE_LIMITED", "Active playback limit reached")
 	}
-	s.preparing[who.ID] = cancelPreparation
 	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.preparing, who.ID)
-		s.mu.Unlock()
-	}()
 	id := domain.NewID()
 	started = time.Now()
 	slog.DebugContext(ctx, "Playback preparation started", "sessionId", id)
-	prepared, err := s.prepare(ctx, who.User.ID, id, r)
+	prepared, err := s.prepare(ctx, domain.LibraryScope, id, r)
 	if err != nil {
 		logPlaybackFailure(ctx, "Playback preparation failed", err, "sessionId", id, "durationMs", time.Since(started).Milliseconds())
 		return Description{}, err
@@ -167,28 +153,24 @@ func (s *Service) Create(ctx context.Context, who auth.Session, r CreateRequest,
 	if err := ctx.Err(); err != nil {
 		return Description{}, err
 	}
-	fresh, err = s.repo.FindAuth(ctx, who.ID)
-	if err != nil || fresh.User.ID != who.User.ID || !time.Now().Before(fresh.ExpiresAt) {
-		return Description{}, domain.Fail("AUTH_REQUIRED", "Authentication session expired or was revoked")
-	}
 	if err := prepared.checkLeases(); err != nil {
 		return Description{}, err
 	}
 	capabilities := r.Capabilities
 	capabilities.Formats = append([]Format(nil), r.Capabilities.Formats...)
-	a := &session{forcedSourceID: r.ForcedSourceID, owner: who.ID, user: who.User.ID, path: prepared.path, etag: prepared.etag, size: prepared.size, track: prepared.track, gain: prepared.gain, capabilities: capabilities, sourceLease: prepared.lease}
+	a := &session{forcedSourceID: r.ForcedSourceID, path: prepared.path, etag: prepared.etag, size: prepared.size, track: prepared.track, capabilities: capabilities, sourceLease: prepared.lease}
 	a.online = prepared.online
 	a.network = prepared.network
 	s.installPluginLeases(a, prepared)
 	if a.online {
 		a.network.watch(a.ctx, a.cancel)
 	}
-	expiry := playbackExpiry(fresh.ExpiresAt)
-	d := prepared.describe(id, a.gain, expiry, capabilities.transport())
+	expiry := playbackExpiry()
+	d := prepared.describe(id, expiry, capabilities.transport())
 	a.description = d
 	s.nextAttempt(a, 0)
 	raw, _ := json.Marshal(a.description)
-	if err = s.repo.CommitPlayback(ctx, id, who.ID, who.User.ID, raw, expiry, "playback/create", key, digest, r.TrackID, r.SourceTrackID); err != nil {
+	if err = s.repo.CommitPlayback(ctx, id, raw, expiry, "playback/create", key, digest, r.TrackID, r.SourceTrackID); err != nil {
 		a.cancel()
 		a.releasePluginLeases()
 		return Description{}, err

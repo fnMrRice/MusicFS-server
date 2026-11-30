@@ -16,7 +16,7 @@ func TestPlatformScraperLiveAlbumHTTP(t *testing.T) {
 	}
 	cfg, base := yamlServiceConfig(t)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	for _, tc := range []struct {
 		plugin, album, id, page string
 	}{

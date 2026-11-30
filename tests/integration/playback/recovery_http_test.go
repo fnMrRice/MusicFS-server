@@ -2,7 +2,6 @@ package playback_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -10,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
@@ -21,24 +19,18 @@ import (
 
 func TestTimelineAndCrossSourceRecoveryAuthenticatedHTTP(t *testing.T) {
 	f := recoverySetup(t, nil, 0)
-	authentication := auth.New(f.repo.Store, "synthetic-secret", []string{"http://localhost"}, time.Hour)
-	who, cookie, err := authentication.Login(context.Background(), "synthetic-secret", "http://localhost", "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.who = who
+	authentication := auth.New("synthetic-secret", []string{"http://localhost"})
 	server := api.New(api.Options{Auth: authentication, Ready: func() bool { return true }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.RegisterPlayback(f.player)
-	call := func(method, path string, value any, key string, csrf bool) *httptest.ResponseRecorder {
+	call := func(method, path string, value any, key string, authorized bool) *httptest.ResponseRecorder {
 		raw, _ := json.Marshal(value)
 		req := httptest.NewRequest(method, path, bytes.NewReader(raw))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Idempotency-Key", key)
 		req.Header.Set("Origin", "http://localhost")
-		if csrf {
-			req.Header.Set("X-CSRF-Token", who.CSRFToken)
+		if authorized || method == "GET" {
+			req.Header.Set("Authorization", "Bearer synthetic-secret")
 		}
-		req.AddCookie(&http.Cookie{Name: api.CookieName, Value: cookie})
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, req)
 		return w
@@ -72,8 +64,8 @@ func TestTimelineAndCrossSourceRecoveryAuthenticatedHTTP(t *testing.T) {
 	}
 	testkit.ValidateHTTP(t, "TimelineProfile", profileResponse.Body.Bytes())
 	request := timeline.Request{RecordingID: f.recording, From: timelineTarget(f.tracks[0]), To: timelineTarget(f.tracks[1]), Range: timeline.Range{StartMs: 0, EndMs: 6000}, OffsetMs: 1000, Profile: profile}
-	if got := call("POST", "/api/v1/timeline-evidence", request, "no-csrf-alignment", false); got.Code != 403 {
-		t.Fatal("alignment bypassed CSRF")
+	if got := call("POST", "/api/v1/timeline-evidence", request, "no-token-alignment", false); got.Code != 401 {
+		t.Fatal("alignment bypassed token authentication")
 	}
 	created := call("POST", "/api/v1/timeline-evidence", request, "http-alignment", true)
 	var e timeline.Evidence

@@ -20,7 +20,7 @@ func TestOnlineScraperHTTPAlbumPreviewCacheAndRefresh(t *testing.T) {
 	for _, field := range []string{"albumDetails", "albumTracks"} {
 		t.Run(field, func(t *testing.T) {
 			server, _ := testServer()
-			cookie, session := login(t, server)
+			cookie := login(t, server)
 			calls, status, title := 0, http.StatusOK, "First edition"
 			client := &http.Client{Transport: lyricsTransport(func(r *http.Request) (*http.Response, error) {
 				calls++
@@ -52,7 +52,6 @@ func TestOnlineScraperHTTPAlbumPreviewCacheAndRefresh(t *testing.T) {
 				r := httptest.NewRequest("POST", "/api/v1/scrapers/musicfs.scraper.netease/search", bytes.NewReader(raw))
 				r.AddCookie(cookie)
 				r.Header.Set("Content-Type", "application/json")
-				r.Header.Set("X-CSRF-Token", session.CSRFToken)
 				r.Header.Set("Origin", origin)
 				w := httptest.NewRecorder()
 				server.ServeHTTP(w, r)

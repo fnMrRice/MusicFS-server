@@ -3,7 +3,9 @@ package domain
 
 import "github.com/fnMrRice/MusicFS-server/sdk/fault"
 
-type UserID string
+// LibraryScope 是曲库记录与插件私有数据共同使用的固定命名空间。
+const LibraryScope = "admin"
+
 type SourceTrackID string
 type AssetID string
 type JobID string

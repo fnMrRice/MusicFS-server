@@ -26,7 +26,7 @@ func (f lyricsTransport) RoundTrip(r *http.Request) (*http.Response, error) { re
 
 func TestOnlineScraperTrackLyricsSelectionAndReplay(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := t.Context()
 	provider := fixtureInstanceID("admin")
 	if _, _, err := store.Enqueue(ctx, "admin", provider, testkit.ScanPlan(provider), "scraper-lyrics-seed"); err != nil {
@@ -86,7 +86,6 @@ func TestOnlineScraperTrackLyricsSelectionAndReplay(t *testing.T) {
 		}
 		r := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(body))
 		r.AddCookie(cookie)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		if key != "" {
@@ -155,7 +154,7 @@ func TestOnlineScraperTrackLyricsSelectionAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	server, _ = testServer()
-	cookie, session = login(t, server)
+	cookie = login(t, server)
 	server.RegisterOnlineScrapers(fresh, store, media, client)
 	replay = request("PUT", base+"/scraped-fields/lyrics", "apply-online-lyrics", input, 200)
 	if err := json.Unmarshal(replay, &selection); err != nil || selection.Revision != 1 || len(selection.Bindings) != 1 || !selection.Bindings[0].ManualLocked {

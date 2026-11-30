@@ -9,8 +9,8 @@
     "ServerMessage": {"oneOf": [{"$ref": "#/$defs/Ready"}, {"$ref": "#/$defs/Pong"}, {"$ref": "#/$defs/Response"}, {"$ref": "#/$defs/Event"}]},
     "RequestID": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$"},
     "TaskSubscription": {
-      "type": "object", "additionalProperties": false, "required": ["subscriptionId", "scope"],
-      "properties": {"subscriptionId": {"$ref": "#/$defs/RequestID"}, "scope": {"enum": ["mine", "all"]}}
+      "type": "object", "additionalProperties": false, "required": ["subscriptionId"],
+      "properties": {"subscriptionId": {"$ref": "#/$defs/RequestID"}}
     },
     "TaskSnapshot": {
       "type": "object", "additionalProperties": false, "required": ["subscriptionId", "page", "changed", "reset"],
@@ -22,8 +22,8 @@
       "if": {"properties": {"reset": {"const": true}}}, "then": {"properties": {"changed": {"maxItems": 0}}}
     },
     "Auth": {
-      "type": "object", "additionalProperties": false, "required": ["type", "csrfToken"],
-      "properties": {"type": {"const": "auth"}, "csrfToken": {"type": "string", "minLength": 16, "maxLength": 128}}
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {"type": {"const": "auth"}}
     },
     "Ping": {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"const": "ping"}}},
     "Pong": {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"const": "pong"}}},

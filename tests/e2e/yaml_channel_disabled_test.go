@@ -8,7 +8,6 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
 
 func TestYAMLChannelPluginDisabledByDefault(t *testing.T) {
@@ -25,34 +24,15 @@ func TestYAMLChannelPluginDisabledByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, base := yamlServiceConfig(t)
-	// 旧布局仍在配置中，但省略 enabled 必须真正禁用插件。
-	cfg.AudioChannels.OutputLayout = "7.1"
 	cfg.Plugins = []config.Plugin{
 		{PluginID: "musicfs.plugin.source.localfiles", Execution: "builtin", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: music}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Execution: "builtin", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)
 	startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	track := scanNCM(t, c)["source.wav"]
-	code, raw, _ := c.request(t, "GET", "/api/v1/admin/plugins", nil, "")
-	var plugins plugincontrol.Snapshot
-	if code != 200 || json.Unmarshal(raw, &plugins) != nil {
-		t.Fatalf("plugin list failed: %d %s", code, raw)
-	}
-	found := false
-	for _, plugin := range plugins.Items {
-		if plugin.PluginID == "musicfs.plugin.decoder.channelmix" {
-			found = true
-			if plugin.ConfiguredEnabled || plugin.Builtin == nil || plugin.Builtin.Configured {
-				t.Fatal("disabled channel plugin was advertised as active", plugin)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("disabled channel plugin disappeared from management")
-	}
-	for _, execution := range []string{"server", "client"} {
+	for _, execution := range []string{"", "client", "server"} {
 		request := playback.CreateRequest{SourceTrackID: track.ID, Preferences: playback.Preferences{DSPExecution: execution},
 			Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}, {MIME: "audio/mpeg", CanPlay: "probably"}}}}
 		for _, processed := range []bool{false, true} {
@@ -62,8 +42,14 @@ func TestYAMLChannelPluginDisabledByDefault(t *testing.T) {
 				key, mode = execution+"-channel-transcode", "processed"
 			}
 			code, raw, _ := c.request(t, "POST", "/api/v1/playback/sessions", request, key)
+			if execution == "server" {
+				if code != 400 {
+					t.Fatalf("server DSP accepted: HTTP %d", code)
+				}
+				continue
+			}
 			var description playback.Description
-			if code != 201 || json.Unmarshal(raw, &description) != nil || description.DeliveryMode != mode || description.OutputProfile.Channels != 2 || len(description.EffectiveProcessing) != 0 {
+			if code != 201 || json.Unmarshal(raw, &description) != nil || description.DeliveryMode != mode || description.DSPExecution != "client" || description.OutputProfile.Channels != 2 || len(description.EffectiveProcessing) != 0 {
 				t.Fatalf("disabled plugin changed playback: status=%d body=%s", code, raw)
 			}
 			code, raw, _ = c.request(t, "GET", description.StreamURL, nil, "")

@@ -5,14 +5,10 @@ import (
 	"net/http"
 	"net/netip"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/core/lifecycle"
 )
 
-func lifecyclePrincipal(s auth.Session) lifecycle.Principal {
-	return lifecycle.Principal{UserID: s.User.ID, SessionID: s.ID, ExpiresAt: s.ExpiresAt}
-}
 func lifecycleLoopback(r *http.Request) error {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -26,7 +22,7 @@ func lifecycleLoopback(r *http.Request) error {
 }
 func (s *Server) RegisterLifecycle(manager *lifecycle.Manager) {
 	s.control.lifecycle = manager
-	s.Handle("GET /api/v1/lifecycle", true, false, func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("GET /api/v1/lifecycle", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if err := lifecycleLoopback(r); err != nil {
 			return err
 		}
@@ -34,14 +30,14 @@ func (s *Server) RegisterLifecycle(manager *lifecycle.Manager) {
 	})
 	// 生命周期管理器负责原子检查停机状态，释放租约在停机时仍需保持幂等。
 	register := func(pattern string, h Handler) {
-		s.Handle(pattern, true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+		s.Handle(pattern, true, false, func(w http.ResponseWriter, r *http.Request) error {
 			if err := lifecycleLoopback(r); err != nil {
 				return err
 			}
-			return h(w, r, session)
+			return h(w, r)
 		})
 	}
-	register("POST /api/v1/lifecycle/leases", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	register("POST /api/v1/lifecycle/leases", func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			InstanceID *string `json:"instanceId"`
 			ClientID   *string `json:"clientId"`
@@ -52,13 +48,13 @@ func (s *Server) RegisterLifecycle(manager *lifecycle.Manager) {
 		if in.InstanceID == nil || in.ClientID == nil {
 			return domain.Fail("INVALID_ARGUMENT", "Lifecycle instance and client are required")
 		}
-		lease, err := manager.Acquire(lifecyclePrincipal(session), lifecycle.AcquireRequest{InstanceID: *in.InstanceID, ClientID: *in.ClientID}, r.Header.Get("Idempotency-Key"))
+		lease, err := manager.Acquire(lifecycle.AcquireRequest{InstanceID: *in.InstanceID, ClientID: *in.ClientID}, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, lease)
 	})
-	register("POST /api/v1/lifecycle/leases/{id}/renew", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	register("POST /api/v1/lifecycle/leases/{id}/renew", func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			InstanceID *string `json:"instanceId"`
 			Sequence   *int64  `json:"sequence"`
@@ -69,13 +65,13 @@ func (s *Server) RegisterLifecycle(manager *lifecycle.Manager) {
 		if in.InstanceID == nil || in.Sequence == nil {
 			return domain.Fail("INVALID_ARGUMENT", "Lifecycle instance and sequence are required")
 		}
-		lease, err := manager.Renew(lifecyclePrincipal(session), r.PathValue("id"), lifecycle.RenewRequest{InstanceID: *in.InstanceID, Sequence: *in.Sequence})
+		lease, err := manager.Renew(r.PathValue("id"), lifecycle.RenewRequest{InstanceID: *in.InstanceID, Sequence: *in.Sequence})
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, lease)
 	})
-	register("POST /api/v1/lifecycle/leases/{id}/release", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	register("POST /api/v1/lifecycle/leases/{id}/release", func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			InstanceID *string `json:"instanceId"`
 		}
@@ -85,7 +81,7 @@ func (s *Server) RegisterLifecycle(manager *lifecycle.Manager) {
 		if in.InstanceID == nil {
 			return domain.Fail("INVALID_ARGUMENT", "Lifecycle instance is required")
 		}
-		lease, err := manager.Release(lifecyclePrincipal(session), r.PathValue("id"), lifecycle.ReleaseRequest{InstanceID: *in.InstanceID})
+		lease, err := manager.Release(r.PathValue("id"), lifecycle.ReleaseRequest{InstanceID: *in.InstanceID})
 		if err != nil {
 			return err
 		}

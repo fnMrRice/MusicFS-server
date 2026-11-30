@@ -15,8 +15,8 @@
 
 - **标识与单位**　ID 和服务器签发的 `streamUrl` 均按原样使用。时间为以 `Z` 结尾的 UTC 时间，位置和时长为整数毫秒，大小为字节，码率为 bit/s。HTTP `retryAfter` 以秒计，插件 `retryAfterMs` 以毫秒计。
 - **未知值与分页**　`null` 表示未知或不适用，时长和大小可以为已知的零，码率为正整数或 `null`。`nextCursor: null` 表示结束。出现 `CURSOR_EXPIRED` 时按原过滤条件重建列表，避免混合两个修订的结果。
-- **鉴权**　登录后的 HTTP 写操作检查 Origin、会话 Cookie 和 `X-CSRF-Token`。WebSocket 升级检查 Cookie 和 Origin，首帧提交 CSRF。音频流使用同源会话 Cookie。
-- **写入与重试**　HTTP `Idempotency-Key` 和 WebSocket `idempotencyKey` 均按用户、操作和请求摘要隔离。重试沿用原键和参数，同键换参数返回 `CONFLICT`。断开连接后先核对操作结果。各端点的例外见 OpenAPI 的 `x-idempotency`。
+- **鉴权**　HTTP 请求使用 Bearer 令牌或浏览器票据。浏览器凭票据写入时校验允许的 Origin。WebSocket 升级检查 Cookie 和 Origin，首帧发送 auth。音频流使用同源浏览器票据。
+- **写入与重试**　HTTP `Idempotency-Key` 和 WebSocket `idempotencyKey` 均按曲库、操作和请求摘要隔离。重试沿用原键和参数，同键换参数返回 `CONFLICT`。断开连接后先核对操作结果。各端点的例外见 OpenAPI 的 `x-idempotency`。
 - **并发与任务**　`If-Match` 冲突返回 412，业务修订冲突按端点定义。202 表示已接收，最终状态到操作或任务接口查询。
 
 ## 播放协商
@@ -27,7 +27,7 @@
 
 ## 状态与契约测试
 
-客户端在控制通道初次连接、重连或收到 `capabilities.changed` 后，重新读取当前用户可用的实例与能力。插件停用设置在重启时生效，管理快照通过 `configuredEnabled`、`effectiveEnabled`、`restartRequired` 区分保存值与实际运行状态。[插件管理](../plugins/plugin-management.md)
+客户端在控制通道初次连接、重连或收到 `capabilities.changed` 后，重新读取曲库可用的实例与能力。插件停用设置在重启时生效，管理快照通过 `configuredEnabled`、`effectiveEnabled`、`restartRequired` 区分保存值与实际运行状态。[插件管理](../plugins/plugin-management.md)
 
 本地来源的目录授权和实际扫描范围分别管理。在线账号按 MusicFS 用户和来源实例隔离。文件摘要、来源元数据和指纹是不同证据，跨来源续播还需时间轴验证。[目录配置](../plugins/plugin-configuration.md) · [扫描](../library/scanning.md) · [资产识别](../metadata/identification.md)
 
@@ -37,4 +37,4 @@
 go test ./tests/contract/api ./tests/contract/plugins
 ```
 
-契约测试核对 Schema、真实 HTTP 响应、OpenAPI 路径、幂等和 CSRF 声明。权限、修订和任务生命周期由运行时校验。
+契约测试核对 Schema、真实 HTTP 响应、OpenAPI 路径、幂等和令牌认证声明。权限、修订和任务生命周期由运行时校验。

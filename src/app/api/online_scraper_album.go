@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
@@ -16,7 +15,7 @@ import (
 // RegisterOnlineAlbumScrapers 为曲目列表中的专辑保存逐字段刮削资料。
 func (s *Server) RegisterOnlineAlbumScrapers(catalog *onlinescrape.Service, repo music.Repository) {
 	s.registerAlbumMetadataMerge(catalog, repo)
-	s.register("POST /api/v1/library/albums/{id}/auto-scrape", true, true, 90*time.Second, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.register("POST /api/v1/library/albums/{id}/auto-scrape", true, true, 90*time.Second, func(w http.ResponseWriter, r *http.Request) error {
 		var input autoAlbumScope
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -25,20 +24,20 @@ func (s *Server) RegisterOnlineAlbumScrapers(catalog *onlinescrape.Service, repo
 		if err != nil {
 			return err
 		}
-		items, err := catalog.SearchVerifiedAlbum(r.Context(), repo, session.User.ID, r.PathValue("id"), provider)
+		items, err := catalog.SearchVerifiedAlbum(r.Context(), repo, domain.LibraryScope, r.PathValue("id"), provider)
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.Handle("GET /api/v1/library/albums/{id}/scraped-fields", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		items, err := repo.MusicAlbumScrapedFields(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/library/albums/{id}/scraped-fields", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		items, err := repo.MusicAlbumScrapedFields(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 	})
-	s.Handle("DELETE /api/v1/library/albums/{id}/scraped-fields", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("DELETE /api/v1/library/albums/{id}/scraped-fields", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision int64 `json:"expectedRevision"`
 		}
@@ -48,28 +47,28 @@ func (s *Server) RegisterOnlineAlbumScrapers(catalog *onlinescrape.Service, repo
 		if input.ExpectedRevision < 1 {
 			return domain.Fail("INVALID_ARGUMENT", "Expected album revision is required")
 		}
-		revision, err := repo.ClearMusicAlbumScrapedFields(r.Context(), session.User.ID, r.PathValue("id"), input.ExpectedRevision, r.Header.Get("Idempotency-Key"))
+		revision, err := repo.ClearMusicAlbumScrapedFields(r.Context(), domain.LibraryScope, r.PathValue("id"), input.ExpectedRevision, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]int64{"revision": revision})
 	})
-	s.Handle("PUT /api/v1/library/albums/{id}/scraped-fields", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/library/albums/{id}/scraped-fields", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input albumBundleInput
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		fields, err := input.fields(catalog, session.User.ID)
+		fields, err := input.fields(catalog, domain.LibraryScope)
 		if err != nil {
 			return err
 		}
-		revision, err := repo.SelectMusicAlbumScrapedFields(r.Context(), session.User.ID, r.PathValue("id"), *input.ExpectedRevision, fields, r.Header.Get("Idempotency-Key"))
+		revision, err := repo.SelectMusicAlbumScrapedFields(r.Context(), domain.LibraryScope, r.PathValue("id"), *input.ExpectedRevision, fields, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]int64{"revision": revision})
 	})
-	s.Handle("PUT /api/v1/library/albums/{id}/auto-scrape", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/library/albums/{id}/auto-scrape", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			albumBundleInput
 			autoAlbumScope
@@ -81,17 +80,17 @@ func (s *Server) RegisterOnlineAlbumScrapers(catalog *onlinescrape.Service, repo
 		if err != nil {
 			return err
 		}
-		fields, err := input.fields(catalog, session.User.ID)
+		fields, err := input.fields(catalog, domain.LibraryScope)
 		if err != nil {
 			return err
 		}
-		revision, err := repo.SelectAutoMusicAlbumScrapedFields(r.Context(), session.User.ID, r.PathValue("id"), provider, *input.ExpectedRevision, fields, r.Header.Get("Idempotency-Key"))
+		revision, err := repo.SelectAutoMusicAlbumScrapedFields(r.Context(), domain.LibraryScope, r.PathValue("id"), provider, *input.ExpectedRevision, fields, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, map[string]int64{"revision": revision})
 	})
-	s.Handle("PUT /api/v1/library/albums/{id}/scraped-fields/{field}", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/library/albums/{id}/scraped-fields/{field}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input scrapedFieldInput
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
@@ -100,13 +99,13 @@ func (s *Server) RegisterOnlineAlbumScrapers(catalog *onlinescrape.Service, repo
 		if !music.AlbumScrapedField(field) || input.ExpectedRevision == nil || *input.ExpectedRevision < 1 {
 			return domain.Fail("INVALID_ARGUMENT", "Album field and expected revision are required")
 		}
-		selected, err := catalog.Candidate(session.User.ID, input.PluginID, field, input.CandidateToken)
+		selected, err := catalog.Candidate(domain.LibraryScope, input.PluginID, field, input.CandidateToken)
 		if err != nil {
 			// 失效候选只能重放已完成的同一请求；新选用由存储层拒绝。
 			selected = works.ScrapedField{Field: field, PluginID: input.PluginID}
 		}
 		selected.CandidateToken = input.CandidateToken
-		revision, err := repo.SelectMusicAlbumScrapedField(r.Context(), session.User.ID, r.PathValue("id"), *input.ExpectedRevision, selected, r.Header.Get("Idempotency-Key"))
+		revision, err := repo.SelectMusicAlbumScrapedField(r.Context(), domain.LibraryScope, r.PathValue("id"), *input.ExpectedRevision, selected, r.Header.Get("Idempotency-Key"))
 		if err != nil {
 			return err
 		}

@@ -25,7 +25,7 @@ func discoveredDocument(t *testing.T, extra string, files []string) *config.Docu
 		}
 	}
 	raw := minimalYAML + "pluginBundle: './musicfs-plugins'\n" + extra
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(dir, "server.yaml"), map[string]string{"ADMIN_TOKEN": "test-credential-at-least-24-characters"})
+	doc, err := config.ParseDocument([]byte(raw), filepath.Join(dir, "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 	if err != nil {
 		t.Fatal(err)
 	}

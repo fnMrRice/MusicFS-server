@@ -22,7 +22,7 @@ func (p *revisionOnlineProvider) PlatformSession(context.Context) (online.Accoun
 
 func TestOnlineHTTPAccountRevisionFollowsValidatedLogin(t *testing.T) {
 	server, _, _ := libraryHTTP(t)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	p := &revisionOnlineProvider{view: online.AccountView{State: "signedIn", AccountID: "12345", Revision: "login-1"}}
 	r := onlinehost.Runtime{Owner: "admin", InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", Platform: online.Netease, ConfigRevision: "r1", Enabled: true, Provider: p}
 	service, err := onlinehost.New([]onlinehost.Runtime{r})

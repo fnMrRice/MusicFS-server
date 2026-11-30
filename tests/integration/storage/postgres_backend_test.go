@@ -5,10 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/postgres"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
@@ -37,7 +35,6 @@ func TestPostgresExclusiveStoreAndRestart(t *testing.T) {
 		return s
 	}
 	s := open()
-	checkSessionRenewal(t, s)
 	other := storage.Options{DataRoot: t.TempDir(), Values: values}
 	if duplicate, err := storage.Open(t.Context(), "postgres", other); err == nil {
 		duplicate.Close()
@@ -47,17 +44,17 @@ func TestPostgresExclusiveStoreAndRestart(t *testing.T) {
 		m.Close()
 		t.Fatal("offline maintenance opened an active PostgreSQL database")
 	}
-	session := auth.Session{ID: "persisted", User: auth.User{ID: "admin", Role: "admin"}, CSRFToken: "csrf", ExpiresAt: time.Now().UTC().Add(time.Hour)}
-	if err := s.SaveAuth(t.Context(), session); err != nil {
+
+	if _, err := s.PutPluginSettings(t.Context(), "admin", "sample", 0, map[string]any{"value": "saved"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
 	s = open()
-	value, err := s.FindAuth(t.Context(), session.ID)
-	if err != nil || value.User.ID != session.User.ID {
-		t.Fatalf("session missing after PostgreSQL restart: %v", err)
+	value, err := s.GetPluginSettings(t.Context(), "admin", "sample")
+	if err != nil || value.Values["value"] != "saved" {
+		t.Fatalf("settings missing after PostgreSQL restart: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(options.DataRoot, "musicfs.sqlite")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected local database: %v", err)

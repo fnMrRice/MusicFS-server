@@ -13,7 +13,7 @@ import (
 func TestMusicLibraryMetadataWithoutSource(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
 	server.RegisterMusicLibrary(store)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	call := func(method, path string, data any, key string, status int, dest any) {
 		t.Helper()
 		raw, err := json.Marshal(data)
@@ -24,7 +24,6 @@ func TestMusicLibraryMetadataWithoutSource(t *testing.T) {
 		r.AddCookie(cookie)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)

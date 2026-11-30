@@ -50,7 +50,7 @@ func TestDefaultLocalDirectoryPermissionWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	assertDefaultLocalPending(t, c)
 	code, raw, _ := c.request(t, "GET", "/api/v1/source-tracks", nil, "")
 	var initial library.Page
@@ -66,7 +66,7 @@ func TestDefaultLocalDirectoryPermissionWorkflow(t *testing.T) {
 	}
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	tracks = scanProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "default-permission-restored-scan")
 	if len(tracks) != 1 || tracks["default.wav"].ID != first.ID {
 		t.Fatal("restart lost the selected default directory or track identity")
@@ -76,7 +76,7 @@ func TestDefaultLocalDirectoryPermissionWorkflow(t *testing.T) {
 	assertDefaultLocalPending(t, c)
 	stop()
 	startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	assertDefaultLocalPending(t, c)
 	saved, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(original, saved) {

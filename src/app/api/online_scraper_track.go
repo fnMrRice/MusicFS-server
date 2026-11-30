@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"net/http"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/onlinescrape"
@@ -19,7 +18,7 @@ type onlineTrackMedia interface {
 }
 
 func (s *Server) registerScrapedTrack(catalog *onlinescrape.Service, media onlineTrackMedia, client *http.Client) {
-	s.Handle("PUT /api/v1/source-tracks/{id}/scraped-fields/{field}", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("PUT /api/v1/source-tracks/{id}/scraped-fields/{field}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			scrapedFieldInput
 			AssetID      string `json:"assetId"`
@@ -35,7 +34,7 @@ func (s *Server) registerScrapedTrack(catalog *onlinescrape.Service, media onlin
 		if len(key) < 8 || !works.ValidID(key) {
 			return domain.Fail("INVALID_ARGUMENT", "Invalid idempotency key")
 		}
-		ctx, owner := r.Context(), session.User.ID
+		ctx, owner := r.Context(), domain.LibraryScope
 		target := mediastore.ContentTarget{SourceTrackID: r.PathValue("id"), AssetID: input.AssetID, AssetVersion: input.AssetVersion}
 		request := mediastore.SelectRequest{Target: target, ExpectedRevision: *input.ExpectedRevision, Online: &mediastore.OnlineCandidate{PluginID: input.PluginID, Field: r.PathValue("field"), Token: input.CandidateToken}}
 		replayed, ok, err := media.CheckOnlineSelection(ctx, owner, request, key)

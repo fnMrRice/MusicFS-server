@@ -116,7 +116,7 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 	if err != nil {
 		return result, err
 	}
-	m := Manifest{Version: 1, BackupID: media.Backup.ID, CreatedAt: time.Now().UTC(), OS: runtime.GOOS, Architecture: runtime.GOARCH, SchemaVersion: version, StorageBackend: driver.Name, Files: []File{}, MissingMedia: media.Manifest.MissingCount, ExternalCredentials: []string{"MUSICFS_ADMIN_TOKEN", "TLS private key and certificate (when configured)"}}
+	m := Manifest{Version: 1, BackupID: media.Backup.ID, CreatedAt: time.Now().UTC(), OS: runtime.GOOS, Architecture: runtime.GOARCH, SchemaVersion: version, StorageBackend: driver.Name, Files: []File{}, MissingMedia: media.Manifest.MissingCount, ExternalCredentials: []string{"MUSICFS_ACCESS_TOKEN", "TLS private key and certificate (when configured)"}}
 	appendFile := func(file File, err error) error {
 		if err == nil {
 			m.Files = append(m.Files, file)

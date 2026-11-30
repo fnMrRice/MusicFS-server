@@ -50,7 +50,7 @@ func runBackup(command string, args []string, output io.Writer) error {
 			return err
 		}
 		// Offline filesystem access needs no live administrator credential.
-		doc, err = config.ReadDocument(*configPath, map[string]string{"ADMIN_TOKEN": domain.NewID()})
+		doc, err = config.ReadDocument(*configPath, map[string]string{"ACCESS_TOKEN": domain.NewID()})
 		if err != nil {
 			return err
 		}

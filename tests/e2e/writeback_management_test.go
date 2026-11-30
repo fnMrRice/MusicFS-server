@@ -41,7 +41,7 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer func() { stop() }()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	if cap := writeBackCapability(t, c); !cap.Enabled || cap.Available {
 		t.Fatalf("disabled source advertised available writeback: %+v", cap)
 	}
@@ -82,7 +82,7 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 	}
 	stop()
 	stop = startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	if cap := writeBackCapability(t, c); cap.Available {
 		t.Fatal("disabled probe advertised writeback availability")
 	}

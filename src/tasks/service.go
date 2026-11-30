@@ -117,7 +117,7 @@ func (s *Service) wait(done <-chan struct{}) bool {
 }
 
 func (s *Service) describe(task *Task) {
-	task.OwnerName, task.ProviderName = task.OwnerID, task.ProviderInstanceID
+	task.ProviderName = task.ProviderInstanceID
 	if task.Kind == AlbumAutoScrape || task.Kind == BulkMerge {
 		return
 	}

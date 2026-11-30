@@ -12,7 +12,6 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
@@ -26,7 +25,6 @@ import (
 type recoveryFixture struct {
 	player    *playback.Service
 	repo      *gatedRepository
-	who       auth.Session
 	request   playback.CreateRequest
 	tracks    []library.Track
 	recording string
@@ -35,7 +33,7 @@ type recoveryFixture struct {
 
 func recoverySetup(t *testing.T, processor audioruntime.Processor, maxBytes int64) recoveryFixture {
 	t.Helper()
-	old, repo, who, request, path := playbackService(t)
+	old, repo, request, path := playbackService(t)
 	old.Close()
 	payload, err := os.ReadFile(path)
 	if err != nil {
@@ -118,7 +116,7 @@ func recoverySetup(t *testing.T, processor audioruntime.Processor, maxBytes int6
 	}
 	t.Cleanup(player.Close)
 	request.Preferences.ForceProcessing = true
-	return recoveryFixture{player, repo, who, request, tracks, *linked.RecordingID, path}
+	return recoveryFixture{player, repo, request, tracks, *linked.RecordingID, path}
 }
 func syntheticAudioCapabilities(digest string) audioffmpeg.Capabilities {
 	profile, _ := audioffmpeg.ProfileByID("mp3-128")
@@ -160,7 +158,7 @@ func (f recoveryFixture) evidence(t *testing.T, index int) timeline.Evidence {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := f.player.AddTimeline(context.Background(), f.who.User.ID, timeline.Request{RecordingID: f.recording, From: timelineTarget(f.tracks[0]), To: timelineTarget(f.tracks[index]), Range: timeline.Range{EndMs: 6000}, OffsetMs: int64(index * 1000), Profile: profile}, fmt.Sprintf("manual-align-%d", index))
+	e, err := f.player.AddTimeline(context.Background(), timeline.Request{RecordingID: f.recording, From: timelineTarget(f.tracks[0]), To: timelineTarget(f.tracks[index]), Range: timeline.Range{EndMs: 6000}, OffsetMs: int64(index * 1000), Profile: profile}, fmt.Sprintf("manual-align-%d", index))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +166,7 @@ func (f recoveryFixture) evidence(t *testing.T, index int) timeline.Evidence {
 }
 func (f recoveryFixture) create(t *testing.T, key string) playback.Description {
 	t.Helper()
-	d, err := f.player.Create(context.Background(), f.who, f.request, key)
+	d, err := f.player.Create(context.Background(), f.request, key)
 	if err != nil {
 		t.Fatal(err)
 	}

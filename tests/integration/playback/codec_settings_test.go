@@ -15,26 +15,26 @@ func TestCodecSettingsChangeNewSessionsAndPreserveActiveIdentity(t *testing.T) {
 	f := recoverySetup(t, processor, 0)
 	ctx := context.Background()
 	service := settings.New(f.repo, codecsettings.Providers()...)
-	page, err := service.Read(ctx, f.who.User.ID, codecsettings.FFmpegID)
+	page, err := service.Read(ctx, "admin", codecsettings.FFmpegID)
 	if err != nil || page.Values["decodeOutput"] != "native" {
 		t.Fatal("native decoder output was not the default", page, err)
 	}
 	original := f.create(t, "codec-native-create")
-	before, err := f.player.RecoveryProfileForUser(ctx, f.who.User.ID)
+	before, err := f.player.CurrentRecoveryProfile(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	evidence := f.evidence(t, 1)
 	revision := page.Revision
-	_, err = service.Update(ctx, f.who.User.ID, codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": "unknown"}})
+	_, err = service.Update(ctx, "admin", codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": "unknown"}})
 	if err == nil {
 		t.Fatal("unsupported decoder output setting accepted")
 	}
-	page, err = service.Update(ctx, f.who.User.ID, codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": audioffmpeg.DecodeSigned16}})
+	page, err = service.Update(ctx, "admin", codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": audioffmpeg.DecodeSigned16}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := f.player.RecoveryProfileForUser(ctx, f.who.User.ID)
+	current, err := f.player.CurrentRecoveryProfile(ctx)
 	if err != nil || current.ProcessingRevision == before.ProcessingRevision {
 		t.Fatal("decoder quantization reused recovery evidence", current, err)
 	}
@@ -60,15 +60,15 @@ func TestCodecSettingsChangeNewSessionsAndPreserveActiveIdentity(t *testing.T) {
 	if !identities[before.ProcessingRevision] || !identities[current.ProcessingRevision] {
 		t.Fatal("active decoder configuration was overwritten", identities)
 	}
-	result, err := f.player.RecoverSource(ctx, f.who, original.SessionID, recoveryRequest(original, f.tracks[1].ID, &evidence), "codec-change-recovery")
+	result, err := f.player.RecoverSource(ctx, original.SessionID, recoveryRequest(original, f.tracks[1].ID, &evidence), "codec-change-recovery")
 	if err != nil || result.Decision != "promptRestart" {
 		t.Fatal("old decoder evidence continued under new quantization", result, err)
 	}
 	revision = page.Revision
-	if _, err = service.Update(ctx, f.who.User.ID, codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": audioffmpeg.DecodeFloat32}}); err != nil {
+	if _, err = service.Update(ctx, "admin", codecsettings.FFmpegID, settings.Request{ExpectedRevision: &revision, SchemaRevision: page.Schema.Revision, Values: settings.Values{"decodeOutput": audioffmpeg.DecodeFloat32}}); err != nil {
 		t.Fatal(err)
 	}
-	seek, err := f.player.Control(ctx, f.who, selected.SessionID, "seek", playback.ControlRequest{AttemptID: selected.AttemptID, PositionMs: 1000}, "codec-retained-seek")
+	seek, err := f.player.Control(ctx, selected.SessionID, "seek", playback.ControlRequest{AttemptID: selected.AttemptID, PositionMs: 1000}, "codec-retained-seek")
 	if err != nil {
 		t.Fatal(err)
 	}

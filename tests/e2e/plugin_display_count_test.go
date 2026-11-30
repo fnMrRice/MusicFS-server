@@ -40,7 +40,7 @@ func TestPluginDisplayCountsFollowDirectoriesAndAccountLifecycle(t *testing.T) {
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	defer stop()
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	assertCount := func(id string, value int64, unit string) {
 		t.Helper()
 		item := pluginDisplaySnapshot(t, c)[id]

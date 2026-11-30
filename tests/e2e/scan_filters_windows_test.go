@@ -45,7 +45,7 @@ func TestWindowsScanHiddenAndNoMediaKeepExcludedLibraryEntries(t *testing.T) {
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: worker, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: root}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	submit := func(key string, options map[string]any) {
 		t.Helper()
 		request := providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51")
@@ -122,7 +122,7 @@ func TestWindowsWatchNoMediaMarkerRemovalAndPreservedLibrary(t *testing.T) {
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: worker, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{Watch: &watch, MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: root}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	if err := os.Remove(marker); err != nil {
 		t.Fatal(err)
 	}

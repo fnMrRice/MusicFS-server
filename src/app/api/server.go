@@ -14,7 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
 )
 
-const CookieName = "musicfs_session"
+const CookieName = "musicfs_access"
 const MaxRequestBytes = 64 << 10
 
 type Options struct {
@@ -27,7 +27,7 @@ type Options struct {
 	OnlineDownloads onlinecache.TrackVersionReader
 }
 
-type Handler func(http.ResponseWriter, *http.Request, auth.Session) error
+type Handler func(http.ResponseWriter, *http.Request) error
 
 type Server struct {
 	mux     *http.ServeMux
@@ -47,13 +47,12 @@ func New(options Options) *Server {
 		options.ControlTimeout = 15 * time.Second
 	}
 	s := &Server{mux: http.NewServeMux(), options: options}
-	s.control.connections = map[*controlConnection]string{}
+	s.control.connections = map[*controlConnection]struct{}{}
 	s.HandleStream("GET /api/v1/control", s.openControl)
 	s.Handle("GET /api/v1/health/live", false, false, s.health)
 	s.Handle("GET /api/v1/health/ready", false, false, s.health)
-	s.Handle("POST /api/v1/auth/session", false, false, s.login)
-	s.Handle("GET /api/v1/auth/session", true, false, s.currentSession)
-	s.Handle("DELETE /api/v1/auth/session", true, true, s.logout)
+	s.Handle("GET /api/v1/auth/status", true, false, s.authStatus)
+	s.Handle("DELETE /api/v1/auth/status", true, true, s.logout)
 	return s
 }
 
@@ -80,13 +79,12 @@ func (s *Server) registerBounded(pattern string, authenticated, mutation bool, t
 			r = r.WithContext(ctx)
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
-		var session auth.Session
 		var err error
 		if authenticated {
-			session, err = s.requestSession(w, r, mutation)
+			err = s.authorize(r, mutation)
 		}
 		if err == nil {
-			err = handler(w, r, session)
+			err = handler(w, r)
 		}
 		if err != nil {
 			s.fail(w, r, err)

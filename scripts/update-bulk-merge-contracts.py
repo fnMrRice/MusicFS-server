@@ -54,7 +54,7 @@ api = api_path.read_text(encoding='utf-8')
 path = {'post': {
     'operationId': 'bulkMergeMatching',
     'description': '用户主动执行全库批量关联。score 只处理当前有效且达到 minimumScore 的候选；title_artist 直接按本人全部来源中当前可见且可用曲目的非空标题和完整作者集合匹配，不依赖候选或时长。保留已有录音全部成员，包括暂时不可用成员，忽略明确解除的来源；完整连通组含排除或超过256项时整组跳过。所有成功组在同一事务提交并共用一次人工修订；无匹配不推进修订。同幂等键重放包括统计的原结果。',
-    'parameters': [{'$ref': '#/components/parameters/CSRF'}, {'$ref': '#/components/parameters/Idempotency'}],
+    'parameters': [{'$ref': '#/components/parameters/Idempotency'}],
     'requestBody': {'required': True, 'content': {'application/json': {'schema': {'$ref': './http.schema.json#/$defs/BulkMergeRequest'}}}},
     'responses': {
         '200': {'description': '批量关联结果及审计；计数包含扩展后的全部录音成员，跳过组不写入。', 'content': {'application/json': {'schema': {'$ref': './http.schema.json#/$defs/BulkMergeResult'}}}},

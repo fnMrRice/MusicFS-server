@@ -17,14 +17,14 @@ import (
 )
 
 func TestControlQueueTimeoutDoesNotExecuteExpiredCommand(t *testing.T) {
-	a := auth.New(&memoryAuth{sessions: map[string]auth.Session{}}, testToken, []string{origin}, time.Hour)
+	a := auth.New(testToken, []string{origin})
 	s := api.New(api.Options{Auth: a, InstanceID: "test-instance", SecureCookie: true, ControlTimeout: 50 * time.Millisecond, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	var releaseOnce sync.Once
 	finish := func() { releaseOnce.Do(func() { close(release) }) }
-	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request) error {
 		if calls.Add(1) == 1 {
 			close(entered)
 			<-release
@@ -33,7 +33,7 @@ func TestControlQueueTimeoutDoesNotExecuteExpiredCommand(t *testing.T) {
 	})
 	host := controlHTTP(t, s, nil)
 	t.Cleanup(finish)
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	readControl(t, conn, "ready")
 	writeControl(t, conn, map[string]string{"type": "request", "id": "blocking-command", "method": "POST", "path": "/playback/sessions"})
 	select {
@@ -53,9 +53,9 @@ func TestControlQueueTimeoutDoesNotExecuteExpiredCommand(t *testing.T) {
 
 func TestControlConnectionLimitAndDuplicatePendingID(t *testing.T) {
 	s, _ := lifecycleAPI(t)
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	entered := make(chan struct{})
-	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	s.Handle("POST /api/v1/playback/sessions", true, true, func(_ http.ResponseWriter, r *http.Request) error {
 		close(entered)
 		<-r.Context().Done()
 		return r.Context().Err()
@@ -63,7 +63,7 @@ func TestControlConnectionLimitAndDuplicatePendingID(t *testing.T) {
 	host := controlHTTP(t, s, nil)
 	var connections []*websocket.Conn
 	for range 8 {
-		conn := dialControl(t, host, cookie, session.CSRFToken)
+		conn := dialControl(t, host, cookie)
 		readControl(t, conn, "ready")
 		connections = append(connections, conn)
 	}
@@ -100,7 +100,7 @@ func TestControlConnectionLimitAndDuplicatePendingID(t *testing.T) {
 
 func TestControlRequiresAuthFrameBeforeDeadline(t *testing.T) {
 	s, _ := lifecycleAPI(t)
-	cookie, _ := login(t, s)
+	cookie := login(t, s)
 	host := controlHTTP(t, s, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
 	defer cancel()
@@ -117,9 +117,9 @@ func TestControlRequiresAuthFrameBeforeDeadline(t *testing.T) {
 
 func TestControlServerEventsDoNotExtendInboundHeartbeatDeadline(t *testing.T) {
 	s, manager := lifecycleAPI(t)
-	cookie, session := login(t, s)
+	cookie := login(t, s)
 	host := controlHTTP(t, s, nil)
-	conn := dialControl(t, host, cookie, session.CSRFToken)
+	conn := dialControl(t, host, cookie)
 	readControl(t, conn, "ready")
 	ctx, cancel := context.WithTimeout(t.Context(), 33*time.Second)
 	defer cancel()

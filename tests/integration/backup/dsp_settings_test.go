@@ -20,13 +20,11 @@ func TestPortableRestoreClearsDSPPreferencesOnlyInRestoredInstallation(t *testin
 	}
 	options := dspsettings.Options{Chain: []audio.NodeSpec{{Name: "reverb", Version: 1}}, OutputLayout: "7.1", BufferFrames: 16384}
 	records := []struct{ owner, id string }{
-		{"admin", dspsettings.StorageID},
-		{"other-user", dspsettings.StorageID},
-		{dspsettings.GlobalOwner, dspsettings.GlobalStorageID},
+		{"__musicfs_system__", "musicfs.dsp.global"},
 		{"admin", "example.preferences"},
 	}
 	for _, row := range records {
-		if _, err = store.PutPluginSettings(t.Context(), row.owner, row.id, 0, settings.Values{"schemaRevision": dspsettings.SchemaRevision, "settings": options}); err != nil {
+		if _, err = store.PutPluginSettings(t.Context(), row.owner, row.id, 0, settings.Values{"schemaRevision": "dsp-settings-v1", "settings": options}); err != nil {
 			store.Close()
 			t.Fatal(err)
 		}

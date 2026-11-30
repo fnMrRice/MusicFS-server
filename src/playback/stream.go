@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audioruntime"
 )
@@ -24,7 +23,6 @@ type Stream struct {
 	release         func()
 	once            sync.Once
 	processor       audioruntime.Processor
-	gain            float64
 	decodeOutput    string
 	process         func(io.Writer) error
 	Online          bool
@@ -63,9 +61,9 @@ func (s *Stream) Process(output io.Writer) (err error) {
 	return s.processDirect(output)
 }
 func (s *Stream) processDirect(output io.Writer) error {
-	return s.processor.Process(s.Context, audiotypes.Plan{TaskID: s.Description.AttemptID, AssetID: s.Description.AssetID, Profile: s.Description.OutputProfile.ID, GainDB: s.gain, PositionMs: s.Description.PositionOriginMs, DecodeOutput: decodePlanOutput(s.decodeOutput)}, s.File, s.Size, output)
+	return s.processor.Process(s.Context, audiotypes.Plan{TaskID: s.Description.AttemptID, AssetID: s.Description.AssetID, Profile: s.Description.OutputProfile.ID, PositionMs: s.Description.PositionOriginMs, DecodeOutput: decodePlanOutput(s.decodeOutput)}, s.File, s.Size, output)
 }
-func (s *Service) OpenStream(ctx context.Context, who auth.Session, id, attempt string, head bool) (result *Stream, resultErr error) {
+func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool) (result *Stream, resultErr error) {
 	consumers := 0
 	defer func() {
 		if result != nil && slog.Default().Enabled(ctx, slog.Level(-8)) {
@@ -74,7 +72,7 @@ func (s *Service) OpenStream(ctx context.Context, who auth.Session, id, attempt 
 	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a, err := s.find(who, id)
+	a, err := s.find(id)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +102,7 @@ func (s *Service) OpenStream(ctx context.Context, who auth.Session, id, attempt 
 		a.consumers[attempt]++
 	}
 	consumers = a.active
-	stream := &Stream{Description: a.description, File: f, Size: a.size, ETag: a.etag, Context: streamCtx, processor: a.processor, gain: a.gain}
+	stream := &Stream{Description: a.description, File: f, Size: a.size, ETag: a.etag, Context: streamCtx, processor: a.processor}
 	stream.decodeOutput = a.decodeOutput
 	if s.cache != nil && a.description.DeliveryMode == "processed" {
 		scope := s.cacheScope(a)

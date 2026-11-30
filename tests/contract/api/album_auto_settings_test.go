@@ -15,7 +15,7 @@ import (
 
 func TestAlbumAutoSettingsOrderPersistsPerUser(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	catalog, err := onlinescrape.NewWithSettings(online.Catalog(nil, ""), store)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,6 @@ func TestAlbumAutoSettingsOrderPersistsPerUser(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1/scrapers/album-auto-settings", strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()

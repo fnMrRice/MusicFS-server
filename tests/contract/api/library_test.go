@@ -30,7 +30,7 @@ func libraryHTTP(t *testing.T) (*api.Server, *sqlite.Store, *http.Cookie) {
 	queue := jobs.New(store)
 	service := library.New(store, queue, []library.Runtime{{ID: "316664dc-7106-5acd-8df7-88c9d0d9baef", Owner: "admin", Name: "My local library"}, {ID: "843558e1-a158-56ac-834a-baffd12bb5c5", Owner: "other", Name: "Other library"}}, nil)
 	server.RegisterLibrary(service)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	return server, store, cookie
 }
 

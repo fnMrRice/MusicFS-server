@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
@@ -27,19 +26,19 @@ func (s *Server) registerDerivedMedia(service *mediastore.DerivedService) {
 	if service == nil {
 		return
 	}
-	s.Handle("POST /api/v1/media/{id}/thumbnail", true, true, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.Handle("POST /api/v1/media/{id}/thumbnail", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct{}
 		if err := DecodeJSON(w, r, &input); err != nil {
 			return err
 		}
-		o, err := service.Thumbnail(r.Context(), session.User.ID, r.PathValue("id"))
+		o, err := service.Thumbnail(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
 		return WriteJSON(w, http.StatusOK, o)
 	})
-	s.Handle("GET /api/v1/metadata-jobs/{id}/documents", true, false, func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-		items, err := service.ListScrapeDocuments(r.Context(), session.User.ID, r.PathValue("id"))
+	s.Handle("GET /api/v1/metadata-jobs/{id}/documents", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		items, err := service.ListScrapeDocuments(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -48,8 +47,8 @@ func (s *Server) registerDerivedMedia(service *mediastore.DerivedService) {
 		}{items})
 	})
 }
-func deliverDerived(w http.ResponseWriter, r *http.Request, session auth.Session, service *mediastore.DerivedService) error {
-	o, body, err := service.Open(r.Context(), session.User.ID, r.PathValue("id"))
+func deliverDerived(w http.ResponseWriter, r *http.Request, service *mediastore.DerivedService) error {
+	o, body, err := service.Open(r.Context(), domain.LibraryScope, r.PathValue("id"))
 	if err != nil {
 		return err
 	}

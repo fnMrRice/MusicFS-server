@@ -7,7 +7,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
@@ -32,7 +31,7 @@ func pruneRecent(ctx context.Context, tx *sql.Tx, owner string) error {
 	return nil
 }
 
-func (s *Store) RecordPlaybackStarted(ctx context.Context, who auth.Session, input personal.PlaybackStarted) (personal.Entry, error) {
+func (s *Store) RecordPlaybackStarted(ctx context.Context, input personal.PlaybackStarted) (personal.Entry, error) {
 	var entry personal.Entry
 	if !personal.ValidID(input.SourceTrackID) || !personal.ValidID(input.PlaybackSessionID) || !personal.ValidID(input.AttemptID) {
 		return entry, personal.Invalid()
@@ -44,7 +43,7 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, who auth.Session, inp
 	defer tx.Rollback()
 	var raw []byte
 	var state, expiry string
-	err = tx.QueryRowContext(ctx, "SELECT description,state,expires_at FROM playback_sessions WHERE id=? AND auth_session=? AND user_id=?", input.PlaybackSessionID, who.ID, who.User.ID).Scan(&raw, &state, &expiry)
+	err = tx.QueryRowContext(ctx, "SELECT description,state,expires_at FROM playback_sessions WHERE id=?", input.PlaybackSessionID).Scan(&raw, &state, &expiry)
 	if errors.Is(err, sql.ErrNoRows) {
 		return entry, domain.Fail("NOT_FOUND", "Playback session was not found")
 	}
@@ -65,28 +64,28 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, who auth.Session, inp
 	if description.AttemptID != input.AttemptID {
 		return entry, domain.Fail("CONFLICT", "Playback attempt was superseded")
 	}
-	entry.Track, err = readPersonalTrack(ctx, tx, who.User.ID, input.SourceTrackID)
+	entry.Track, err = readPersonalTrack(ctx, tx, domain.LibraryScope, input.SourceTrackID)
 	if err != nil {
 		return entry, err
 	}
 	if description.SourceTrackID != input.SourceTrackID || description.AssetID != entry.Track.AssetID {
 		return entry, domain.Fail("CONFLICT", "Playback session does not match the current source track")
 	}
-	if err = pruneRecent(ctx, tx, who.User.ID); err != nil {
+	if err = pruneRecent(ctx, tx, domain.LibraryScope); err != nil {
 		return entry, err
 	}
 	entry.ForcedSourceID = &input.SourceTrackID
-	trackID, err := personalTrackID(ctx, tx, who.User.ID, input.SourceTrackID)
+	trackID, err := personalTrackID(ctx, tx, domain.LibraryScope, input.SourceTrackID)
 	if err != nil {
 		return entry, err
 	}
-	entry.MusicTrack, err = readMusicTrack(ctx, tx, who.User.ID, trackID)
+	entry.MusicTrack, err = readMusicTrack(ctx, tx, domain.LibraryScope, trackID)
 	if err != nil {
 		return entry, err
 	}
 	var targetJSON *string
 	var source, stamp string
-	err = tx.QueryRowContext(ctx, "SELECT source_track_id,recorded_at,history_target FROM personal_playback_receipts WHERE owner=? AND playback_session_id=?", who.User.ID, input.PlaybackSessionID).Scan(&source, &stamp, &targetJSON)
+	err = tx.QueryRowContext(ctx, "SELECT source_track_id,recorded_at,history_target FROM personal_playback_receipts WHERE owner=? AND playback_session_id=?", domain.LibraryScope, input.PlaybackSessionID).Scan(&source, &stamp, &targetJSON)
 	if err == nil {
 		if source != input.SourceTrackID {
 			return entry, domain.Fail("CONFLICT", "Playback session was already recorded for another source")
@@ -107,7 +106,7 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, who auth.Session, inp
 	}
 	entry.RecordedAt = time.Now().UTC()
 	stamp = entry.RecordedAt.Format("2006-01-02T15:04:05.000000000Z")
-	entry.HistoryTarget, err = separateHistoryTarget(ctx, tx, who.User.ID, input.SourceTrackID, input.SeparateTypes)
+	entry.HistoryTarget, err = separateHistoryTarget(ctx, tx, domain.LibraryScope, input.SourceTrackID, input.SeparateTypes)
 	if err != nil {
 		return entry, err
 	}
@@ -118,23 +117,23 @@ func (s *Store) RecordPlaybackStarted(ctx context.Context, who auth.Session, inp
 		}
 		encoded := string(raw)
 		targetJSON = &encoded
-		if err = queueContentHistory(ctx, tx, who.User.ID, input.PlaybackSessionID, *entry.HistoryTarget, stamp); err != nil {
+		if err = queueContentHistory(ctx, tx, domain.LibraryScope, input.PlaybackSessionID, *entry.HistoryTarget, stamp); err != nil {
 			return entry, err
 		}
 	} else {
 		_, err = tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,forced_source_id,position,created_at,updated_at,play_count)
- VALUES(?,'recently-played','',?,?,?,0,?,?,1) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET track_id=excluded.track_id,updated_at=excluded.updated_at,play_count=music_playlist_entries.play_count+1`, who.User.ID, input.SourceTrackID, trackID, input.SourceTrackID, stamp, stamp)
+ VALUES(?,'recently-played','',?,?,?,0,?,?,1) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET track_id=excluded.track_id,updated_at=excluded.updated_at,play_count=music_playlist_entries.play_count+1`, domain.LibraryScope, input.SourceTrackID, trackID, input.SourceTrackID, stamp, stamp)
 		if err != nil {
 			return entry, err
 		}
-		if err = bumpPersonalRevision(ctx, tx, who.User.ID, personal.Recent); err != nil {
+		if err = bumpPersonalRevision(ctx, tx, domain.LibraryScope, personal.Recent); err != nil {
 			return entry, err
 		}
-		if err = pruneRecent(ctx, tx, who.User.ID); err != nil {
+		if err = pruneRecent(ctx, tx, domain.LibraryScope); err != nil {
 			return entry, err
 		}
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO personal_playback_receipts(owner,playback_session_id,source_track_id,recorded_at,expires_at,history_target) VALUES(?,?,?,?,?,?)", who.User.ID, input.PlaybackSessionID, input.SourceTrackID, stamp, expiresAt.UTC().Format(time.RFC3339Nano), targetJSON)
+	_, err = tx.ExecContext(ctx, "INSERT INTO personal_playback_receipts(owner,playback_session_id,source_track_id,recorded_at,expires_at,history_target) VALUES(?,?,?,?,?,?)", domain.LibraryScope, input.PlaybackSessionID, input.SourceTrackID, stamp, expiresAt.UTC().Format(time.RFC3339Nano), targetJSON)
 	if err != nil {
 		return entry, err
 	}

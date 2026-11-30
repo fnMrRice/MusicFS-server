@@ -49,7 +49,7 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	track, ok := scanNCM(t, c)["source.flac"]
 	if !ok || track.DurationMs == nil || *track.DurationMs != 6000 || track.Codec == nil || *track.Codec != "flac" {
 		t.Fatalf("unexpected probed FLAC metadata: %+v", track)
@@ -87,7 +87,7 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 
 	stop()
 	startAudioYAMLServer(t, path, cfg, base)
-	c = login(t, base, cfg.AdminToken)
+	c = login(t, base, cfg.AccessToken)
 	code, raw, _ = c.request(t, "GET", "/api/v1/source-tracks", nil, "")
 	var page library.Page
 	if code != 200 || json.Unmarshal(raw, &page) != nil || len(page.Items) != 1 || page.Items[0].ID != track.ID || page.Items[0].AssetID != track.AssetID {
@@ -118,7 +118,7 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 
 func startAudioYAMLServer(t *testing.T, path string, cfg config.Config, base string) func() {
 	t.Helper()
-	loaded, err := config.Load(path, map[string]string{"ADMIN_TOKEN": cfg.AdminToken, "LISTEN": cfg.Listen, "DATA_ROOT": cfg.DataRoot, "MEDIA_ROOT": cfg.MediaRoot, "CACHE_ROOT": cfg.CacheRoot, "WEB_ROOT": cfg.WebRoot})
+	loaded, err := config.Load(path, map[string]string{"ACCESS_TOKEN": cfg.AccessToken, "LISTEN": cfg.Listen, "DATA_ROOT": cfg.DataRoot, "MEDIA_ROOT": cfg.MediaRoot, "CACHE_ROOT": cfg.CacheRoot, "WEB_ROOT": cfg.WebRoot})
 	if err != nil {
 		t.Fatal(err)
 	}

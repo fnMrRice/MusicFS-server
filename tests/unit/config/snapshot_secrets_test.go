@@ -17,7 +17,7 @@ func TestSnapshotFormattingDoesNotExposeStartupCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	const secret = "private-startup-admin-credential-123456789"
-	store, err := config.OpenStore(context.Background(), path, map[string]string{"ADMIN_TOKEN": secret}, nil)
+	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": secret}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestSnapshotFormattingDoesNotExposeStartupCredentials(t *testing.T) {
 	if snapshot.Config.SourceOverrides != nil || strings.Contains(fmt.Sprintf("%+v %#v", snapshot, snapshot), secret) {
 		t.Fatal("formatted management snapshot exposed a startup credential")
 	}
-	if store.Current().SourceOverrides["ADMIN_TOKEN"] != secret {
+	if store.Current().SourceOverrides["ACCESS_TOKEN"] != secret {
 		t.Fatal("redaction changed trusted startup configuration")
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 func TestAccountPlaylistsHTTPScopesAndContract(t *testing.T) {
 	server, _, _ := libraryHTTP(t)
-	cookie, _ := login(t, server)
+	cookie := login(t, server)
 	client, err := onlineplugins.New(online.Netease, online.Scope{UserID: "admin", InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041"}, onlineplugins.Options{Transport: testkit.OnlineAccountTransport(onlineTransport{})})
 	if err != nil {
 		t.Fatal(err)

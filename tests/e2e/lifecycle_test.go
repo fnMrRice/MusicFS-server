@@ -26,7 +26,7 @@ type lifecycleClock struct {
 func lifecycleConfig(t *testing.T) (config.Config, string) {
 	t.Helper()
 	cfg, base := yamlServiceConfig(t)
-	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ADMIN_TOKEN": cfg.AdminToken})
+	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,13 +111,13 @@ func TestLifecycleActualHTTPMultipleClientsAndLogout(t *testing.T) {
 	cfg, base := lifecycleConfig(t)
 	clock := &lifecycleClock{now: time.Now()}
 	s := startLifecycle(t, cfg, base, bootstrap.ServeOptions{StartupMode: lifecycle.ClientManaged, Now: clock.Now})
-	a, b := login(t, base, cfg.AdminToken), login(t, base, cfg.AdminToken)
+	a, b := login(t, base, cfg.AccessToken), login(t, base, cfg.AccessToken)
 	status := lifecycleStatus(t, a)
 	if status.StartupMode != lifecycle.ClientManaged || status.LeaseTTLMillis != 30000 {
 		t.Fatal("unexpected startup ownership or public timing")
 	}
 	first := acquireLifecycle(t, a, status.InstanceID, "client-first")
-	acquireLifecycle(t, b, status.InstanceID, "client-second")
+	second := acquireLifecycle(t, b, status.InstanceID, "client-second")
 	code, raw, _ := a.request(t, "POST", "/api/v1/lifecycle/leases/"+first.ID+"/release", lifecycle.ReleaseRequest{InstanceID: status.InstanceID}, "")
 	if code != 200 {
 		t.Fatalf("release: %d %s", code, raw)
@@ -125,9 +125,16 @@ func TestLifecycleActualHTTPMultipleClientsAndLogout(t *testing.T) {
 	if current := lifecycleStatus(t, b); current.ActiveLeases != 1 || current.State != "ready" {
 		t.Fatal("one client closed another client server")
 	}
-	code, raw, _ = b.request(t, "DELETE", "/api/v1/auth/session", nil, "")
+	code, raw, _ = a.request(t, "DELETE", "/api/v1/auth/status", nil, "")
 	if code != 204 {
 		t.Fatalf("logout: %d %s", code, raw)
+	}
+	if current := lifecycleStatus(t, b); current.ActiveLeases != 1 {
+		t.Fatal("logout changed another client lease")
+	}
+	code, _, _ = b.request(t, "POST", "/api/v1/lifecycle/leases/"+second.ID+"/release", lifecycle.ReleaseRequest{InstanceID: status.InstanceID}, "")
+	if code != 200 {
+		t.Fatalf("final lease release: %d", code)
 	}
 	if err := s.wait(t); err != nil {
 		t.Fatal(err)
@@ -139,7 +146,7 @@ func TestLifecycleActualHTTPMultipleClientsAndLogout(t *testing.T) {
 	}
 	// An independent restart never inherits the former managed ownership.
 	standalone := startLifecycle(t, cfg, base, bootstrap.ServeOptions{Now: clock.Now})
-	next := login(t, base, cfg.AdminToken)
+	next := login(t, base, cfg.AccessToken)
 	newStatus := lifecycleStatus(t, next)
 	if newStatus.StartupMode != lifecycle.Standalone || newStatus.InstanceID == status.InstanceID {
 		t.Fatal("restart inherited old process ownership")
@@ -173,7 +180,7 @@ func TestLifecycleActualHTTPLeaseCrashAndUnclaimedStartup(t *testing.T) {
 		cfg, base := lifecycleConfig(t)
 		clock := &lifecycleClock{now: time.Now()}
 		s := startLifecycle(t, cfg, base, bootstrap.ServeOptions{StartupMode: lifecycle.ClientManaged, Now: clock.Now})
-		a, b := login(t, base, cfg.AdminToken), login(t, base, cfg.AdminToken)
+		a, b := login(t, base, cfg.AccessToken), login(t, base, cfg.AccessToken)
 		status := lifecycleStatus(t, a)
 		acquireLifecycle(t, a, status.InstanceID, "client-crashed")
 		live := acquireLifecycle(t, b, status.InstanceID, "client-running")

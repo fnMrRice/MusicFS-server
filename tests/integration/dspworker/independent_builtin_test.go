@@ -36,12 +36,6 @@ func TestIndependentBuiltinDSPExecutesRegisteredFactory(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := dspsettings.Options{Chain: []audio.NodeSpec{{Name: name, Version: audio.NodeVersion}}, OutputLayout: "stereo", BufferFrames: 64}
-	settings := dspsettings.New(nil, func() dspsettings.Config {
-		return dspsettings.Config{Available: true, OutputLayouts: []string{"stereo"}, Plugins: []dspworker.Config{{Name: name, Builtin: true}}}
-	})
-	if _, err := settings.Validate(t.Context(), options); err != nil {
-		t.Fatal("registered protocol DSP was rejected by settings", err)
-	}
 	process, err := dspworker.New(t.Context(), dspworker.Config{Name: name, Builtin: true}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -71,8 +65,5 @@ func TestIndependentBuiltinDSPExecutesRegisteredFactory(t *testing.T) {
 	}
 	if err = node.Process(&block); err != nil || block.Samples[0] != 1 || block.Samples[1] != -1 {
 		t.Fatal("registered native factory was not selected", err)
-	}
-	if _, err = settings.Validate(t.Context(), options); err != nil {
-		t.Fatal("registered native DSP was rejected by settings", err)
 	}
 }

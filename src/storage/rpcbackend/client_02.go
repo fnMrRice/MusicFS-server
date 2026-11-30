@@ -5,6 +5,7 @@ package rpcbackend
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
@@ -83,11 +84,6 @@ func (c *Client) DeferWriteback(a0 context.Context, a1 string, a2 string) (err e
 	return err
 }
 
-func (c *Client) DeleteAuth(a0 context.Context, a1 string) (err error) {
-	err = c.Invoke(a0, "DeleteAuth", []any{a1}, []any{})
-	return err
-}
-
 func (c *Client) DeleteMediaGarbage(a0 context.Context, a1 string, a2 func(mediastore.Garbage) error) (err error) {
 	err = c.Invoke(a0, "DeleteMediaGarbage", []any{a1, a2}, []any{})
 	return err
@@ -135,5 +131,10 @@ func (c *Client) ExpandSourceAlbum(a0 context.Context, a1 string, a2 string, a3 
 
 func (c *Client) FailFingerprint(a0 context.Context, a1 identification.FingerprintJob, a2 string) (err error) {
 	err = c.Invoke(a0, "FailFingerprint", []any{a1, a2}, []any{})
+	return err
+}
+
+func (c *Client) FailRemoteSync(a0 context.Context, a1 playlists.SyncJob, a2 *fault.Error) (err error) {
+	err = c.Invoke(a0, "FailRemoteSync", []any{a1, a2}, []any{})
 	return err
 }

@@ -46,7 +46,7 @@ func TestAlbumsActualServerSnapshotDocumentsThumbnailAndRestart(t *testing.T) {
 	complete := false
 	t.Run("album-snapshot-and-derived-content", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		ordered = []string{tracks["b.wav"].ID, tracks["a.wav"].ID}
 		album = albumRequest[albums.SourceAlbum](t, c, "POST", "/source-albums", map[string]any{"providerInstanceId": "b1548e96-3081-5c9c-8376-bf290e369d51", "name": "Synthetic album", "sourceTrackIds": ordered}, "album-create-key", 201, "SourceAlbum")
@@ -111,7 +111,7 @@ func TestAlbumsActualServerSnapshotDocumentsThumbnailAndRestart(t *testing.T) {
 		}
 		cfg.Plugins[1].Enabled = false
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		for _, path := range []string{"/source-albums/" + album.ID, "/releases/" + release.ID} {
 			cover := albumRequest[albums.CoverSelection](t, c, "GET", path+"/cover-selection", nil, "", 200, "AlbumCoverSelection")
 			if cover.Revision != 1 || !cover.ManualLocked || cover.Binding == nil || cover.Binding.ObjectID != *art.PreviewObjectID {

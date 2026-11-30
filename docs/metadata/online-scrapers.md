@@ -58,7 +58,7 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 
 服务端按专辑名匹配度、艺人署名和平台优先级排序，最多核对三个发行版的曲目表。只有至少一首曲目的曲名和一位署名艺人同时匹配当前范围内的同一首真实音源曲目时，才返回该发行版的详情令牌 `candidateToken` 和曲目表令牌 `albumTracksToken`。无合适候选时返回空列表。Web 使用 `PUT /library/albums/{id}/auto-scrape` 提交配对令牌、原专辑修订、来源范围及幂等键。保存事务复核匹配，证据失效返回 HTTP 422 和 `ALBUM_TRACK_MISMATCH`。批量任务使用相同的保存条件。
 
-本地来源默认按 MusicBrainz、Apple Music（iTunes）、网易云音乐查找。网易云音乐或 QQ 音乐来源优先使用对应的平台。`GET /scrapers/album-auto-settings` 读取当前用户的 `revision` 和 `localPluginOrder`。`PUT` 同一路径时提交 `expectedRevision` 和按优先级排列的插件 ID，至少保留一个来源。
+本地来源默认按 MusicBrainz、Apple Music（iTunes）、网易云音乐查找。网易云音乐或 QQ 音乐来源优先使用对应的平台。`GET /scrapers/album-auto-settings` 读取当前曲库的 `revision` 和 `localPluginOrder`。`PUT` 同一路径时提交 `expectedRevision` 和按优先级排列的插件 ID，至少保留一个来源。
 
 ## 每个插件的代理设置
 
@@ -75,9 +75,9 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 插件实现 `sdk/scraper.Plugin`，提供 `Descriptor` 和 `Search`。声明包括 `type=scraper`、稳定的插件编号、支持的 `fields` 和配置状态。图片来源通过 `imageHosts` 显式声明。插件管理按 `scraper` 用途列出，内置能力直接取插件声明。
 
 - `GET /api/v1/scrapers` 列出在线插件及其字段。本地提取实例按原有 `GET /api/v1/scraper-instances` 查询。
-- `POST /api/v1/scrapers/{id}/search` 接受一个字段和结构化查询，查询结果包括来源信息及短期候选令牌。Server 在内存中缓存 `albumDetails` 和 `albumTracks` 的查询结果，按用户、插件、设置修订和查询条件区分。缓存最多保留 24 小时，在容量不足或服务重启后重新读取。客户端可在请求顶层传入 `"refresh": true` 主动访问上游。刷新失败时返回错误并保留此前成功的结果。命中缓存的搜索也会签发新的选用令牌。
+- `POST /api/v1/scrapers/{id}/search` 接受一个字段和结构化查询，查询结果包括来源信息及短期候选令牌。Server 在内存中缓存 `albumDetails` 和 `albumTracks` 的查询结果，按曲库、插件、设置修订和查询条件区分。缓存最多保留 24 小时，在容量不足或服务重启后重新读取。客户端可在请求顶层传入 `"refresh": true` 主动访问上游。刷新失败时返回错误并保留此前成功的结果。命中缓存的搜索也会签发新的选用令牌。
 - `PUT /api/v1/works/{id}/scraped-fields/{field}` 人工选用作品的一个字段。请求提供 `pluginId`、`candidateToken`、`expectedRevision` 和幂等键。用 `GET /api/v1/works/{id}/scraped-fields` 读取已保存的资料。
-- `GET /api/v1/library/albums/{id}/scraped-fields` 读取当前用户音乐专辑已选用的资料；`PUT /api/v1/library/albums/{id}/scraped-fields/{field}` 按音乐专辑修订选用 `albumDetails`、`albumTracks` 或 `artwork`，请求提供 `pluginId`、`candidateToken`、`expectedRevision` 和幂等键，成功返回新的 `revision`。重放相同成功请求不依赖短期候选仍然有效。
+- `GET /api/v1/library/albums/{id}/scraped-fields` 读取曲库音乐专辑已选用的资料；`PUT /api/v1/library/albums/{id}/scraped-fields/{field}` 按音乐专辑修订选用 `albumDetails`、`albumTracks` 或 `artwork`，请求提供 `pluginId`、`candidateToken`、`expectedRevision` 和幂等键，成功返回新的 `revision`。重放相同成功请求不依赖短期候选仍然有效。
 - `PUT /api/v1/library/albums/{id}/scraped-fields` 原子选用详情和全部曲目，请求为 `{expectedRevision,pluginId,candidates:{albumDetails,albumTracks,artwork?}}`，候选值均为短期令牌；要求同插件、同发行版，且曲目表非空。成功后统一递增专辑与曲库修订并返回 `{revision}`。单字段接口仍可独立选封面。
 - `PUT /api/v1/library/albums/{id}/metadata-merge` 请求为 `{expectedRevision,pluginId,candidates:{albumDetails,albumTracks},fields:[...]}`，完整两候选仍须同插件及发行版；`fields` 为非空去重白名单：`name`、`artist`、`releaseDate`、`publisher`、`genre`、`description`、`cover`、`tracks`。选中的可空值缺失时清空该字段；名称不能为空。预览和合并分别进行，保存成功返回新的 `{revision}`。
 - `PUT /api/v1/source-tracks/{id}/scraped-fields/{field}` 支持 `lyrics` 和 `artwork`。请求还需提供 `assetId` 与 `assetVersion`；修订从该来源曲目的媒体选择接口读取。成功后通过现有媒体接口读取正文与来源。

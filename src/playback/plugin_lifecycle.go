@@ -12,7 +12,7 @@ import (
 // processor and admitted leases until stopping or explicit source recovery.
 func (s *Service) UpdateAudio(processor audioruntime.Processor, decoder audioruntime.Decoder) {
 	s.mu.Lock()
-	s.processor, s.decoder = audioruntime.Safe(processor), decoder
+	s.processor, s.decoder = audioruntime.Safe(processor).ForPlayback(), decoder
 	s.mu.Unlock()
 }
 

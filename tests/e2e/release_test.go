@@ -46,7 +46,7 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := config.Load(filepath.Join(installed, "configs", "server.example.yaml"), map[string]string{"ADMIN_TOKEN": strings.TrimSpace(string(token))})
+	cfg, err := config.Load(filepath.Join(installed, "configs", "server.example.yaml"), map[string]string{"ACCESS_TOKEN": strings.TrimSpace(string(token))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 			cmd.Env = append(cmd.Env, value)
 		}
 	}
-	cmd.Env = append(cmd.Env, "MUSICFS_ADMIN_TOKEN="+cfg.AdminToken)
+	cmd.Env = append(cmd.Env, "MUSICFS_ACCESS_TOKEN="+cfg.AccessToken)
 	log, err := os.Create(filepath.Join(installed, "validation.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -179,13 +179,13 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	c := login(t, base, cfg.AdminToken)
+	c := login(t, base, cfg.AccessToken)
 	status := lifecycleStatus(t, c)
 	lease := acquireLifecycle(t, c, status.InstanceID, "installation-check")
-	// Logout on an assertion failure still lets the owned server clean up workers.
+	// 断言失败时也释放测试租约，使托管进程正常退出。
 	t.Cleanup(func() {
 		if !finished {
-			_, _, _ = c.request(t, "DELETE", "/api/v1/auth/session", nil, "")
+			_, _, _ = c.request(t, "POST", "/api/v1/lifecycle/leases/"+lease.ID+"/release", lifecycle.ReleaseRequest{InstanceID: status.InstanceID}, "")
 		}
 	})
 	tracks := scanNCM(t, c)

@@ -25,15 +25,6 @@ storage:
   #   user: musicfs
   #   passwordEnv: MUSICFS_DB_PASSWORD
   #   sslMode: verify-full
-audioDSP:
-  # 服务端音效默认停用，Web 在本地实时处理。
-  enabled: false
-  chain: []
-  plugins: []
-audioChannels:
-  # 声道扩展在 Web 完成；禁用时忽略 outputLayout，尽量保留输入声道。
-  enabled: false
-  outputLayout: stereo
 webRoot: ''
 plugins:
   - pluginId: 'musicfs.plugin.source.localfiles'
@@ -72,7 +63,6 @@ plugins:
     instances:
       - instanceId: 'a5e47aac-f949-5e45-9709-f28a0d8443df'
         enabled: true
-        ownerUserId: 'admin'
         config: {}
   - pluginId: 'musicfs.plugin.source.qqmusic'
     execution: builtin
@@ -80,7 +70,6 @@ plugins:
     instances:
       - instanceId: 'fc2264bd-13bc-5dc6-be83-6c4428cf4d40'
         enabled: true
-        ownerUserId: 'admin'
         config: {}
   - pluginId: 'musicfs.plugin.source.applemusic'
     execution: builtin
@@ -88,7 +77,6 @@ plugins:
     instances:
       - instanceId: '701b805f-494f-5509-897f-17c934b1a8ed'
         enabled: true
-        ownerUserId: 'admin'
         config: {}
   - pluginId: 'musicfs.plugin.source.bilibili'
     execution: builtin
@@ -96,12 +84,10 @@ plugins:
     instances:
       - instanceId: '1e17e31f-4b87-54d9-9bef-d25f86a34277'
         enabled: true
-        ownerUserId: 'admin'
         config: {}
 maxSessions: 8
 maxProcessing: 2
 maxCacheBytes: 1073741824
-sessionTtlSeconds: 3600
 metadata:
   automatic:
     instancePriority: ['d248bf34-1780-59d3-a557-9cf5d889e977']

@@ -42,8 +42,14 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 			if supplied.Storage.Backend != "sqlite" || supplied.Storage.Executable != "" || supplied.Storage.SHA256 != "" || len(supplied.Storage.Args) != 0 {
 				t.Fatal("packaged defaults did not select builtin SQLite")
 			}
-			if len(supplied.AudioDSP.Chain) != 0 || len(supplied.AudioDSP.Plugins) != 0 {
-				t.Fatal("packaged defaults unexpectedly enable a DSP plugin")
+			var fields map[string]yaml.Node
+			if err := yaml.Unmarshal(raw, &fields); err != nil {
+				t.Fatal(err)
+			}
+			for _, field := range []string{"audioDSP", "audioChannels"} {
+				if _, exists := fields[field]; exists {
+					t.Fatalf("packaged defaults include obsolete playback effects field %s", field)
+				}
 			}
 			found := false
 			for _, plugin := range supplied.Plugins {
@@ -63,7 +69,7 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 			if !found || strings.Contains(string(raw), "../tests/testdata/audio") || strings.Contains(string(raw), "../music") {
 				t.Fatal("packaged local configuration is missing or contains a sample music directory")
 			}
-			doc, err := config.ParseDocument(raw, path, map[string]string{"ADMIN_TOKEN": "packaged-config-test-credential-only"})
+			doc, err := config.ParseDocument(raw, path, map[string]string{"ACCESS_TOKEN": "packaged-config-test-credential-only"})
 			if err != nil {
 				t.Fatal(err)
 			}

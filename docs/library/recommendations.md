@@ -21,7 +21,7 @@
 | `refresh` | `true` 表示手动刷新，默认 `false`。 |
 | `history` | 默认 0 表示当前推荐，1 表示上一轮，最多回看 5 轮。读取历史时不能指定 `refresh=true`。 |
 
-成功响应为 `{sources: [...], historyDepth: 2}`。例如 `historyDepth=2` 表示可以请求 `history=1` 或 `history=2`。未保存的轮次、未知实例及其他用户的实例返回 404。重复编号、未知参数、非法参数或重复的 `limit`、`refresh`、`history` 返回 400。
+成功响应为 `{sources: [...], historyDepth: 2}`。例如 `historyDepth=2` 表示可以请求 `history=1` 或 `history=2`。未保存的轮次、未知实例返回 404。重复编号、未知参数、非法参数或重复的 `limit`、`refresh`、`history` 返回 400。
 
 每个来源保留平台给出的歌单顺序、推荐说明与可选封面。`lastSuccessAt` 表示宿主最后一次成功读取来源的时间，`expiresAt` 表示该次来源观测的有效期；两者均为 UTC 时间戳。页面每日更新的判断由服务端完成。
 

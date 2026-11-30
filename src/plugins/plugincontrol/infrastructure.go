@@ -1,12 +1,9 @@
 package plugincontrol
 
 import (
-	"maps"
-
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -16,20 +13,6 @@ type StorageStatus struct {
 	Backend      string `json:"backend"`
 	Mode         string `json:"mode"`
 	RuntimeState string `json:"runtimeState"`
-}
-
-type DSPStatus struct {
-	Configured bool      `json:"configured"`
-	ChainState string    `json:"chainState"`
-	Nodes      []DSPNode `json:"nodes"`
-}
-
-type DSPNode struct {
-	Position int                `json:"position"`
-	Name     string             `json:"name"`
-	Version  int                `json:"version"`
-	Params   map[string]float64 `json:"params"`
-	Mode     string             `json:"mode"`
 }
 
 func (m *Manager) storageBackend() string {
@@ -86,67 +69,4 @@ func (m *Manager) storagePluginLocked() Plugin {
 		}
 	}
 	return Plugin{PluginID: id, Plugin: identity, Version: m.storageVersion, Required: true, ConfiguredEnabled: true, Storage: status, Instances: []Instance{}}
-}
-
-// 增益能力按注册声明投影，保留执行模式及节点在完整链中的位置。
-func (m *Manager) gainPluginsLocked() []Plugin {
-	result := []Plugin{}
-	seen := map[string]bool{}
-	for _, descriptor := range audio.Catalog() {
-		if descriptor.Capability != "gain" || descriptor.PluginID == "" || seen[descriptor.PluginID] {
-			continue
-		}
-		seen[descriptor.PluginID] = true
-		result = append(result, m.gainPluginLocked(descriptor))
-	}
-	return result
-}
-
-func (m *Manager) gainPluginLocked(descriptor audio.Descriptor) Plugin {
-	id := descriptor.PluginID
-	status := &DSPStatus{ChainState: "not_configured", Nodes: []DSPNode{}}
-	for _, registered := range m.desired.AudioDSP.Plugins {
-		selected, ok := audio.Definition(registered.Name)
-		if ok && selected.PluginID == id {
-			status.Configured = true
-		}
-	}
-	for index, node := range m.desired.AudioDSP.Chain {
-		selected, ok := audio.Definition(node.Name)
-		if !ok || selected.PluginID != id {
-			continue
-		}
-		mode := "builtin"
-		for _, registered := range m.desired.AudioDSP.Plugins {
-			if registered.Name == node.Name && !registered.Builtin {
-				mode = "process"
-			}
-		}
-		params := maps.Clone(node.Params)
-		if params == nil {
-			params = map[string]float64{}
-		}
-		status.Nodes = append(status.Nodes, DSPNode{Position: index + 1, Name: node.Name, Version: node.Version, Params: params, Mode: mode})
-		status.Configured = true
-	}
-	if status.Configured {
-		status.ChainState = "not_in_chain"
-	}
-	if len(status.Nodes) != 0 {
-		status.ChainState = "in_chain"
-	}
-	if !m.desired.AudioDSP.Enabled {
-		status.ChainState = "disabled"
-	}
-	version := descriptor.PluginVersion
-	for _, runtime := range m.runtimes {
-		if runtime.hooks.DSPVersion != nil {
-			if verified := runtime.hooks.DSPVersion(id); pluginproto.ValidPluginVersion(verified) {
-				version = verified
-				break
-			}
-		}
-	}
-	return Plugin{PluginID: id, Plugin: dspIdentity(descriptor), Version: version,
-		ConfiguredEnabled: m.desired.AudioDSP.Enabled && len(status.Nodes) != 0, DSP: status, Instances: []Instance{}}
 }

@@ -19,7 +19,6 @@ func TestExplicitPluginListKeepsSelectionAndAccountSettings(t *testing.T) {
     args: ['--plugin', 'netease']
     instances:
       - instanceId: existing-account
-        ownerUserId: alice
         name: Saved account
         config: {}
 `
@@ -37,7 +36,7 @@ func TestExplicitPluginListKeepsSelectionAndAccountSettings(t *testing.T) {
 			t.Fatalf("old plugin selection changed: %+v", p)
 		}
 		i := p.Instances[0]
-		if i.Enabled || i.InstanceID != instanceid.Canonical("existing-account") || i.OwnerUserID != "alice" || i.Name != "Saved account" {
+		if i.Enabled || i.InstanceID != instanceid.Canonical("existing-account") || i.Name != "Saved account" {
 			t.Fatalf("saved account settings changed: %+v", i)
 		}
 		if !discover && len(doc.Config.Plugins) != 1 {
@@ -141,10 +140,6 @@ func TestOfficialSQLiteAndGainMigrateInProcess(t *testing.T) {
 		s := doc.Config.Storage
 		if s.Backend != "sqlite" || s.Executable != "" || s.SHA256 != "" || len(s.Args) != 0 || s.Options["saved"] != "value" {
 			t.Fatalf("official SQLite did not migrate: %+v", s)
-		}
-		gain := doc.Config.AudioDSP.Plugins[0]
-		if !gain.Builtin || gain.VerifyExecutable() != nil || doc.Config.PluginBundle != "" {
-			t.Fatal("official DSP still requires its old worker executable")
 		}
 		if string(doc.Raw) != raw {
 			t.Fatal("runtime migration rewrote the source document")

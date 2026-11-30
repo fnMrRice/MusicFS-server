@@ -15,25 +15,25 @@ import (
 
 func TestRootImportDefaultsPersistWithoutChangingOtherDirectories(t *testing.T) {
 	manager, allowed := configurationManager(t)
-	server, cookies := managementHTTP(t, manager)
+	server, cookie := managementHTTP(t, manager)
 	path := "/admin/plugin-instances/" + localInstanceID + "/configuration"
 	child := filepath.Join(allowed, "Collection")
 	if err := os.MkdirAll(child, 0700); err != nil {
 		t.Fatal(err)
 	}
-	initialCount := manager.SnapshotForScope(context.Background(), "admin", false).Items[0].DisplayCount.Value
+	initialCount := manager.SnapshotFor(context.Background()).Items[0].DisplayCount.Value
 	options := func(recursive, hidden bool) map[string]any {
 		return map[string]any{"recursive": recursive, "maxDepth": 0, "importLyrics": false, "importArtwork": hidden, "excludePatterns": []string{}, "skipHidden": hidden, "respectNoMedia": false}
 	}
 	save := func(index int, roots []map[string]any, status int) {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]any{"musicRoots": roots})
-		w := managementRequest(server, cookies["admin"], "PUT", path, string(raw), manager.Snapshot().Revision, fmt.Sprintf("save-root-options-%d", index))
+		w := managementRequest(server, cookie, "PUT", path, string(raw), manager.Snapshot().Revision, fmt.Sprintf("save-root-options-%d", index))
 		requireHTTP(t, w, status, "")
 	}
 	read := func() plugincontrol.Configuration {
 		t.Helper()
-		w := managementRequest(server, cookies["admin"], "GET", path, "", "", "")
+		w := managementRequest(server, cookie, "GET", path, "", "", "")
 		requireHTTP(t, w, 200, "")
 		testkit.ValidateHTTP(t, "ManagedPluginConfiguration", w.Body.Bytes())
 		var view plugincontrol.Configuration
@@ -82,7 +82,7 @@ func TestRootImportDefaultsPersistWithoutChangingOtherDirectories(t *testing.T) 
 	if len(read().Roots) != 0 {
 		t.Fatal("removal kept configured roots")
 	}
-	if count := manager.SnapshotForScope(context.Background(), "admin", false).Items[0].DisplayCount; count == nil || count.Value != initialCount {
+	if count := manager.SnapshotFor(context.Background()).Items[0].DisplayCount; count == nil || count.Value != initialCount {
 		t.Fatal("removing selected roots changed deployment permission count", count)
 	}
 	save(5, []map[string]any{{"id": "inherited", "name": "Inherited", "path": child}}, 202)

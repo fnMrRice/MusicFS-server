@@ -64,7 +64,7 @@ func TestMediaActualServerPreviewSelectionRestartAndPlayback(t *testing.T) {
 	}
 	t.Run("upload-and-select", func(t *testing.T) {
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		tracks := scanNCM(t, c)
 		track := tracks["media.wav"]
 		target = mediastore.ContentTarget{SourceTrackID: track.ID, AssetID: track.AssetID, AssetVersion: track.Asset.Version}
@@ -132,7 +132,7 @@ func TestMediaActualServerPreviewSelectionRestartAndPlayback(t *testing.T) {
 			t.Fatal("initial phase failed")
 		}
 		startNCMServer(t, cfg, base)
-		c := login(t, base, cfg.AdminToken)
+		c := login(t, base, cfg.AccessToken)
 		selection := readSelection(t, c)
 		if selection.Revision != 3 || len(selection.Bindings) != 2 {
 			t.Fatal("media selection did not survive restart")
@@ -186,7 +186,7 @@ func uploadActualMedia(t *testing.T, c *client, target mediastore.ContentTarget,
 		t.Fatal(err)
 	}
 	r.Header.Set("Origin", c.base)
-	r.Header.Set("X-CSRF-Token", c.csrf)
+
 	r.Header.Set("Idempotency-Key", key)
 	r.Header.Set("Content-Type", mime)
 	response, err := c.http.Do(r)

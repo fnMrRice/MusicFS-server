@@ -6,7 +6,7 @@ Media Store 在启动时打开并恢复，不依赖指纹或音频处理插件�
 
 ## 上传与预览
 
-登录后向 `POST /api/v1/media` 提交原始正文，以 query 指定 `sourceTrackId`、当前 `assetId`、`assetVersion`、`field=lyrics|artwork`，可选 `language`。请求需要 Cookie、允许的 Origin、`X-CSRF-Token` 和 8—128 字符的 `Idempotency-Key`。不接受客户端文件名、URL、来源实例或 `origin`；HTTP 上传来源固定为 `upload`。本地编辑后的文本也作为新对象上传，不原地修改已有对象。
+登录后向 `POST /api/v1/media` 提交原始正文，以 query 指定 `sourceTrackId`、当前 `assetId`、`assetVersion`、`field=lyrics|artwork`，可选 `language`。请求需要 Cookie、允许的 Origin 和 8—128 字符的 `Idempotency-Key`。不接受客户端文件名、URL、来源实例或 `origin`；HTTP 上传来源固定为 `upload`。本地编辑后的文本也作为新对象上传，不原地修改已有对象。
 
 上传成功返回 201 `ContentObject`，只创建可授权预览的对象，不改变当前选用内容。`GET /api/v1/media/{id}/info` 读取描述；`GET /api/v1/media/{id}` 返回实际正文。其他所有者与不存在统一返回 404；同一所有者仍可读取自己保留的旧资产对象。
 
@@ -21,7 +21,7 @@ Media Store 在启动时打开并恢复，不依赖指纹或音频处理插件�
 
 ## 选用与解锁
 
-先 `GET /api/v1/source-tracks/{id}/media-selection` 取得当前 `revision`。修订按所有者和来源隔离。随后以 Cookie、Origin、CSRF 和新的幂等键调用：
+先 `GET /api/v1/source-tracks/{id}/media-selection` 取得当前 `revision`。修订按所有者和来源隔离。随后以 Cookie、Origin 和新的幂等键调用：
 
 ```http
 PUT /api/v1/source-tracks/{id}/media-selection
@@ -62,7 +62,7 @@ Content-Type: application/json
 {}
 ```
 
-需要登录、Origin 和 CSRF。返回 `kind=thumbnail` 的派生对象，`metadata.transform=thumbnail256/v1`，标记原图片编号及 SHA-256。结果为保持比例、长边最多256像素的 PNG，小图不放大，保留透明度。输入沿用8 MiB、8192边长和1600万像素上限；完整解码后生成，最多两个并行生成。
+需要登录、Origin。返回 `kind=thumbnail` 的派生对象，`metadata.transform=thumbnail256/v1`，标记原图片编号及 SHA-256。结果为保持比例、长边最多256像素的 PNG，小图不放大，保留透明度。输入沿用8 MiB、8192边长和1600万像素上限；完整解码后生成，最多两个并行生成。
 
 同一所有者、原图片编号/摘要和转换版本复用同一有效对象，不要求幂等键。损坏对象先标不可用，再次生成可以建立新的对象；历史对象仍保留备份引用。原封面损坏时拒绝生成，不使用未经校验的字节。当前格式固定，不接受客户端提供路径、任意转换程序或尺寸。
 

@@ -16,16 +16,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
 
-func (c *Client) MatchingOwners(a0 context.Context) (r0 []string, err error) {
-	err = c.Invoke(a0, "MatchingOwners", []any{}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) MatchingRevision(a0 context.Context, a1 string) (r0 int64, err error) {
-	err = c.Invoke(a0, "MatchingRevision", []any{a1}, []any{&r0})
-	return r0, err
-}
-
 func (c *Client) MatchingRun(a0 context.Context, a1 string) (r0 matching.Run, err error) {
 	err = c.Invoke(a0, "MatchingRun", []any{a1}, []any{&r0})
 	return r0, err
@@ -134,4 +124,14 @@ func (c *Client) PendingPublications(a0 context.Context, a1 string, a2 int) (r0 
 func (c *Client) PersonalCollection(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 personal.Page, err error) {
 	err = c.Invoke(a0, "PersonalCollection", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
+}
+
+func (c *Client) PlaybackExists(a0 context.Context, a1 string) (r0 bool, err error) {
+	err = c.Invoke(a0, "PlaybackExists", []any{a1}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) PlaybackReset(a0 context.Context) (err error) {
+	err = c.Invoke(a0, "PlaybackReset", []any{}, []any{})
+	return err
 }

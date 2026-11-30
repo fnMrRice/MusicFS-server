@@ -4,14 +4,12 @@ package rpcbackend
 
 import (
 	"context"
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
-	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
-	"github.com/fnMrRice/MusicFS-server/src/library/workpackages"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification/candidates"
@@ -20,22 +18,8 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
-
-func (c *Client) RemoteSource(a0 context.Context, a1 string, a2 string) (r0 playlists.RemoteSource, err error) {
-	err = c.Invoke(a0, "RemoteSource", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) RemoteSyncJob(a0 context.Context, a1 string, a2 string) (r0 playlists.SyncJob, err error) {
-	err = c.Invoke(a0, "RemoteSyncJob", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) ReplayWorkPackage(a0 context.Context, a1 string, a2 string, a3 string, a4 string) (r0 workpackages.Package, r1 bool, err error) {
-	err = c.Invoke(a0, "ReplayWorkPackage", []any{a1, a2, a3, a4}, []any{&r0, &r1})
-	return r0, r1, err
-}
 
 func (c *Client) ReplayWriteback(a0 context.Context, a1 string, a2 writebackhost.Request, a3 string) (r0 writebackhost.Job, r1 bool, err error) {
 	err = c.Invoke(a0, "ReplayWriteback", []any{a1, a2, a3}, []any{&r0, &r1})
@@ -65,11 +49,6 @@ func (c *Client) RevokeTimeline(a0 context.Context, a1 string, a2 string, a3 int
 func (c *Client) RootStatistics(a0 context.Context, a1 string, a2 string) (r0 library.RootStatistics, err error) {
 	err = c.Invoke(a0, "RootStatistics", []any{a1, a2}, []any{&r0})
 	return r0, err
-}
-
-func (c *Client) SaveAuth(a0 context.Context, a1 auth.Session) (err error) {
-	err = c.Invoke(a0, "SaveAuth", []any{a1}, []any{})
-	return err
 }
 
 func (c *Client) SaveCandidates(a0 context.Context, a1 string, a2 matching.Snapshot, a3 []candidates.Candidate) (r0 matching.CandidatePage, err error) {
@@ -102,18 +81,13 @@ func (c *Client) SaveOnlineDownload(a0 context.Context, a1 onlinecache.Record) (
 	return err
 }
 
-func (c *Client) SavePersonalProfile(a0 context.Context, a1 string, a2 *string) (r0 personal.Profile, err error) {
-	err = c.Invoke(a0, "SavePersonalProfile", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
 func (c *Client) SavePluginOperation(a0 context.Context, a1 plugincontrol.Operation) (err error) {
 	err = c.Invoke(a0, "SavePluginOperation", []any{a1}, []any{})
 	return err
 }
 
-func (c *Client) SaveRecommendationPage(a0 context.Context, a1 string, a2 string, a3 string, a4 []recommendations.Source, a5 bool) (r0 int, err error) {
-	err = c.Invoke(a0, "SaveRecommendationPage", []any{a1, a2, a3, a4, a5}, []any{&r0})
+func (c *Client) SaveRecommendationPage(a0 context.Context, a1 string, a2 string, a3 []recommendations.Source, a4 bool) (r0 int, err error) {
+	err = c.Invoke(a0, "SaveRecommendationPage", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }
 
@@ -139,5 +113,30 @@ func (c *Client) SearchPlaylists(a0 context.Context, a1 string, a2 string, a3 st
 
 func (c *Client) SelectAutoMusicAlbumScrapedFields(a0 context.Context, a1 string, a2 string, a3 string, a4 int64, a5 []works.ScrapedField, a6 string) (r0 int64, err error) {
 	err = c.Invoke(a0, "SelectAutoMusicAlbumScrapedFields", []any{a1, a2, a3, a4, a5, a6}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SelectContent(a0 context.Context, a1 string, a2 mediastore.SelectRequest, a3 string) (r0 mediastore.Selection, err error) {
+	err = c.Invoke(a0, "SelectContent", []any{a1, a2, a3}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SelectContentGuarded(a0 context.Context, a1 string, a2 mediastore.SelectRequest, a3 string, a4 mediastore.Guard) (r0 mediastore.Selection, err error) {
+	err = c.Invoke(a0, "SelectContentGuarded", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SelectCover(a0 context.Context, a1 string, a2 albums.SelectCoverRequest, a3 string, a4 mediastore.Guard) (r0 albums.CoverSelection, err error) {
+	err = c.Invoke(a0, "SelectCover", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SelectMusicAlbumScrapedField(a0 context.Context, a1 string, a2 string, a3 int64, a4 works.ScrapedField, a5 string) (r0 int64, err error) {
+	err = c.Invoke(a0, "SelectMusicAlbumScrapedField", []any{a1, a2, a3, a4, a5}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SelectMusicAlbumScrapedFields(a0 context.Context, a1 string, a2 string, a3 int64, a4 []works.ScrapedField, a5 string) (r0 int64, err error) {
+	err = c.Invoke(a0, "SelectMusicAlbumScrapedFields", []any{a1, a2, a3, a4, a5}, []any{&r0})
 	return r0, err
 }

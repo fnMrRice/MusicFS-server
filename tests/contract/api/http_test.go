@@ -2,16 +2,13 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
@@ -23,56 +20,16 @@ import (
 const origin = "http://127.0.0.1:8080"
 const testToken = "test-credential-not-for-production"
 
-type memoryAuth struct {
-	mu       sync.Mutex
-	sessions map[string]auth.Session
-}
-
-func (m *memoryAuth) SaveAuth(_ context.Context, session auth.Session) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.sessions[session.ID] = session
-	return nil
-}
-func (m *memoryAuth) FindAuth(_ context.Context, id string) (auth.Session, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	session, ok := m.sessions[id]
-	if !ok {
-		return auth.Session{}, errors.New("session not found")
-	}
-	return session, nil
-}
-func (m *memoryAuth) DeleteAuth(_ context.Context, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.sessions, id)
-	return nil
-}
-func (m *memoryAuth) UpdateAuthExpiry(_ context.Context, id string, expiry time.Time) (time.Time, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	session, ok := m.sessions[id]
-	if !ok || !session.ExpiresAt.After(time.Now()) {
-		return time.Time{}, nil
-	}
-	if expiry.After(session.ExpiresAt) {
-		session.ExpiresAt = expiry
-		m.sessions[id] = session
-	}
-	return session.ExpiresAt, nil
-}
-
 func testServer() (*api.Server, *bytes.Buffer) {
 	logs := &bytes.Buffer{}
-	a := auth.New(&memoryAuth{sessions: map[string]auth.Session{}}, testToken, []string{origin}, time.Hour)
+	a := auth.New(testToken, []string{origin})
 	return api.New(api.Options{Auth: a, InstanceID: "test-instance", SecureCookie: true,
 		Logger: slog.New(slog.NewJSONHandler(logs, nil))}), logs
 }
 
-func login(t *testing.T, server *api.Server) (*http.Cookie, auth.Session) {
+func login(t *testing.T, server *api.Server) *http.Cookie {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/session", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/status", nil)
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	r.Header.Set("Origin", origin)
 	w := httptest.NewRecorder()
@@ -80,66 +37,53 @@ func login(t *testing.T, server *api.Server) (*http.Cookie, auth.Session) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("login returned %d: %s", w.Code, w.Body.String())
 	}
-	testkit.ValidateHTTP(t, "Session", w.Body.Bytes())
-	var session auth.Session
-	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil {
-		t.Fatal(err)
-	}
+	testkit.ValidateHTTP(t, "AuthStatus", w.Body.Bytes())
 	cookies := w.Result().Cookies()
 	if len(cookies) != 1 || cookies[0].Name != api.CookieName || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Path != "/api/v1" {
 		t.Fatal("invalid session cookie attributes")
 	}
-	return cookies[0], session
+	return cookies[0]
 }
 
-func TestAuthHTTPFlowAndCSRF(t *testing.T) {
+func TestTokenAndBrowserAccess(t *testing.T) {
 	server, _ := testServer()
-	unauthorized := httptest.NewRecorder()
-	server.ServeHTTP(unauthorized, httptest.NewRequest("GET", "/api/v1/auth/session", nil))
-	if unauthorized.Code != 401 {
-		t.Fatal("anonymous session read was accepted")
-	}
-	testkit.ValidateHTTP(t, "Error", unauthorized.Body.Bytes())
-	cookie, session := login(t, server)
-	for _, test := range []struct {
-		origin string
-		csrf   string
-	}{{origin, ""}, {"https://untrusted.invalid", session.CSRFToken}} {
-		r := httptest.NewRequest("DELETE", "/api/v1/auth/session", nil)
-		r.AddCookie(cookie)
-		r.Header.Set("Origin", test.origin)
-		r.Header.Set("X-CSRF-Token", test.csrf)
+	cookie := login(t, server)
+	server.Handle("PUT /api/v1/test-action", true, true, func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
+	for _, tc := range []struct {
+		method, path, header, origin string
+		cookie                       bool
+		want                         int
+	}{
+		{"GET", "/auth/status", "", "", false, 401}, {"GET", "/auth/status", "Bearer " + testToken, "", false, 200},
+		{"GET", "/auth/status", "", "", true, 200}, {"GET", "/auth/status", "Bearer invalid", "", true, 401},
+		{"PUT", "/test-action", "Bearer " + testToken, "", false, 204}, {"PUT", "/test-action", "", origin, true, 204},
+		{"PUT", "/test-action", "", "", true, 403}, {"PUT", "/test-action", "", "https://untrusted.invalid", true, 403},
+		{"DELETE", "/auth/status", "", origin, true, 204}, {"POST", "/auth/session", "Bearer " + testToken, "", false, 404},
+	} {
+		r := httptest.NewRequest(tc.method, "/api/v1"+tc.path, nil)
+		if tc.header != "" {
+			r.Header.Set("Authorization", tc.header)
+		}
+		if tc.cookie {
+			r.AddCookie(cookie)
+		}
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
-		if w.Code != 403 {
-			t.Fatal("invalid mutation was accepted")
+		if w.Code != tc.want {
+			t.Errorf("%s %s: got %d, want %d", tc.method, tc.path, w.Code, tc.want)
+		}
+		if tc.method == "DELETE" && (len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge != -1) {
+			t.Fatal("browser cookie was not cleared")
 		}
 	}
-	read := httptest.NewRequest("GET", "/api/v1/auth/session", nil)
-	read.AddCookie(cookie)
-	w := httptest.NewRecorder()
-	server.ServeHTTP(w, read)
-	testkit.ValidateHTTP(t, "Session", w.Body.Bytes())
-	r := httptest.NewRequest("DELETE", "/api/v1/auth/session", nil)
-	r.AddCookie(cookie)
-	r.Header.Set("Origin", origin)
-	r.Header.Set("X-CSRF-Token", session.CSRFToken)
-	w = httptest.NewRecorder()
-	server.ServeHTTP(w, r)
-	if w.Code != 204 || len(w.Result().Cookies()) != 1 || w.Result().Cookies()[0].MaxAge != -1 {
-		t.Fatal("logout did not revoke cookie")
-	}
-	w = httptest.NewRecorder()
-	server.ServeHTTP(w, read)
-	if w.Code != 401 {
-		t.Fatal("revoked cookie was accepted")
-	}
 }
-
 func TestLoginOriginAndRateLimit(t *testing.T) {
 	server, _ := testServer()
 	for i := 0; i < 7; i++ {
-		r := httptest.NewRequest("POST", "/api/v1/auth/session", nil)
+		r := httptest.NewRequest("GET", "/api/v1/auth/status", nil)
 		r.Header.Set("Authorization", "Bearer invalid-credential")
 		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
@@ -148,7 +92,7 @@ func TestLoginOriginAndRateLimit(t *testing.T) {
 			t.Fatalf("attempt %d returned %d", i, w.Code)
 		}
 	}
-	r := httptest.NewRequest("POST", "/api/v1/auth/session", nil)
+	r := httptest.NewRequest("GET", "/api/v1/auth/status", nil)
 	r.Header.Set("Authorization", "Bearer "+testToken)
 	r.Header.Set("Origin", "https://untrusted.invalid")
 	w := httptest.NewRecorder()
@@ -160,7 +104,7 @@ func TestLoginOriginAndRateLimit(t *testing.T) {
 
 func TestHTTPDecodeAndRedaction(t *testing.T) {
 	server, logs := testServer()
-	server.Handle("POST /api/v1/test", false, false, func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	server.Handle("POST /api/v1/test", false, false, func(w http.ResponseWriter, r *http.Request) error {
 		var request struct {
 			Name string `json:"name"`
 		}
@@ -176,7 +120,7 @@ func TestHTTPDecodeAndRedaction(t *testing.T) {
 		}
 		testkit.ValidateHTTP(t, "Error", w.Body.Bytes())
 	}
-	server.Handle("GET /api/v1/failure", false, false, func(http.ResponseWriter, *http.Request, auth.Session) error {
+	server.Handle("GET /api/v1/failure", false, false, func(http.ResponseWriter, *http.Request) error {
 		return errors.New("private C:\\secret\\song.wav token=private-token")
 	})
 	r := httptest.NewRequest("GET", "/api/v1/failure?token=private-query", nil)
@@ -203,7 +147,7 @@ func TestHealthPanicAndStreamFailure(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil || health.ServerVersion != version.Server {
 		t.Fatalf("invalid server version in health response: %s", w.Body)
 	}
-	server.Handle("GET /api/v1/panic", false, false, func(http.ResponseWriter, *http.Request, auth.Session) error {
+	server.Handle("GET /api/v1/panic", false, false, func(http.ResponseWriter, *http.Request) error {
 		panic("private panic details")
 	})
 	w = httptest.NewRecorder()
@@ -211,8 +155,8 @@ func TestHealthPanicAndStreamFailure(t *testing.T) {
 	if w.Code != 503 || strings.Contains(w.Body.String(), "private") {
 		t.Fatal("panic was not contained")
 	}
-	cookie, _ := login(t, server)
-	server.HandleStream("GET /api/v1/stream", func(w http.ResponseWriter, r *http.Request, _ auth.Session) error {
+	cookie := login(t, server)
+	server.HandleStream("GET /api/v1/stream", func(w http.ResponseWriter, r *http.Request) error {
 		if _, deadline := r.Context().Deadline(); deadline {
 			t.Error("stream inherited control deadline")
 		}

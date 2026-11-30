@@ -5,17 +5,16 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/auth"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlineartwork"
 )
 
 func (s *Server) RegisterOnlineArtwork(service *onlineartwork.Service) {
-	s.HandleMediaDelivery("GET /api/v1/source-tracks/{id}/online-artwork", func(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	s.HandleMediaDelivery("GET /api/v1/source-tracks/{id}/online-artwork", func(w http.ResponseWriter, r *http.Request) error {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		object, body, err := service.Open(r.Context(), session.User.ID, r.PathValue("id"))
+		object, body, err := service.Open(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

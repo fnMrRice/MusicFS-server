@@ -19,7 +19,6 @@ var releasePrograms = []releaseProgram{
 	{"musicfs", ".", "./src/app/musicfs"},
 	{"musicfs-plugins", ".", "./src/app/musicfs-plugins"},
 	{"musicfs-plugin-storage-sqlite", ".", "./plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite"},
-	{"musicfs-plugin-dsp-gain", ".", "./plugins/dsp/gain/cmd/musicfs-plugin-dsp-gain"},
 	{"musicfs-plugin-netease", "plugins/source/online", "./cmd/musicfs-plugin-netease"},
 	{"musicfs-plugin-qqmusic", "plugins/source/online", "./cmd/musicfs-plugin-qqmusic"},
 	{"musicfs-plugin-applemusic", "plugins/source/online", "./cmd/musicfs-plugin-applemusic"},

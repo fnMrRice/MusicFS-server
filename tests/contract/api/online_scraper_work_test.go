@@ -24,7 +24,7 @@ func (discographyFixture) Search(_ context.Context, _ string, q scraper.Query) (
 
 func TestOnlineScraperWorkSelection(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
-	cookie, session := login(t, server)
+	cookie := login(t, server)
 	ctx := t.Context()
 	work, err := store.CreateWork(ctx, "admin", works.CreateRequest{ContentType: "cd_album", Title: "My handwritten title"}, "create-work-one")
 	if err != nil {
@@ -40,7 +40,6 @@ func TestOnlineScraperWorkSelection(t *testing.T) {
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-CSRF-Token", session.CSRFToken)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
@@ -97,7 +96,7 @@ func TestOnlineScraperWorkSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	server, _ = testServer()
-	cookie, session = login(t, server)
+	cookie = login(t, server)
 	server.RegisterOnlineScrapers(fresh, store, nil, http.DefaultClient)
 	replay := call("PUT", fields+"/albumTracks", selection, "apply-once", 200)
 	if string(replay) != string(first) {
