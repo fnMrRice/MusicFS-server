@@ -38,8 +38,16 @@ func TestFingerprintIdentityMigrationArchivesOldInputsAndAllowsRecompute(t *test
 	}
 	seedMigrationUser(t, db)
 	old := &sqlite.Store{DB: db}
-	// 在版本 033 的库上生成原始观测；普通曲目列表使用最新结构，升级后再验证。
-	publishEvidenceObservations(t, old, evidenceObservation("preserved-track", "v1"))
+	// 直接按版本 033 的结构保存观测和资源，避免当前扫描队列依赖后续迁移新增的字段。
+	if _, err = db.Exec(`INSERT INTO tracks(id,owner,provider,external_id,root_id,path,version,asset_id,mime,size,document)
+		VALUES('preserved-track','admin','local','preserved-track','music','preserved.mp3','v1','preserved-asset','audio/mpeg',1000,
+		'{"sourceTrackId":"preserved-track","providerInstanceId":"local","displayName":"preserved.mp3","artists":[],"availability":"available","assetId":"preserved-asset","asset":{"assetId":"preserved-asset","sourceTrackId":"preserved-track","version":"v1","current":true,"fileSizeBytes":1000}}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`INSERT INTO source_assets(id,owner,track_id,version,current,document,created_at)
+		SELECT asset_id,owner,id,version,1,json_extract(document,'$.asset'),'2025-01-01T00:00:00Z' FROM tracks WHERE id='preserved-track'`); err != nil {
+		t.Fatal(err)
+	}
 	var document []byte
 	if err := db.QueryRow("SELECT document FROM tracks WHERE owner='admin' AND external_id='preserved-track'").Scan(&document); err != nil {
 		t.Fatal(err)
