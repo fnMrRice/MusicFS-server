@@ -17,6 +17,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
 
+func (c *Client) SelectContentGuarded(a0 context.Context, a1 string, a2 mediastore.SelectRequest, a3 string, a4 mediastore.Guard) (r0 mediastore.Selection, err error) {
+	err = c.Invoke(a0, "SelectContentGuarded", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) SelectCover(a0 context.Context, a1 string, a2 albums.SelectCoverRequest, a3 string, a4 mediastore.Guard) (r0 albums.CoverSelection, err error) {
 	err = c.Invoke(a0, "SelectCover", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
@@ -130,9 +135,4 @@ func (c *Client) UpdateOnlineDownload(a0 context.Context, a1 onlinecache.Record)
 func (c *Client) UpdateProgress(a0 context.Context, a1 jobs.Job, a2 int) (err error) {
 	err = c.Invoke(a0, "UpdateProgress", []any{a1, a2}, []any{})
 	return err
-}
-
-func (c *Client) UpdateRelease(a0 context.Context, a1 string, a2 string, a3 albums.UpdateReleaseRequest, a4 string) (r0 albums.Release, err error) {
-	err = c.Invoke(a0, "UpdateRelease", []any{a1, a2, a3, a4}, []any{&r0})
-	return r0, err
 }

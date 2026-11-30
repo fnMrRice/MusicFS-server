@@ -42,6 +42,11 @@ func (c *Client) ReserveEnrichmentPreview(a0 context.Context, a1 enrichment.Work
 	return err
 }
 
+func (c *Client) ResolvePlaylistAddition(a0 context.Context, a1 int64, a2 string) (err error) {
+	err = c.Invoke(a0, "ResolvePlaylistAddition", []any{a1, a2}, []any{})
+	return err
+}
+
 func (c *Client) ResolveTrackSelection(a0 context.Context, a1 string, a2 library.TrackSelection) (r0 library.TrackSelectionResult, err error) {
 	err = c.Invoke(a0, "ResolveTrackSelection", []any{a1, a2}, []any{&r0})
 	return r0, err
@@ -134,10 +139,5 @@ func (c *Client) SelectAutoMusicAlbumScrapedFields(a0 context.Context, a1 string
 
 func (c *Client) SelectContent(a0 context.Context, a1 string, a2 mediastore.SelectRequest, a3 string) (r0 mediastore.Selection, err error) {
 	err = c.Invoke(a0, "SelectContent", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) SelectContentGuarded(a0 context.Context, a1 string, a2 mediastore.SelectRequest, a3 string, a4 mediastore.Guard) (r0 mediastore.Selection, err error) {
-	err = c.Invoke(a0, "SelectContentGuarded", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }

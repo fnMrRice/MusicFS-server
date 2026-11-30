@@ -81,6 +81,7 @@ func publishOnlineTrack(ctx context.Context, tx *sql.Tx, writeTrack *sql.Stmt, o
 		return empty, err
 	}
 	track := library.Track{ID: id, ProviderID: provider, DisplayName: metadata.Title, Title: &metadata.Title, Artists: library.NormalizeArtists(metadata.Artists), DurationMs: metadata.DurationMs, Availability: availability, AssetID: asset, Asset: &current}
+	track.Composers, track.AlbumNames = metadata.Composers, metadata.AlbumNames
 	if album := strings.TrimSpace(metadata.Album); album != "" {
 		track.Album = &album
 	}

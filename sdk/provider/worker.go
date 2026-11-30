@@ -222,13 +222,20 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 		}
 		scope = r.Context
 		run = func(ctx context.Context) (any, error) { return client.Playlists(ctx, r.PlaylistsRequest) }
-	case "provider.online.addPlaylistTrack":
+	case "provider.online.addPlaylistTrack", "provider.online.playlistTrackComposers":
 		var r pluginproto.OnlinePlaylistTrackAddition
 		if err = pluginproto.DecodeOnline(raw, &r); err != nil {
 			return nil, err
 		}
 		scope = r.Context
 		run = func(ctx context.Context) (any, error) {
+			if method == "provider.online.playlistTrackComposers" {
+				reader, ok := client.(PlaylistComposerReader)
+				if !ok {
+					return nil, unsupported()
+				}
+				return reader.PlaylistTrackComposers(ctx, r.PlaylistTrackAddition)
+			}
 			writer, ok := client.(PlaylistTrackWriter)
 			if !ok {
 				return nil, unsupported()

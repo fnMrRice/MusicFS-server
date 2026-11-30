@@ -129,6 +129,7 @@ func probePackageEntry(ctx context.Context, r Runtime, owner, task string, item 
 		result.Codec, result.Container = meta.Codec, meta.Container
 		result.DurationMs, result.BitrateBps = meta.DurationMs, meta.BitrateBps
 		result.Title, result.Artists = meta.Title, meta.Artists
+		result.Composers, result.AlbumNames = meta.Composers, meta.AlbumNames
 		result.Album, result.Genre = meta.Album, meta.Genre
 		result.Year, result.SampleRateHz = meta.Year, meta.SampleRateHz
 		result.MIME, result.Evidence = meta.MIME, meta.Evidence

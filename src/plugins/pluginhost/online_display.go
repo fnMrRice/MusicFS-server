@@ -33,6 +33,18 @@ func (w *OnlineWorker) AddPlaylistTrack(ctx context.Context, r online.PlaylistTr
 	}
 	return err
 }
+
+func (w *OnlineWorker) PlaylistTrackComposers(ctx context.Context, r online.PlaylistTrackAddition) (online.TrackComposerCredits, error) {
+	scope, err := w.newScope(ctx)
+	if err != nil {
+		return online.TrackComposerCredits{}, err
+	}
+	credits, err := onlineCall[online.TrackComposerCredits](ctx, w, "provider.online.playlistTrackComposers", scope, pluginproto.OnlinePlaylistTrackAddition{Context: scope, PlaylistTrackAddition: r})
+	if err == nil {
+		err = credits.Validate(r.TrackID)
+	}
+	return credits, err
+}
 func (w *OnlineWorker) PlaylistTracks(ctx context.Context, r online.PlaylistTracksRequest) (online.PlaylistTracksPage, error) {
 	scope, err := w.newScope(ctx)
 	if err != nil {

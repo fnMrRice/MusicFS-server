@@ -46,7 +46,7 @@ func (w *OnlineWorker) requireOnlineCapability(method string, request any) error
 		capability = "playlist.tracks"
 	case "provider.online.playlists":
 		capability = "playlist.list"
-	case "provider.online.addPlaylistTrack":
+	case "provider.online.addPlaylistTrack", "provider.online.playlistTrackComposers":
 		capability = "playlist.addTracks"
 	case "provider.online.recommendations":
 		capability = "recommendations.playlists"

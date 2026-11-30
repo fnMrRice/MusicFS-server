@@ -28,7 +28,7 @@ func publishPackageTrack(ctx context.Context, tx *sql.Tx, owner string, p workpa
 	artists := library.NormalizeArtists(o.Artists)
 	t := library.Track{ID: id, ProviderID: p.ProviderID, DisplayName: o.DisplayName, Title: o.Title, Artists: artists, DurationMs: o.DurationMs,
 		Codec: o.Codec, Container: o.Container, BitrateBps: current.BitrateBps, Availability: "available", AssetID: current.ID, Asset: &current,
-		Album: o.Album, AlbumRelease: o.AlbumRelease, Genre: o.Genre, Year: o.Year, SampleRateHz: o.SampleRateHz}
+		Composers: o.Composers, Album: o.Album, AlbumNames: o.AlbumNames, AlbumRelease: o.AlbumRelease, Genre: o.Genre, Year: o.Year, SampleRateHz: o.SampleRateHz}
 	raw, err := json.Marshal(t)
 	if err != nil {
 		return library.Track{}, err

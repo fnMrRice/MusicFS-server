@@ -32,6 +32,7 @@ type Metadata struct {
 	MIME                                                string
 	Title                                               *string
 	Artists                                             []string
+	Composers, AlbumNames                               []string
 	Album, Genre                                        *string
 	Year, SampleRateHz                                  *int64
 	Channels, BitDepth                                  int

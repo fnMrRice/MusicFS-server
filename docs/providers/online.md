@@ -25,7 +25,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 `GET /api/v1/online-instances` 只列出本人配置实例，含 `instanceId/name/pluginId/platform/accountId/availability` 及安全能力/空配置声明。取得有效插件描述后还返回 `plugin: {id,name,localizedNames,features}`，平台标题和译名由此声明提供，不使用实例 `name` 或固定映射；字段与升级要求见 [插件身份与名称](../plugins/plugin-identity.md)。`available` 表示工作进程已通过校验、仍运行且平台账号已校验，每项能力另看 `supported`；程序丢失、禁用、摘要或握手错误则为 offline。列表不公开执行路径、运行目录、配置摘要或平台凭据。
 
-账号歌单列表由 `playlist.list` 能力提供，`GET /online-instances/{id}/playlists` 读取对应插件当前账号的歌单。Web 在歌单管理与左侧列表中显示网易云歌单。网易云插件通过 `playlist.addTracks` 将新加入本地歌单的同来源曲目追加到关联的远程歌单。协议、分页及账号隔离见[来源歌单](../library/source-playlists.md)。
+账号歌单列表由 `playlist.list` 能力提供，`GET /online-instances/{id}/playlists` 读取对应插件当前账号的歌单。Web 在歌单管理与左侧列表中显示网易云歌单。向关联的本地歌单或「我的收藏」添加歌曲时，服务端查找该曲目已登记的网易云版本，交给网易云插件通过 `playlist.addTracks` 追加到远程歌单。协议、分页及账号隔离见[来源歌单](../library/source-playlists.md)。
 
 | 平台 | 当前实际范围 | 明确限制 |
 | --- | --- | --- |

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ func TestMetadataRefreshReprobesUnchangedAssetsAndKeepsOtherRoots(t *testing.T) 
 		if n > 2 {
 			title, album = "Refreshed title", "Refreshed album"
 		}
-		return library.Observation{Title: &title, Album: &album, Artists: []string{title}}, nil
+		return library.Observation{Title: &title, Album: &album, Artists: []string{"Singer"}, Composers: []string{title + " composer"}, AlbumNames: []string{album, "Compilation"}}, nil
 	}
 	declaration := worker.Manifest.Configuration
 	defaults := declaration.ImportDefaults
@@ -84,6 +85,9 @@ func TestMetadataRefreshReprobesUnchangedAssetsAndKeepsOtherRoots(t *testing.T) 
 		}
 		if current.Title == nil || *current.Title != want {
 			t.Fatalf("refresh metadata scope mismatch: %+v", current)
+		}
+		if !slices.Equal(current.Composers, []string{want + " composer"}) || current.Album == nil || !slices.Equal(current.AlbumNames, []string{*current.Album, "Compilation"}) {
+			t.Fatalf("refresh lost source credits or albums: %+v", current)
 		}
 	}
 	results, err := store.ScanAutomationResults(ctx, "admin", refresh.ID, "", 200)

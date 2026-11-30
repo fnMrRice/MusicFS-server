@@ -15,11 +15,13 @@ type artist struct {
 	Name string `json:"name"`
 }
 type album struct {
-	ID     json.RawMessage `json:"id"`
-	Name   string          `json:"name"`
-	PicURL string          `json:"picUrl"`
-	PicStr string          `json:"pic_str"`
-	Pic    json.RawMessage `json:"pic"`
+	ID           json.RawMessage `json:"id"`
+	Name         string          `json:"name"`
+	PicURL       string          `json:"picUrl"`
+	PicStr       string          `json:"pic_str"`
+	Pic          json.RawMessage `json:"pic"`
+	Aliases      []string        `json:"alias"`
+	Translations []string        `json:"tns"`
 }
 
 func (a album) cover() *string {
@@ -88,6 +90,18 @@ func (s neteaseSong) track(detail bool) (Track, error) {
 	t.Album, err = textValue(a.Name, 4096)
 	if err != nil {
 		return Track{}, err
+	}
+	if len(a.Aliases)+len(a.Translations) > 128 {
+		return Track{}, upstreamInvalid()
+	}
+	for _, raw := range append(a.Aliases, a.Translations...) {
+		name, err := textValue(raw, 4096)
+		if err != nil {
+			return Track{}, err
+		}
+		if name != "" && name != t.Album {
+			t.AlbumNames = append(t.AlbumNames, name)
+		}
 	}
 	var albumID json.Number
 	if json.Unmarshal(a.ID, &albumID) == nil {

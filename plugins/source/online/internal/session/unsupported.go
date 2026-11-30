@@ -31,6 +31,9 @@ func (Unsupported) SearchEntities(context.Context, online.SearchRequest) (online
 func (Unsupported) Metadata(context.Context, string) (online.Track, error) {
 	return online.Track{}, unsupported()
 }
+func (Unsupported) TrackComposers(context.Context, string) (online.TrackComposerCredits, error) {
+	return online.TrackComposerCredits{}, unsupported()
+}
 func (Unsupported) TrackDetails(context.Context, string) (pluginproto.TrackDetails, error) {
 	return pluginproto.TrackDetails{}, unsupported()
 }

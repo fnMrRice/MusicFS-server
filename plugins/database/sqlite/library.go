@@ -83,6 +83,7 @@ func (s *Store) Publish(ctx context.Context, supplied jobs.Job, publication libr
 		artists := library.NormalizeArtists(o.Artists)
 		t := library.Track{ID: id, ProviderID: j.ProviderInstanceID, DisplayName: o.DisplayName, Title: o.Title, Artists: artists, DurationMs: o.DurationMs, Codec: o.Codec, Container: o.Container, BitrateBps: current.BitrateBps, Availability: "available", AssetID: asset, Asset: &current}
 		t.AlbumRelease = o.AlbumRelease
+		t.Composers, t.AlbumNames = o.Composers, o.AlbumNames
 		t.Album, t.Genre, t.Year, t.SampleRateHz = o.Album, o.Genre, o.Year, o.SampleRateHz
 		raw, _ := json.Marshal(t)
 		_, err = writeTrack.ExecContext(ctx, id, j.Owner, j.ProviderInstanceID, o.ExternalID, o.RootID, o.RelativePath, o.ObservedVersion, asset, o.MIME, o.SizeBytes, raw)

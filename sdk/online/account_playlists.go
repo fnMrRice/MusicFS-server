@@ -9,6 +9,19 @@ type PlaylistTrackAddition struct {
 	TrackID    string `json:"trackId"`
 }
 
+// TrackComposerCredits 返回一次查询所对应的歌曲编号和明确署名的作曲者。
+type TrackComposerCredits struct {
+	TrackID   string   `json:"trackId"`
+	Composers []string `json:"composers"`
+}
+
+func (credits TrackComposerCredits) Validate(trackID string) error {
+	if credits.TrackID == "" || credits.TrackID != trackID || credits.Composers == nil || !validNames(credits.Composers) {
+		return invalidResult()
+	}
+	return nil
+}
+
 type PlaylistsRequest struct {
 	Limit  int    `json:"limit"`
 	Cursor string `json:"cursor"`

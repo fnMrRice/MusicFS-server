@@ -55,6 +55,7 @@ func metadataProbe(probe audioruntime.Probe, decoder audioruntime.Decoder) libra
 				return result, err
 			}
 			result.Container, result.Title, result.Artists = m.Container, m.Title, m.Artists
+			result.Composers, result.AlbumNames = m.Composers, m.AlbumNames
 			if audiotypes.ValidNetEaseID(m.NetEaseID) {
 				probedRelease = m
 			}

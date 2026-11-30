@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -60,7 +61,8 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 2 * time.Second, IdleTimeout: 2 * time.Second, MaxHeaderBytes: 8192, BaseContext: func(net.Listener) context.Context { return ctx }}
 	go server.Serve(listener)
 	defer server.Close()
-	const entries = "program_version=version:stream=codec_name,bit_rate,duration,sample_rate,channels,channel_layout,bits_per_raw_sample,bits_per_sample:format=format_name,duration,bit_rate:format_tags=title,artist,album,genre,date,year"
+	const tags = "title,artist,composer,album,genre,date,year"
+	const entries = "program_version=version:stream=codec_name,bit_rate,duration,sample_rate,channels,channel_layout,bits_per_raw_sample,bits_per_sample:stream_tags=" + tags + ":format=format_name,duration,bit_rate:format_tags=" + tags
 	probe := func(fields string) (string, error) {
 		return toolOutput(ctx, ffprobePath, "-v", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", inputFormats, "-select_streams", "a:0", "-show_entries", fields, "-show_program_version", "-of", "json", "http://"+listener.Addr().String()+path)
 	}
@@ -77,14 +79,15 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 			Version string `json:"version"`
 		} `json:"program_version"`
 		Streams []struct {
-			Codec      string `json:"codec_name"`
-			Duration   string `json:"duration"`
-			Bitrate    string `json:"bit_rate"`
-			SampleRate string `json:"sample_rate"`
-			Channels   int    `json:"channels"`
-			Layout     string `json:"channel_layout"`
-			RawBits    string `json:"bits_per_raw_sample"`
-			PCMBits    int    `json:"bits_per_sample"`
+			Codec      string            `json:"codec_name"`
+			Duration   string            `json:"duration"`
+			Bitrate    string            `json:"bit_rate"`
+			SampleRate string            `json:"sample_rate"`
+			Channels   int               `json:"channels"`
+			Layout     string            `json:"channel_layout"`
+			RawBits    string            `json:"bits_per_raw_sample"`
+			PCMBits    int               `json:"bits_per_sample"`
+			Tags       map[string]string `json:"tags"`
 		} `json:"streams"`
 		Format struct {
 			Name     string            `json:"format_name"`
@@ -134,7 +137,13 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 		result.BitrateBps = &value
 	}
 	var nativeTags []map[string]json.RawMessage
-	for key, value := range wire.Format.Tags {
+	sourceTags := wire.Format.Tags
+	// Vorbis 和 Opus 的标签位于音轨，其他格式通常在容器层声明曲目信息。
+	if wire.Format.Name == "ogg" && len(stream.Tags) > 0 {
+		sourceTags = maps.Clone(stream.Tags)
+		maps.Copy(sourceTags, wire.Format.Tags)
+	}
+	for key, value := range sourceTags {
 		if strings.EqualFold(key, "comment") && strings.HasPrefix(value, neteasetag.Prefix) {
 			if fields, err := neteasetag.Parse([]byte(value)); err == nil {
 				result.AddNetEaseID(neteasetag.SongID(fields))
@@ -153,10 +162,14 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 			if value != "" {
 				result.Artists = []string{value}
 			}
+		case "composer":
+			result.Composers = tagValues(value)
 		case "album":
-			if value != "" {
-				v := value
-				result.Album = &v
+			if names := tagValues(value); len(names) > 0 {
+				result.Album = &names[0]
+				if len(names) > 1 {
+					result.AlbumNames = names
+				}
 			}
 		case "genre":
 			if value != "" {
@@ -172,7 +185,7 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 	}
 	// Date wins over year deterministically; malformed tags remain unknown.
 	for _, tag := range []string{"date", "year"} {
-		for key, value := range wire.Format.Tags {
+		for key, value := range sourceTags {
 			if strings.EqualFold(key, tag) && result.Year == nil && len(value) >= 4 && len(value) <= 4096 {
 				if year, err := strconv.ParseInt(value[:4], 10, 64); err == nil && year >= 1000 && year <= 9999 {
 					result.Year = &year
@@ -199,4 +212,20 @@ func ProbeMetadata(ctx context.Context, ffprobePath string, input io.ReadSeeker,
 		result.MIME = "application/octet-stream"
 	}
 	return result, nil
+}
+
+// FFmpeg 使用分号连接重复的 Vorbis 标签，ID3 多值也可能含 NUL 分隔符。
+// 专辑名里的斜杠、逗号等标点仍属于名称本身。
+func tagValues(value string) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == ';' || r == '\x00' }) {
+		name := strings.TrimSpace(part)
+		key := audiotypes.NormalizeMatchName(name)
+		if key != "" && !seen[key] {
+			seen[key] = true
+			names = append(names, name)
+		}
+	}
+	return names
 }

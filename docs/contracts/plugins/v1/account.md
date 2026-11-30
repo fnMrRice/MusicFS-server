@@ -26,4 +26,13 @@ View.revision 是每次有效登录的随机代次，恢复后首次校验也产
 
 已校验且尚未过期的账号可在 `state` 的私有结果上返回 `recommendationBinding`，格式为 64 位小写十六进制。内置插件取本次登录生成的随机设备标识的 SHA-256 摘要。Host 使用绑定隔离每日推荐与历史快照。同一凭据重启后通过校验即可读取原有快照，同账号退出后重新登录会产生新绑定。插件省略该字段时，Host 使用当前登录代次。该绑定随内部状态读取，HTTP 账号视图和日志不包含此字段。
 
-支持 `playlist.addTracks` 的 Worker 使用 `provider.online.addPlaylistTrack` 向当前账号拥有的歌单添加一首歌。请求包含 `context`、关联时的 `accountId`、歌单 `externalId` 和歌曲 `trackId`。插件在账号锁内检查当前账号是否匹配，成功回显 `{context, value: true}`。重试时已在歌单中的歌曲也返回成功。歌单列表或详情中的可选 `writable` 字段供客户端显示关联操作，实际写入前仍核对账号与目标歌单归属。见[歌单管理及上游接口依据](../../../library/source-playlists.md)。
+## 关联歌单
+
+具有 `playlist.addTracks` 能力的 Worker 在已校验账号下处理以下请求。两种请求均包含 `context`、关联时的 `accountId`、歌单 `externalId` 和歌曲 `trackId`。插件在账号锁内核对当前账号，成功时回显完整的 `context`。
+
+| RPC 方法 | 用途 | 成功响应的 `value` |
+| --- | --- | --- |
+| `provider.online.playlistTrackComposers` | 按歌曲编号读取候选版本的作曲署名 | `{trackId, composers}`，曲目编号与请求一致，缺少明确署名时列表为空 |
+| `provider.online.addPlaylistTrack` | 向本人可写的歌单追加一首歌 | `true`，重试时若曲目已在歌单中也返回成功 |
+
+网易云在候选曲目的歌名和专辑已匹配时才按需读取歌词中的作曲署名。歌曲不存在时，Host 跳过这个候选。遇到限流或临时错误时，后台任务可以重试。歌单列表或详情中的可选 `writable` 字段供客户端显示关联操作，实际写入前仍核对账号与目标歌单归属。见[歌单管理及上游接口依据](../../../library/source-playlists.md)。

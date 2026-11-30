@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -101,13 +102,41 @@ func (s *Store) UnlinkPlaylist(ctx context.Context, owner string, ref playlists.
 
 func (s *Store) NextPlaylistAddition(ctx context.Context) (*playlists.LinkAddition, error) {
 	var a playlists.LinkAddition
-	err := s.DB.QueryRowContext(ctx, `SELECT a.id,l.owner,l.instance_id,l.account_id,l.external_id,a.track_id,a.attempts
+	var evidence sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT a.id,l.owner,l.instance_id,l.account_id,l.external_id,a.track_id,a.attempts,a.composer_match
  FROM playlist_link_additions a JOIN playlist_links l ON l.id=a.link_id
- WHERE a.retry_at<=unixepoch() ORDER BY a.retry_at,a.id LIMIT 1`).Scan(&a.ID, &a.Owner, &a.InstanceID, &a.AccountID, &a.ExternalID, &a.TrackID, &a.Attempts)
+ WHERE a.retry_at<=unixepoch() ORDER BY a.retry_at,a.id LIMIT 1`).Scan(&a.ID, &a.Owner, &a.InstanceID, &a.AccountID, &a.ExternalID, &a.TrackID, &a.Attempts, &evidence)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
+	if err == nil && evidence.Valid {
+		a.TrackID = ""
+		err = json.Unmarshal([]byte(evidence.String), &a.Match)
+	}
 	return &a, err
+}
+
+// 在写平台前固化选定的编号。重复核验、直接追加和解除关联共用相同的队列约束。
+func (s *Store) ResolvePlaylistAddition(ctx context.Context, id int64, trackID string) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// 与已排队的相同曲目合并，保留靠前的位置。
+	if _, err = tx.ExecContext(ctx, `DELETE FROM playlist_link_additions WHERE track_id=? AND id>?
+		AND link_id=(SELECT link_id FROM playlist_link_additions WHERE id=? AND composer_match IS NOT NULL)`, trackID, id, id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE playlist_link_additions SET track_id=?,composer_match=NULL,attempts=0,retry_at=0,last_error=''
+		WHERE id=? AND composer_match IS NOT NULL AND NOT EXISTS (SELECT 1 FROM playlist_link_additions earlier
+			WHERE earlier.link_id=playlist_link_additions.link_id AND earlier.id<? AND earlier.track_id=?)`, trackID, id, id, trackID); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM playlist_link_additions WHERE id=? AND composer_match IS NOT NULL", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) FinishPlaylistAddition(ctx context.Context, id int64, code string, retryAt int64) error {

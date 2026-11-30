@@ -11,7 +11,7 @@ import (
 )
 
 type playlistTrackSources interface {
-	EnsurePlaylistTrackSources(context.Context, string, string, string, []string) ([]playlists.RemoteSource, error)
+	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]playlists.RemoteSource, error)
 }
 
 func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store playlistTrackSources) {
@@ -50,7 +50,7 @@ func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store pl
 				return domain.Fail("NOT_FOUND", "Selected online track is unavailable")
 			}
 		}
-		sources, err := store.EnsurePlaylistTrackSources(r.Context(), domain.LibraryScope, instance, input.AccountID, input.ExternalIDs)
+		sources, err := store.EnsurePlaylistTrackSources(r.Context(), domain.LibraryScope, instance, input.AccountID, page.Items)
 		if err != nil {
 			return err
 		}

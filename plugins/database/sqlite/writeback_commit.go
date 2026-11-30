@@ -112,6 +112,7 @@ func (s *Store) CommitWriteback(ctx context.Context, owner, id string, result wr
 		track.AlbumRelease = o.AlbumRelease
 		track.Codec, track.Container, track.DurationMs = o.Codec, o.Container, o.DurationMs
 		if o.ProbeStatus == "succeeded" {
+			track.Composers, track.AlbumNames = o.Composers, o.AlbumNames
 			track.Album, track.Genre, track.Year, track.SampleRateHz = o.Album, o.Genre, o.Year, o.SampleRateHz
 		}
 	}

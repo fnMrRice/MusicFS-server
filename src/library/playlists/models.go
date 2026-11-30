@@ -126,7 +126,7 @@ type Remote interface {
 
 type Repository interface {
 	PreparePlaylistCatalog(context.Context, string, string, string, string, string) error
-	EnsurePlaylistTrackSources(context.Context, string, string, string, []string) ([]RemoteSource, error)
+	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]RemoteSource, error)
 	ImportRemotePlaylist(context.Context, string, Binding, string) (RemotePlaylist, bool, error)
 	RemotePlaylist(context.Context, string, string) (RemotePlaylist, error)
 	RemotePlaylists(context.Context, string, string, int) ([]RemotePlaylist, error)

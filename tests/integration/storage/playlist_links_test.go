@@ -12,8 +12,9 @@ import (
 )
 
 type playlistWriter struct {
-	binding playlists.Binding
-	sent    chan string
+	binding   playlists.Binding
+	sent      chan string
+	composers func(context.Context, string) ([]string, error)
 }
 
 func (w playlistWriter) AuthorizePlaylistWrite(_ context.Context, _ string, ref playlists.RemoteRef) (playlists.Binding, error) {
@@ -28,6 +29,16 @@ func (w playlistWriter) AddPlaylistTrack(_ context.Context, owner string, ref pl
 	}
 	w.sent <- track
 	return nil
+}
+
+func (w playlistWriter) PlaylistTrackComposers(ctx context.Context, owner string, ref playlists.RemoteRef, track string) ([]string, error) {
+	if ref != w.binding.RemoteRef || owner != "admin" {
+		return nil, domain.Fail("ACCESS_DENIED", "Account mismatch")
+	}
+	if w.composers == nil {
+		return nil, domain.Fail("UNSUPPORTED", "Composer lookup is unavailable")
+	}
+	return w.composers(ctx, track)
 }
 
 func TestPlaylistLinkScopesUniquenessAndUnlink(t *testing.T) {
@@ -98,7 +109,7 @@ func TestPlaylistLinkOnlySendsNewNeteaseSources(t *testing.T) {
 	if _, err := s.LinkPlaylist(ctx, "admin", b, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	remoteSources, err := s.EnsurePlaylistTrackSources(ctx, "admin", b.InstanceID, b.AccountID, []string{"500"})
+	remoteSources, err := s.EnsurePlaylistTrackSources(ctx, "admin", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "500"}})
 	if err != nil {
 		t.Fatal(err)
 	}

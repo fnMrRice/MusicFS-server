@@ -147,3 +147,12 @@ func (c *Client) AddPlaylistTrack(ctx context.Context, request online.PlaylistTr
 	})
 	return err
 }
+
+func (c *Client) PlaylistTrackComposers(ctx context.Context, request online.PlaylistTrackAddition) (online.TrackComposerCredits, error) {
+	return authorized(ctx, c, func(ctx context.Context) (online.TrackComposerCredits, error) {
+		if request.AccountID == "" || request.AccountID != c.account.secret.AccountID {
+			return online.TrackComposerCredits{}, domain.Fail("ACCESS_DENIED", "Platform account does not match the linked playlist")
+		}
+		return c.driver.TrackComposers(ctx, request.TrackID)
+	})
+}

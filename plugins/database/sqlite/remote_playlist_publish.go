@@ -7,21 +7,35 @@ import (
 	"errors"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
 
-func (s *Store) EnsurePlaylistTrackSources(ctx context.Context, owner, instance, account string, ids []string) ([]playlists.RemoteSource, error) {
+func (s *Store) EnsurePlaylistTrackSources(ctx context.Context, owner, instance, account string, items []online.TrackLookup) ([]playlists.RemoteSource, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	sources := make([]playlists.RemoteSource, 0, len(ids))
-	for _, id := range ids {
-		source, err := ensureRemoteSource(ctx, tx, owner, playlists.RemoteRef{InstanceID: instance, AccountID: account, ExternalID: id})
+	sources := make([]playlists.RemoteSource, 0, len(items))
+	for _, item := range items {
+		source, err := ensureRemoteSource(ctx, tx, owner, playlists.RemoteRef{InstanceID: instance, AccountID: account, ExternalID: item.ExternalID})
 		if err != nil {
 			return nil, err
+		}
+		// 在线浏览选中的曲目可能还没有曲库音源，保留这次已核实的来源标签。
+		if t := item.Track; t != nil {
+			if t.ExternalID != item.ExternalID {
+				return nil, playlists.Invalid()
+			}
+			metadata, err := json.Marshal(playlistVersion{Title: t.Title, Composers: t.Composers, Album: t.Album, AlbumNames: t.AlbumNames})
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE remote_sources SET document=json_set(document,'$._playlistMatch',json(?)) WHERE owner=? AND id=?`, string(metadata), owner, source.ID); err != nil {
+				return nil, err
+			}
 		}
 		sources = append(sources, source)
 	}

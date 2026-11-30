@@ -26,7 +26,7 @@ func methodCapability(method string) string {
 		return "playlist.tracks"
 	case "provider.online.playlists":
 		return "playlist.list"
-	case "provider.online.addPlaylistTrack":
+	case "provider.online.addPlaylistTrack", "provider.online.playlistTrackComposers":
 		return "playlist.addTracks"
 	case "provider.online.recommendations":
 		return "recommendations.playlists"

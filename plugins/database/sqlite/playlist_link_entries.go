@@ -32,8 +32,18 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 	if len(refs) == 0 {
 		return nil
 	}
-	var linked bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM playlist_links WHERE owner=? AND playlist_id=?)", owner, playlistID).Scan(&linked); err != nil || !linked {
+	var links []playlistSyncTarget
+	err := musicRows(ctx, tx, `SELECT l.id,l.instance_id,coalesce(p.plugin_id,'') FROM playlist_links l
+		LEFT JOIN music_source_providers p ON p.provider_instance_id=l.instance_id
+		WHERE l.owner=? AND l.playlist_id=? ORDER BY l.id`, func(rows *sql.Rows) error {
+		var link playlistSyncTarget
+		if err := rows.Scan(&link.id, &link.instance, &link.plugin); err != nil {
+			return err
+		}
+		links = append(links, link)
+		return nil
+	}, owner, playlistID)
+	if err != nil || len(links) == 0 {
 		return err
 	}
 	var tracks []music.Track
@@ -78,18 +88,36 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `WITH additions AS (
- SELECT j.key AS pos,coalesce(m.provider_instance_id,r.instance_id) AS instance_id,
- coalesce(m.external_id,r.external_id) AS track_id, coalesce(m.plugin_id,p.plugin_id) AS plugin_id
- FROM json_each(?) j
- LEFT JOIN music_sources m ON m.owner=? AND m.id=json_extract(j.value,'$.local')
- LEFT JOIN remote_sources r ON r.owner=? AND r.id=json_extract(j.value,'$.remote')
- LEFT JOIN music_source_providers p ON p.provider_instance_id=r.instance_id)
- INSERT INTO playlist_link_additions(link_id,track_id)
- SELECT l.id,a.track_id FROM playlist_links l
- LEFT JOIN music_source_providers target ON target.provider_instance_id=l.instance_id
- JOIN additions a ON a.instance_id=l.instance_id OR a.plugin_id=target.plugin_id
- WHERE l.owner=? AND l.playlist_id=? AND a.track_id IS NOT NULL
- ORDER BY a.pos,l.id ON CONFLICT(link_id,track_id) DO NOTHING`, string(raw), owner, owner, owner, playlistID)
-	return err
+	var inputs []playlistVersion
+	err = musicRows(ctx, tx, `SELECT coalesce(m.provider_instance_id,r.instance_id),coalesce(m.plugin_id,p.plugin_id,''),
+		coalesce(m.external_id,r.external_id),coalesce(m.track_id,rs.track_id,''),
+		coalesce(t.document,CASE WHEN json_array_length(json_extract(r.document,'$._playlistMatch.composers'))>0
+			THEN json_extract(r.document,'$._playlistMatch') END,rt.document,json_extract(r.document,'$._playlistMatch'),'{}'),
+		(SELECT json_group_array(a.name) FROM music_manual_album_tracks x JOIN music_albums a ON a.id=x.album_id
+			WHERE x.track_id=coalesce(m.track_id,rs.track_id) AND a.owner=coalesce(m.owner,r.owner))
+		FROM json_each(?) j
+		LEFT JOIN music_sources m ON m.owner=? AND m.id=json_extract(j.value,'$.local')
+		LEFT JOIN tracks t ON t.owner=m.owner AND t.id=m.id
+		LEFT JOIN remote_sources r ON r.owner=? AND r.id=json_extract(j.value,'$.remote')
+		LEFT JOIN music_source_providers p ON p.provider_instance_id=r.instance_id
+		LEFT JOIN tracks rt ON rt.owner=r.owner AND rt.provider=r.instance_id AND rt.external_id=r.external_id
+		LEFT JOIN music_sources rs ON rs.owner=rt.owner AND rs.id=rt.id
+		WHERE m.id IS NOT NULL OR r.id IS NOT NULL ORDER BY j.key`, func(rows *sql.Rows) error {
+		var rawAlbums []byte
+		v, err := readPlaylistVersion(rows, &rawAlbums)
+		if err != nil {
+			return err
+		}
+		var albums []string
+		if err := json.Unmarshal(rawAlbums, &albums); err != nil {
+			return err
+		}
+		v.AlbumNames = append(v.AlbumNames, albums...)
+		inputs = append(inputs, v)
+		return nil
+	}, string(raw), owner, owner)
+	if err != nil {
+		return err
+	}
+	return enqueuePlaylistVersions(ctx, tx, owner, links, inputs)
 }

@@ -2,6 +2,7 @@ package onlinehost
 
 import (
 	"context"
+	"errors"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/provider"
@@ -59,4 +60,32 @@ func (s *Service) AddPlaylistTrack(ctx context.Context, owner string, ref playli
 		return struct{}{}, err
 	})
 	return err
+}
+
+// PlaylistTrackComposers 仅为关联歌单的候选曲目补取作曲署名。
+func (s *Service) PlaylistTrackComposers(ctx context.Context, owner string, ref playlists.RemoteRef, trackID string) ([]string, error) {
+	return call(ctx, s, owner, ref.InstanceID, func(ctx context.Context, r Runtime) ([]string, error) {
+		if _, err := playlistWriteAccess(ctx, r, ref); err != nil {
+			return nil, err
+		}
+		if online.ReferenceURL(r.descriptor.Resources.Tracks, trackID) == "" {
+			return nil, playlists.Invalid()
+		}
+		reader, ok := r.Provider.(provider.PlaylistComposerReader)
+		if !ok {
+			return nil, domain.Fail("UNSUPPORTED", "This source does not provide playlist track composer credits")
+		}
+		credits, err := reader.PlaylistTrackComposers(ctx, online.PlaylistTrackAddition{AccountID: ref.AccountID, ExternalID: ref.ExternalID, TrackID: trackID})
+		var failure *domain.Error
+		if errors.As(err, &failure) && failure.Code == "NOT_FOUND" {
+			return []string{}, nil
+		}
+		if err == nil {
+			err = credits.Validate(trackID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return credits.Composers, nil
+	})
 }

@@ -18,7 +18,9 @@ type Track struct {
 	DisplayName         string                `json:"displayName"`
 	Title               *string               `json:"title"`
 	Artists             []string              `json:"artists"`
+	Composers           []string              `json:"composers,omitempty"`
 	Album               *string               `json:"album"`
+	AlbumNames          []string              `json:"albumNames,omitempty"`
 	CoverObjectID       *string               `json:"coverObjectId"`
 	OnlineCoverPath     string                `json:"onlineCoverPath,omitempty"`
 	Genre               *string               `json:"genre"`
@@ -86,7 +88,9 @@ type Observation struct {
 	Container           *string
 	Title               *string
 	Artists             []string
+	Composers           []string
 	Album               *string
+	AlbumNames          []string
 	Genre               *string
 	Year                *int64
 	SampleRateHz        *int64

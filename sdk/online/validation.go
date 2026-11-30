@@ -10,7 +10,7 @@ import (
 // The host validates worker results independently before publishing them.
 func ValidateTrack(policy ResourcePolicy, track Track) error {
 	wantURL := ReferenceURL(policy.Tracks, track.ExternalID)
-	if wantURL == "" || track.SourceURL != wantURL || !validImageReference(policy, track.CoverURL) || track.PlaybackAvailability != "unknown" || track.Artists == nil || len(track.Artists) > 128 {
+	if wantURL == "" || track.SourceURL != wantURL || !validImageReference(policy, track.CoverURL) || track.PlaybackAvailability != "unknown" || track.Artists == nil {
 		return invalidResult()
 	}
 	title, err := TextValue(track.Title, 4096)
@@ -20,10 +20,8 @@ func ValidateTrack(policy ResourcePolicy, track Track) error {
 	if album, err := TextValue(track.Album, 4096); err != nil || album != track.Album {
 		return invalidResult()
 	}
-	for _, artist := range track.Artists {
-		if s, err := TextValue(artist, 4096); err != nil || s == "" || s != artist {
-			return invalidResult()
-		}
+	if !validNames(track.Artists) || !validNames(track.Composers) || !validNames(track.AlbumNames) {
+		return invalidResult()
 	}
 	if track.DurationMs != nil && (*track.DurationMs <= 0 || *track.DurationMs > 7*24*60*60*1000) {
 		return invalidResult()
@@ -35,6 +33,18 @@ func ValidateTrack(policy ResourcePolicy, track Track) error {
 		return invalidResult()
 	}
 	return nil
+}
+
+func validNames(values []string) bool {
+	if len(values) > 128 {
+		return false
+	}
+	for _, name := range values {
+		if !validText(name) {
+			return false
+		}
+	}
+	return true
 }
 
 // NativeAlbumRelease 将同一原生曲目资料里的发行编号绑定到对应平台、歌曲编号和署名。

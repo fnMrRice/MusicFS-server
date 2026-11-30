@@ -29,3 +29,44 @@ func TestAccountPlaylistsWireContract(t *testing.T) {
 		t.Fatal("caller-selected playlist account accepted by schema")
 	}
 }
+
+func TestPlaylistTrackComposersWireContract(t *testing.T) {
+	scope := pluginproto.Context{InstanceID: "1463118e-e2d1-564a-ab70-05a357c1b9bf", UserID: "owner", TaskID: strings.Repeat("a", 48), TimeoutMs: 10000}
+	request := pluginproto.OnlinePlaylistTrackAddition{Context: scope, PlaylistTrackAddition: online.PlaylistTrackAddition{AccountID: "12345", ExternalID: "91", TrackID: "42"}}
+	onlineContract(t, "", map[string]any{"jsonrpc": "2.0", "id": "h-1", "method": "provider.online.playlistTrackComposers", "params": request})
+	for _, names := range [][]string{{}, {"First", "Second"}} {
+		credits := online.TrackComposerCredits{TrackID: "42", Composers: names}
+		onlineContract(t, "", map[string]any{"jsonrpc": "2.0", "id": "h-1", "result": pluginproto.OnlineResult[online.TrackComposerCredits]{Context: scope, Value: credits}})
+	}
+	schema := onlineSchema(t, "")
+	for _, bad := range []map[string]any{
+		{"trackId": "42"}, {"composers": []string{}}, {"trackId": "42", "composers": nil},
+		{"trackId": "42", "composers": []string{""}}, {"trackId": "42", "artists": []string{"Performer"}},
+	} {
+		body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": "h-1", "result": pluginproto.OnlineResult[map[string]any]{Context: scope, Value: bad}})
+		if err != nil || schema.Validate(testkit.DecodeJSON(t, body)) == nil {
+			t.Fatalf("invalid credit response accepted: %v (%v)", bad, err)
+		}
+	}
+}
+
+func TestPlaylistVersionMetadataContracts(t *testing.T) {
+	track := online.Track{ExternalID: "42", Title: "Song", Artists: []string{"Performer"}, Album: "Album",
+		SourceURL: "https://music.163.com/song?id=42", PlaybackAvailability: "unknown"}
+	track.Composers = []string{"First", "Second"}
+	track.AlbumNames = []string{"Album", "Compilation"}
+	track.MetadataDigest = online.TrackDigest(track)
+	onlineContract(t, "Track", track)
+	body, err := json.Marshal(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.ValidateHTTP(t, "OnlineTrack", body)
+	fields := testkit.DecodeJSON(t, body).(map[string]any)
+	for _, name := range []string{"composers", "albumNames"} {
+		field := testkit.ContractSchema(t, "http", "SourceTrack/properties/"+name)
+		if err := field.Validate(fields[name]); err != nil || field.Validate("unstructured text") == nil {
+			t.Fatalf("unexpected source track contract for %s: %v", name, err)
+		}
+	}
+}

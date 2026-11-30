@@ -43,7 +43,9 @@ type Track struct {
 	ExternalID   string                   `json:"externalId"`
 	Title        string                   `json:"title"`
 	Artists      []string                 `json:"artists"`
+	Composers    []string                 `json:"composers,omitempty"`
 	Album        string                   `json:"album"`
+	AlbumNames   []string                 `json:"albumNames,omitempty"`
 	DurationMs   *int64                   `json:"durationMs"`
 	SourceURL    string                   `json:"sourceUrl"`
 	CoverURL     *string                  `json:"coverUrl,omitempty"`

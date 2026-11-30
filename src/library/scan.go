@@ -149,6 +149,7 @@ func (s *Service) scanRoot(ctx context.Context, j jobs.Job, r Runtime, rootID st
 					item.BitrateBps = meta.BitrateBps
 					item.Title = meta.Title
 					item.Artists = meta.Artists
+					item.Composers, item.AlbumNames = meta.Composers, meta.AlbumNames
 					item.Album, item.Genre = meta.Album, meta.Genre
 					item.Year, item.SampleRateHz = meta.Year, meta.SampleRateHz
 					item.MIME = meta.MIME

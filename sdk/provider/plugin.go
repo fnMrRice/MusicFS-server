@@ -40,6 +40,11 @@ type PlaylistTrackWriter interface {
 	AddPlaylistTrack(context.Context, online.PlaylistTrackAddition) error
 }
 
+// PlaylistComposerReader 在关联账号下按曲目编号读取作曲署名。
+type PlaylistComposerReader interface {
+	PlaylistTrackComposers(context.Context, online.PlaylistTrackAddition) (online.TrackComposerCredits, error)
+}
+
 // Plugin supplies the independently released implementation and declarations.
 type Plugin struct {
 	Descriptor pluginproto.OnlineDescriptor

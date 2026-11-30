@@ -40,6 +40,7 @@ type Driver interface {
 	Search(context.Context, online.SearchRequest, int) ([]online.Track, bool, error)
 	SearchEntities(context.Context, online.SearchRequest) (online.SearchPage, error)
 	Metadata(context.Context, string) (online.Track, error)
+	TrackComposers(context.Context, string) (online.TrackComposerCredits, error)
 	TrackDetails(context.Context, string) (pluginproto.TrackDetails, error)
 	ObservePlaylist(context.Context, string) (online.PlaylistObservation, error)
 	Album(context.Context, string) (online.Album, error)

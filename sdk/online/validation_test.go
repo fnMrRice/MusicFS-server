@@ -92,6 +92,27 @@ func TestTrackCoverUsesDeclaredImageHostsAndKeepsMetadataIdentity(t *testing.T) 
 	}
 }
 
+func TestComposerAndAlbumNamesValidatedIndependently(t *testing.T) {
+	track := fixtureTrack()
+	track.Composers = []string{"Composer"}
+	track.AlbumNames = []string{"First album", "Second album"}
+	track.MetadataDigest = online.TrackDigest(track)
+	if err := online.ValidateTrack(fixturePolicy(), track); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []*[]string{&track.Composers, &track.AlbumNames} {
+		saved := *field
+		for _, invalid := range [][]string{{""}, {" Composer"}, {"invalid\nname"}, make([]string, 129)} {
+			*field = invalid
+			track.MetadataDigest = online.TrackDigest(track)
+			if online.ValidateTrack(fixturePolicy(), track) == nil {
+				t.Fatal("invalid credit or album names accepted")
+			}
+		}
+		*field = saved
+	}
+}
+
 func TestPlaylistDigestRetainsOrderedDuplicateOccurrences(t *testing.T) {
 	count := int64(3)
 	cover := "https://p1.music.126.net/image.jpg"

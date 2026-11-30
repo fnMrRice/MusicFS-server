@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -126,13 +127,16 @@ func TestSearchQQMappingAndPartialPage(t *testing.T) {
 }
 
 func TestMetadataBoundedAndDoesNotInferAudio(t *testing.T) {
-	c := scoped(t, online.Netease, response(`{"code":200,"songs":[{"id":42,"name":"Detail","ar":[],"al":{"name":"Album"},"dt":0,"h":{"br":999999},"v":42}],"privileges":[{"pl":999999,"freeTrialPrivilege":{"listenType":1}}]}`))
+	c := scoped(t, online.Netease, response(`{"code":200,"songs":[{"id":42,"name":"Detail","ar":[],"al":{"name":"Album","tns":["Translated album"]},"tns":["Translated song"],"dt":0,"h":{"br":999999},"v":42}],"privileges":[{"pl":999999,"freeTrialPrivilege":{"listenType":1}}]}`))
 	track, err := c.Metadata(context.Background(), "42")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if track.DurationMs != nil || track.PlaybackAvailability != "unknown" || track.SourceURL != "https://music.163.com/song?id=42" {
 		t.Fatalf("invented media facts: %+v", track)
+	}
+	if track.Album != "Album" || !slices.Equal(track.AlbumNames, []string{"Translated album"}) || len(track.Composers) != 0 {
+		t.Fatalf("unexpected album names or composer credits: %+v", track)
 	}
 	_, err = c.Metadata(context.Background(), "https://127.0.0.1/")
 	expectCode(t, err, "INVALID_ARGUMENT")

@@ -34,7 +34,7 @@ func TestPlaylistCatalogLinksMergeMembersOnceWithoutEcho(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				refs, err := store.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []string{"b"})
+				refs, err := store.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "b"}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -215,7 +215,7 @@ func TestPlaylistCatalogRecoveryAndAtomicFailure(t *testing.T) {
 	if _, err := s.CancelRemoteSync(ctx, "owner", p.JobID); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := s.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []string{"first"})
+	sources, err := s.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "first"}})
 	if err != nil {
 		t.Fatal(err)
 	}
