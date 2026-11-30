@@ -75,9 +75,10 @@ func TestScanPlanMigrationDiscardsOnlyUnplannedTaskCaches(t *testing.T) {
 	}
 	defer s.Close()
 	for query, want := range map[string]int{
-		"SELECT COUNT(*) FROM jobs":                                        0,
-		"SELECT COUNT(*) FROM idempotency WHERE substr(route,1,5)='scan/'": 0,
-		"SELECT COUNT(*) FROM idempotency":                                 2,
+		"SELECT COUNT(*) FROM jobs":                                                                                  0,
+		"SELECT COUNT(*) FROM idempotency WHERE substr(route,1,5)='scan/'":                                           0,
+		"SELECT COUNT(*) FROM idempotency WHERE route='playback/create'":                                             0,
+		"SELECT COUNT(*) FROM idempotency WHERE route='hash/track'":                                                  1,
 		"SELECT COUNT(*) FROM tracks WHERE id='track' AND path='中文 空格.mp3' AND document='{\"track\":true}'":          1,
 		"SELECT COUNT(*) FROM source_assets WHERE id='asset' AND current=1 AND document='{\"asset\":true}'":          1,
 		"SELECT COUNT(*) FROM asset_evidence WHERE id='proof' AND status='verified' AND document='{\"proof\":true}'": 1,
