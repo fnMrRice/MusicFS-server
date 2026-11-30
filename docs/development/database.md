@@ -46,7 +46,9 @@ SQLite 055 和 PostgreSQL 006 移除本地用户、登录会话与个人资料�
 
 另外 23 个视图用于来源观测、导入、封面与元数据刷新，以及发行线索、来源归属和专辑成员整合。查询详图只展开 `music_album_tracks`。完整定义见 [SQLite 迁移](../../plugins/database/sqlite/migrations/README.md)。
 
-迁移 [050](../../plugins/database/sqlite/migrations/050_music_cover_sources.sql) 增加 `music_sources(track_id,owner,id)` 索引。录音关联变更后，封面触发器使用曲目编号找到对应来源，再按原有规则选择封面。
+迁移 050 增加 `music_sources(track_id,owner,id)` 索引。录音关联变更后，封面触发器使用曲目编号找到对应来源，再按原有规则选择封面。[SQLite 迁移 011–050](../../plugins/database/sqlite/migrations/050_batch_011_050.sql)
+
+SQLite 060 和 PostgreSQL 011 为 `playlist_link_additions` 增加 `added_from`，保存歌曲加入关联歌单时的页面出处。平台确认新增成员并返回加入时间后，`playlist_remote_added_from` 按曲库、来源实例、平台账号、歌单、曲目和加入时间记录出处。在线歌单和本地绑定歌单快照均按本次观察到的成员时间读取该记录。[SQLite 060](../../plugins/database/sqlite/migrations/060_playlist_added_from.sql) · [PostgreSQL 011](../../plugins/database/postgres/schema/011_playlist_added_from.sql)
 
 ## 更新图示
 

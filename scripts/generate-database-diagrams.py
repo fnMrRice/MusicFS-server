@@ -73,6 +73,7 @@ work_packages 作品包副本
 personal_playlists 个人歌单
 playlist_links 关联平台歌单
 playlist_link_additions 待同步曲目
+playlist_remote_added_from 平台歌单成员的添加出处
 recommendation_pages 每日推荐与历史页
 music_playlist_entries 共享音乐条目
 personal_playlist_snapshots 个人歌单快照
