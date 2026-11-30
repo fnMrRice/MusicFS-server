@@ -42,6 +42,7 @@ type Task struct {
 	Status             string        `json:"status"`
 	Phase              string        `json:"phase"`
 	CancelRequested    bool          `json:"cancelRequested"`
+	Pausable           bool          `json:"pausable"`
 	Cancellable        bool          `json:"cancellable"`
 	Progress           Progress      `json:"progress"`
 	Result             Result        `json:"result"`
@@ -61,6 +62,7 @@ type Repository interface {
 	OperationRepository
 	ListRefreshTasks(context.Context, string, string, int) (Page, error)
 	GetRefreshTask(context.Context, string, string) (Task, error)
+	ControlRefreshTask(context.Context, string, string, string) (Task, error)
 	CancelRefreshTask(context.Context, string, string) (Task, error)
 	RefreshTaskMetadataJobs(context.Context, string, string) ([]string, error)
 	CompleteRefreshTaskCancellation(context.Context, string, string) error

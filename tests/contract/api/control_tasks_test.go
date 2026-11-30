@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
 
 	"github.com/coder/websocket"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
 
@@ -17,11 +19,15 @@ type observedQueue struct {
 	taskHTTPService
 	reads          atomic.Int32
 	oldJobFinished atomic.Bool
+	oldJobDeleted  atomic.Bool
 }
 
 func (s *observedQueue) List(ctx context.Context, owner, cursor string, limit int) (tasks.Page, error) {
 	s.reads.Add(1)
 	page, err := s.taskHTTPService.List(ctx, owner, cursor, limit)
+	if s.oldJobDeleted.Load() {
+		page.Items = slices.DeleteFunc(page.Items, func(task tasks.Task) bool { return task.ID == "job-50" })
+	}
 	if s.oldJobFinished.Load() {
 		page.ActiveCount--
 	}
@@ -33,6 +39,9 @@ func (s *observedQueue) List(ctx context.Context, owner, cursor string, limit in
 }
 
 func (s *observedQueue) Get(ctx context.Context, owner, id string) (tasks.Task, error) {
+	if id == "job-50" && s.oldJobDeleted.Load() {
+		return tasks.Task{}, domain.Fail("NOT_FOUND", "Task not found")
+	}
 	task, err := s.taskHTTPService.Get(ctx, owner, id)
 	if err == nil && id == "job-50" && s.oldJobFinished.Load() {
 		task.Status, task.Phase = "succeeded", "finished"
@@ -95,6 +104,10 @@ func TestControlTaskSubscriptionPushesPageCountAndHistoricalChanges(t *testing.T
 	s.NotifyRefreshTask("listener", "job-50")
 	check(listener, "listener-mine", false, 50, "job-50")
 	check(admin, "admin-all", false, 50, "job-50")
+	queue.oldJobDeleted.Store(true)
+	s.NotifyTask("admin", "job-50")
+	check(listener, "listener-mine", true, 50)
+	check(admin, "admin-all", true, 50)
 	for i := range 201 {
 		s.NotifyRefreshTask("listener", fmt.Sprintf("burst-%d", i))
 	}

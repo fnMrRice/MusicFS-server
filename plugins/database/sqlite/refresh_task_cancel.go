@@ -17,7 +17,7 @@ func (s *Store) CancelRefreshTask(ctx context.Context, owner, id string) (tasks.
 	}
 	defer tx.Rollback()
 	if strings.HasPrefix(id, operationPrefix) {
-		return cancelQueuedOperation(ctx, tx, owner, id)
+		return cancelOperation(ctx, tx, owner, id)
 	}
 	j, err := refreshJob(ctx, tx, owner, id)
 	if err != nil {
@@ -34,6 +34,9 @@ func (s *Store) CancelRefreshTask(ctx context.Context, owner, id string) (tasks.
 		completed = now
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO refresh_task_cancellations(job_id,requested_at,completed_at) VALUES(?,?,?)", id, now, completed); err != nil {
+		return task, err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE jobs SET queue_control='' WHERE id=? AND queue_control='pause'", id); err != nil {
 		return task, err
 	}
 	failure, _ := json.Marshal(domain.Error{Code: "CANCELED", Message: "Refresh task cancelled"})

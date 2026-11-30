@@ -23,8 +23,28 @@ func libraryTaskExecutor(store storage.Backend, scrapers *onlinescrape.Service) 
 				return tasks.Progress{Total: batch.Total, Completed: batch.Processed},
 					tasks.Result{Updated: batch.Saved, Retained: batch.Skipped, NotFound: batch.NotFound, Failed: batch.Failed}
 			}
-			batch, err := scrapers.AutoScrapeAlbums(ctx, store, op.Task.OwnerID, input.ProviderInstanceID, input.Q,
-				func(batch onlinescrape.AlbumBatchProgress) error { return report(counts(batch)) })
+			albums := op.Albums
+			if albums == nil {
+				var err error
+				albums, err = onlinescrape.CollectBatchAlbums(ctx, store, op.Task.OwnerID, input.ProviderInstanceID, input.Q)
+				if err == nil {
+					err = store.SaveAlbumPlan(ctx, op.Task.ID, albums)
+				}
+				if err != nil {
+					return op.Task.Progress, op.Task.Result, err
+				}
+			}
+			prev := op.Task.Result
+			checkpoint := onlinescrape.AlbumBatchProgress{Processed: op.Task.Progress.Completed, Saved: prev.Updated, Skipped: prev.Retained, NotFound: prev.NotFound, Failed: prev.Failed}
+			var firstFailure error
+			if op.Task.Error != nil {
+				firstFailure = op.Task.Error
+			}
+			batch, err := scrapers.RunAlbumBatch(ctx, store, op.Task.OwnerID, input.ProviderInstanceID, albums, checkpoint, firstFailure,
+				func(batch onlinescrape.AlbumBatchProgress, failure error) error {
+					p, r := counts(batch)
+					return report(p, r, failure)
+				})
 			progress, result := counts(batch)
 			return progress, result, err
 		case tasks.BulkMerge:

@@ -56,7 +56,14 @@ func (s *Store) RecoverOperations(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE library_operations SET state='failed',failure=?,updated_at=? WHERE state='running'", string(failure), now); err != nil {
+	// 优先兑现关机前已确认的用户意图，暂停保留计划和上一条完整检查点。
+	if _, err = tx.ExecContext(ctx, `UPDATE library_operations SET state='queued',updated_at=? WHERE state='running' AND queue_control='pause'`, now); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE library_operations SET state='cancelled',queue_control='',album_plan=NULL,updated_at=? WHERE state='running' AND queue_control='cancel'`, now); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE library_operations SET state='failed',album_plan=NULL,failure=?,updated_at=? WHERE state='running'", string(failure), now); err != nil {
 		return err
 	}
 	return tx.Commit()

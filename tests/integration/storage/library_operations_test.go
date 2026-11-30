@@ -66,12 +66,12 @@ func checkMixedLibraryOperationQueue(t *testing.T, store storage.Backend) {
 	}
 	for _, want := range []string{album.ID, foreign.ID} {
 		op, err := store.ClaimOperation(ctx)
-		if err != nil || op == nil || op.Task.ID != want || op.Task.Phase != "scraping" || op.Task.Cancellable {
+		if err != nil || op == nil || op.Task.ID != want || op.Task.Phase != "scraping" || !op.Task.Cancellable || !op.Task.Pausable {
 			t.Fatal("wrong queued operation claimed", op, err)
 		}
 		unchanged, err := store.CancelRefreshTask(ctx, "", want)
-		if err != nil || unchanged.Status != "running" || unchanged.CancelRequested {
-			t.Fatal("running operation was cancelled", unchanged, err)
+		if err != nil || unchanged.Status != "cancelling" || !unchanged.CancelRequested {
+			t.Fatal("running operation did not accept cancellation", unchanged, err)
 		}
 	}
 	if op, err := store.ClaimOperation(ctx); err != nil || op != nil {
@@ -101,7 +101,7 @@ func TestLibraryOperationRecoveryRetainsProgressAndCommittedMerge(t *testing.T) 
 		t.Fatal(result, err)
 	}
 	p, r := tasks.Progress{Completed: 1, Total: 2}, tasks.Result{Updated: 1}
-	if err := store.UpdateOperation(ctx, album.ID, p, r); err != nil {
+	if _, err := store.CheckpointOperation(ctx, album.ID, p, r, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.RecoverOperations(ctx); err != nil {

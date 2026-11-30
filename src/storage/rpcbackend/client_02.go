@@ -5,7 +5,6 @@ package rpcbackend
 import (
 	"context"
 	"encoding/json"
-	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
@@ -13,14 +12,23 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
-	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
 
+func (c *Client) ContentObject(a0 context.Context, a1 string, a2 string) (r0 mediastore.ContentObject, err error) {
+	err = c.Invoke(a0, "ContentObject", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) ContentSelection(a0 context.Context, a1 string, a2 string) (r0 mediastore.Selection, err error) {
 	err = c.Invoke(a0, "ContentSelection", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) ControlRefreshTask(a0 context.Context, a1 string, a2 string, a3 string) (r0 tasks.Task, err error) {
+	err = c.Invoke(a0, "ControlRefreshTask", []any{a1, a2, a3}, []any{&r0})
 	return r0, err
 }
 
@@ -127,14 +135,4 @@ func (c *Client) EnsurePlaylistTrackSources(a0 context.Context, a1 string, a2 st
 func (c *Client) ExpandSourceAlbum(a0 context.Context, a1 string, a2 string, a3 int64) (r0 albums.Expansion, err error) {
 	err = c.Invoke(a0, "ExpandSourceAlbum", []any{a1, a2, a3}, []any{&r0})
 	return r0, err
-}
-
-func (c *Client) FailFingerprint(a0 context.Context, a1 identification.FingerprintJob, a2 string) (err error) {
-	err = c.Invoke(a0, "FailFingerprint", []any{a1, a2}, []any{})
-	return err
-}
-
-func (c *Client) FailRemoteSync(a0 context.Context, a1 playlists.SyncJob, a2 *fault.Error) (err error) {
-	err = c.Invoke(a0, "FailRemoteSync", []any{a1, a2}, []any{})
-	return err
 }

@@ -13,7 +13,7 @@ import (
 )
 
 func refreshJob(ctx context.Context, tx *sql.Tx, owner, id string) (jobs.Job, error) {
-	j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id=? AND (?='' OR owner=?) AND json_extract(plan,'$.refreshMetadata')=1", id, owner, owner))
+	j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE id=? AND (?='' OR owner=?) AND queue_control<>'deleted' AND json_extract(plan,'$.refreshMetadata')=1", id, owner, owner))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = domain.Fail("NOT_FOUND", "Refresh task not found")
 	}
@@ -42,12 +42,16 @@ func refreshTask(ctx context.Context, tx *sql.Tx, j jobs.Job) (tasks.Task, error
 	case "cancelled":
 		task.Status, task.Phase, task.Cancellable = "cancelled", "finished", false
 	}
-	var requested string
-	var completed sql.NullString
-	err := tx.QueryRowContext(ctx, "SELECT requested_at,completed_at FROM refresh_task_cancellations WHERE job_id=?", j.ID).Scan(&requested, &completed)
-	if err == nil {
+	var requested, completed sql.NullString
+	var paused, draining bool
+	err := tx.QueryRowContext(ctx, `SELECT j.queue_control='pause', j.queue_control='pause' AND (`+refreshInFlightSQL+`), c.requested_at,c.completed_at
+ FROM jobs j LEFT JOIN refresh_task_cancellations c ON c.job_id=j.id WHERE j.id=?`, j.ID).Scan(&paused, &draining, &requested, &completed)
+	if err != nil {
+		return task, err
+	}
+	if requested.Valid {
 		task.CancelRequested, task.Cancellable, task.Status, task.Phase = true, false, "cancelling", "finished"
-		stamp := requested
+		stamp := requested.String
 		if completed.Valid {
 			task.Status, stamp = "cancelled", completed.String
 		}
@@ -55,8 +59,14 @@ func refreshTask(ctx context.Context, tx *sql.Tx, j jobs.Job) (tasks.Task, error
 			task.UpdatedAt = updated
 		}
 		task.Error = &domain.Error{Code: "CANCELED", Message: "Refresh task cancelled"}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return task, err
+	} else if task.Cancellable {
+		task.Pausable = !paused
+		if paused {
+			task.Status = "paused"
+			if draining {
+				task.Status = "pausing"
+			}
+		}
 	}
 	return task, nil
 }
@@ -94,15 +104,18 @@ func (s *Store) ListRefreshTasks(ctx context.Context, owner, cursor string, limi
 	defer tx.Rollback()
 	var cursorTime string
 	if cursor != "" {
-		cursorTask, err := readLibraryTask(ctx, tx, owner, cursor)
-		if err != nil {
+		err := tx.QueryRowContext(ctx, `SELECT created_at FROM jobs WHERE id=? AND (?='' OR owner=?) AND json_extract(plan,'$.refreshMetadata')=1
+ UNION ALL SELECT created_at FROM library_operations WHERE id=? AND (?='' OR owner=?)`, cursor, owner, owner, cursor, owner, owner).Scan(&cursorTime)
+		if errors.Is(err, sql.ErrNoRows) {
 			return page, domain.Fail("INVALID_ARGUMENT", "Invalid task cursor")
 		}
-		cursorTime = cursorTask.CreatedAt.Format(time.RFC3339Nano)
+		if err != nil {
+			return page, err
+		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM (
- SELECT id,owner,created_at FROM jobs WHERE json_extract(plan,'$.refreshMetadata')=1
- UNION ALL SELECT id,owner,created_at FROM library_operations
+ SELECT id,owner,created_at FROM jobs WHERE queue_control!='deleted' AND json_extract(plan,'$.refreshMetadata')=1
+ UNION ALL SELECT id,owner,created_at FROM library_operations WHERE queue_control!='deleted'
  ) AS all_tasks WHERE (?='' OR owner=?) AND (?='' OR rtrim(created_at,'Z')<rtrim(?,'Z') OR (created_at=? AND id<?))
  ORDER BY rtrim(created_at,'Z') DESC,id DESC LIMIT ?`, owner, owner, cursor, cursorTime, cursorTime, cursor, limit+1)
 	if err != nil {
@@ -134,8 +147,8 @@ func (s *Store) ListRefreshTasks(ctx context.Context, owner, cursor string, limi
 		}
 		page.Items = append(page.Items, task)
 	}
-	err = tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM library_operations WHERE (?='' OR owner=?) AND state IN ('queued','running')) + COUNT(*) FROM jobs j LEFT JOIN refresh_task_cancellations c ON c.job_id=j.id
- WHERE json_extract(j.plan,'$.refreshMetadata')=1 AND (?='' OR j.owner=?) AND
+	err = tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM library_operations WHERE (?='' OR owner=?) AND (state='running' OR (state='queued' AND queue_control=''))) + COUNT(*) FROM jobs j LEFT JOIN refresh_task_cancellations c ON c.job_id=j.id
+ WHERE json_extract(j.plan,'$.refreshMetadata')=1 AND (?='' OR j.owner=?) AND (j.queue_control='' OR (j.queue_control='pause' AND (`+refreshInFlightSQL+`))) AND
  ((c.job_id IS NOT NULL AND c.completed_at IS NULL) OR (c.job_id IS NULL AND
  (j.state IN ('queued','retry_wait','running') OR (j.state='succeeded' AND EXISTS(SELECT 1 FROM metadata_automation a WHERE a.scan_job_id=j.id AND a.owner=j.owner AND a.scan_generation=j.generation AND a.plan_digest=j.plan_digest AND a.reason='refreshMetadata' AND a.state IN ('queued','preparing','running'))))))`, owner, owner, owner, owner).Scan(&page.ActiveCount)
 	return page, err

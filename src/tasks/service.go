@@ -18,6 +18,7 @@ type Names func(string, string, []string) (string, []Root)
 type Service struct {
 	// OnChanged 在注册服务前设置，通知持久化的取消请求及其收尾结果。
 	OnChanged func(owner, taskID string)
+	OnResumed func()
 
 	repo     Repository
 	scans    ScanInterrupter
@@ -57,7 +58,7 @@ func (s *Service) Cancel(ctx context.Context, owner, id string) (Task, error) {
 	if task.CancelRequested && s.OnChanged != nil {
 		s.OnChanged(task.OwnerID, task.ID)
 	}
-	if task.Status == "cancelling" {
+	if task.Status == "cancelling" && task.Kind != AlbumAutoScrape {
 		s.mu.Lock()
 		if !s.pending[task.ID] && s.ctx.Err() == nil {
 			s.pending[task.ID] = true
@@ -68,6 +69,35 @@ func (s *Service) Cancel(ctx context.Context, owner, id string) (Task, error) {
 	}
 	s.describe(&task)
 	return task, nil
+}
+
+func (s *Service) Pause(ctx context.Context, owner, id string) (Task, error) {
+	return s.control(ctx, owner, id, "pause")
+}
+
+func (s *Service) Resume(ctx context.Context, owner, id string) (Task, error) {
+	task, err := s.control(ctx, owner, id, "resume")
+	// 数据库可能已经提交而请求连接断开；唤醒后以持久队列为准。
+	if s.OnResumed != nil {
+		s.OnResumed()
+	}
+	return task, err
+}
+
+func (s *Service) Delete(ctx context.Context, owner, id string) error {
+	_, err := s.control(ctx, owner, id, "delete")
+	return err
+}
+
+func (s *Service) control(ctx context.Context, owner, id, action string) (Task, error) {
+	task, err := s.repo.ControlRefreshTask(ctx, owner, id, action)
+	if err == nil {
+		if s.OnChanged != nil {
+			s.OnChanged(task.OwnerID, task.ID)
+		}
+		s.describe(&task)
+	}
+	return task, err
 }
 
 // 取消先在事务中撤销发布能力，再等待实际使用资源的协程退出。

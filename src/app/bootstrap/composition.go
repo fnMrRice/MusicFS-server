@@ -337,6 +337,7 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	cleanup = func() { downloads.Close(); beforeDownloads() }
 	matchingAutomation.Start(ctx)
 	operations := tasks.NewOperationQueue(store, libraryTaskExecutor(store, scrapers), handler.NotifyTask)
+	taskService.OnResumed = operations.Wake
 	if err := operations.Start(ctx); err != nil {
 		cleanup()
 		return nil, nil, err

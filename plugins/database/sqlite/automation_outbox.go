@@ -56,7 +56,7 @@ func (s *Store) NextAutomation(ctx context.Context) (enrichment.AutomationWork, 
 	if err != nil {
 		return enrichment.AutomationWork{}, err
 	}
-	return readAutomation(s.DB.QueryRowContext(ctx, `SELECT `+automationColumns+` FROM metadata_automation a JOIN jobs j ON j.id=a.scan_job_id AND j.owner=a.owner WHERE a.state IN ('queued','preparing','running') AND j.state='succeeded' AND j.generation=a.scan_generation AND j.plan_digest=a.plan_digest ORDER BY CASE a.state WHEN 'running' THEN 0 WHEN 'preparing' THEN 1 ELSE 2 END,a.created_at,a.id LIMIT 1`))
+	return readAutomation(s.DB.QueryRowContext(ctx, `SELECT `+automationColumns+` FROM metadata_automation a JOIN jobs j ON j.id=a.scan_job_id AND j.owner=a.owner WHERE a.state IN ('queued','preparing','running') AND (a.state<>'queued' OR j.queue_control='') AND j.state='succeeded' AND j.generation=a.scan_generation AND j.plan_digest=a.plan_digest ORDER BY CASE a.state WHEN 'running' THEN 0 WHEN 'preparing' THEN 1 ELSE 2 END,a.created_at,a.id LIMIT 1`))
 }
 
 func (s *Store) PrepareAutomation(ctx context.Context, id string, p enrichment.AutomaticPolicy) error {
@@ -68,8 +68,25 @@ func (s *Store) PrepareAutomation(ctx context.Context, id string, p enrichment.A
 	if err != nil {
 		return err
 	}
-	_, err = s.DB.ExecContext(ctx, "UPDATE metadata_automation SET policy=?,state='preparing' WHERE id=? AND state='queued' AND policy IS NULL", raw, id)
-	return err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// 选出工作项后用户仍可暂停。领取时再次核对，已领取的项继续收尾。
+	var held bool
+	err = tx.QueryRowContext(ctx, `SELECT a.state='queued' AND j.queue_control='pause'
+ FROM metadata_automation a JOIN jobs j ON j.id=a.scan_job_id WHERE a.id=?`, id).Scan(&held)
+	if err != nil {
+		return err
+	}
+	if held {
+		return sql.ErrNoRows
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE metadata_automation SET policy=?,state='preparing' WHERE id=? AND state='queued' AND policy IS NULL", raw, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) AttachAutomationJob(ctx context.Context, id, jobID string) error {

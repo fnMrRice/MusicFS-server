@@ -13,11 +13,19 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
+
+func (c *Client) FailFingerprint(a0 context.Context, a1 identification.FingerprintJob, a2 string) (err error) {
+	err = c.Invoke(a0, "FailFingerprint", []any{a1, a2}, []any{})
+	return err
+}
+
+func (c *Client) FailRemoteSync(a0 context.Context, a1 playlists.SyncJob, a2 *fault.Error) (err error) {
+	err = c.Invoke(a0, "FailRemoteSync", []any{a1, a2}, []any{})
+	return err
+}
 
 func (c *Client) FindConfigOperation(a0 context.Context, a1 string, a2 string) (r0 config.Operation, r1 bool, err error) {
 	err = c.Invoke(a0, "FindConfigOperation", []any{a1, a2}, []any{&r0, &r1})
@@ -126,15 +134,5 @@ func (c *Client) GetJob(a0 context.Context, a1 string, a2 string) (r0 jobs.Job, 
 
 func (c *Client) GetLink(a0 context.Context, a1 string, a2 string) (r0 matching.Link, err error) {
 	err = c.Invoke(a0, "GetLink", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) GetPluginOperation(a0 context.Context, a1 string, a2 string) (r0 plugincontrol.Operation, err error) {
-	err = c.Invoke(a0, "GetPluginOperation", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) GetPluginSettings(a0 context.Context, a1 string, a2 string) (r0 settings.Record, err error) {
-	err = c.Invoke(a0, "GetPluginSettings", []any{a1, a2}, []any{&r0})
 	return r0, err
 }

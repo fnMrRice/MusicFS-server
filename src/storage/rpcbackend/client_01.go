@@ -4,6 +4,7 @@ package rpcbackend
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
@@ -70,6 +71,11 @@ func (c *Client) CheckWriteback(a0 context.Context, a1 string, a2 string, a3 wri
 	return r0, err
 }
 
+func (c *Client) CheckpointOperation(a0 context.Context, a1 string, a2 tasks.Progress, a3 tasks.Result, a4 *fault.Error) (r0 string, err error) {
+	err = c.Invoke(a0, "CheckpointOperation", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) Claim(a0 context.Context) (r0 jobs.Job, err error) {
 	err = c.Invoke(a0, "Claim", []any{}, []any{&r0})
 	return r0, err
@@ -133,9 +139,4 @@ func (c *Client) CompleteRefreshTaskCancellation(a0 context.Context, a1 string, 
 func (c *Client) ConfirmContentHistory(a0 context.Context, a1 string, a2 string, a3 string) (err error) {
 	err = c.Invoke(a0, "ConfirmContentHistory", []any{a1, a2, a3}, []any{})
 	return err
-}
-
-func (c *Client) ContentObject(a0 context.Context, a1 string, a2 string) (r0 mediastore.ContentObject, err error) {
-	err = c.Invoke(a0, "ContentObject", []any{a1, a2}, []any{&r0})
-	return r0, err
 }

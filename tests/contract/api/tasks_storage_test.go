@@ -12,7 +12,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
-func TestTaskQueueHTTPReadsPersistedRefreshesAndCancelsQueuedTask(t *testing.T) {
+func TestTaskQueueHTTPControlsPersistedRefresh(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
 	cookie := login(t, server)
 	service := tasks.New(store, nil, nil, nil)
@@ -27,21 +27,20 @@ func TestTaskQueueHTTPReadsPersistedRefreshesAndCancelsQueuedTask(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(method, path, body string) *httptest.ResponseRecorder {
+	request := func(method, path, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Origin", origin)
 		w := httptest.NewRecorder()
 		server.ServeHTTP(w, r)
-		if w.Code != 200 {
-			t.Fatalf("HTTP %d: %s", w.Code, w.Body.String())
+		if w.Code != status {
+			t.Fatalf("%s %s: HTTP %d: %s", method, path, w.Code, w.Body.String())
 		}
 		return w
 	}
-	w := request(http.MethodGet, "/api/v1/tasks", "")
+	w := request(http.MethodGet, "/api/v1/tasks", "", 200)
 	testkit.ValidateHTTP(t, "TaskPage", w.Body.Bytes())
 	var page tasks.Page
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
@@ -50,22 +49,29 @@ func TestTaskQueueHTTPReadsPersistedRefreshesAndCancelsQueuedTask(t *testing.T) 
 	if len(page.Items) != 1 || page.Items[0].ID != job.ID || page.ActiveCount != 1 {
 		t.Fatal("queue included automatic scan or omitted refresh", page)
 	}
-	for range 2 {
-		w = request(http.MethodPost, "/api/v1/tasks/"+job.ID+"/cancel", "{}")
+	path := "/api/v1/tasks/" + job.ID
+	request(http.MethodDelete, path, "", 409)
+	for _, tc := range []struct{ action, status string }{
+		{"pause", "paused"}, {"pause", "paused"}, {"resume", "queued"}, {"pause", "paused"},
+		{"cancel", "cancelled"}, {"cancel", "cancelled"},
+	} {
+		w = request(http.MethodPost, path+"/"+tc.action, "{}", 200)
 		testkit.ValidateHTTP(t, "Task", w.Body.Bytes())
 		var task tasks.Task
 		if err := json.Unmarshal(w.Body.Bytes(), &task); err != nil {
 			t.Fatal(err)
 		}
-		if task.Status != "cancelled" || !task.CancelRequested || task.Cancellable {
-			t.Fatal("queued cancellation was not durable and idempotent", task)
+		if task.Status != tc.status || task.ID != job.ID || task.CancelRequested != (tc.status == "cancelled") {
+			t.Fatalf("unexpected task after %s: %+v", tc.action, task)
 		}
 	}
-	w = request(http.MethodGet, "/api/v1/tasks", "")
+	request(http.MethodDelete, path, "", 204)
+	request(http.MethodGet, path, "", 404)
+	w = request(http.MethodGet, "/api/v1/tasks", "", 200)
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
 	}
-	if page.ActiveCount != 0 {
-		t.Fatal("cancelled task remained active", page)
+	if len(page.Items) != 0 || page.ActiveCount != 0 {
+		t.Fatal("deleted task remained in queue", page)
 	}
 }

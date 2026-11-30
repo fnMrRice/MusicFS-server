@@ -21,7 +21,7 @@ func (s *Store) Claim(ctx context.Context) (jobs.Job, error) {
 	}
 	defer tx.Rollback()
 	now := time.Now().UTC()
-	j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE (state='queued' OR (state='retry_wait' AND julianday(next_attempt_at)<=julianday(?))) AND attempt_count<max_attempts AND NOT EXISTS(SELECT 1 FROM provider_scan_leases l WHERE l.owner=jobs.owner AND l.provider=jobs.target AND l.active_job_id IS NOT NULL) ORDER BY created_at,id LIMIT 1", now.Format(time.RFC3339Nano)))
+	j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM jobs WHERE queue_control='' AND (state='queued' OR (state='retry_wait' AND julianday(next_attempt_at)<=julianday(?))) AND attempt_count<max_attempts AND NOT EXISTS(SELECT 1 FROM provider_scan_leases l WHERE l.owner=jobs.owner AND l.provider=jobs.target AND l.active_job_id IS NOT NULL) ORDER BY created_at,id LIMIT 1", now.Format(time.RFC3339Nano)))
 	if err != nil {
 		return j, err
 	}

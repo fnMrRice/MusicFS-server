@@ -20,20 +20,31 @@ type AlbumScrapeRequest struct {
 	Q                  string `json:"q,omitempty"`
 }
 
+// AlbumRevision 固定批量刮削开始时的专辑身份与修订。
+type AlbumRevision struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+}
+
 type Operation struct {
 	Task    Task
 	Payload json.RawMessage
+	Albums  []AlbumRevision
 }
 
 type OperationRepository interface {
 	EnqueueOperation(context.Context, string, string, string, json.RawMessage) (Task, error)
 	ClaimOperation(context.Context) (*Operation, error)
-	UpdateOperation(context.Context, string, Progress, Result) error
+	SaveAlbumPlan(context.Context, string, []AlbumRevision) error
+	CheckpointOperation(context.Context, string, Progress, Result, *domain.Error) (string, error)
 	FinishOperation(context.Context, string, string, Progress, Result, *domain.Error) error
 	RecoverOperations(context.Context) error
 }
 
-type ReportProgress func(Progress, Result) error
+type ReportProgress func(Progress, Result, error) error
+
+var errYield = errors.New("operation yielded at checkpoint")
+
 type ExecuteOperation func(context.Context, Operation, ReportProgress) (Progress, Result, error)
 
 // OperationQueue 串行领取持久化的曲库操作；HTTP 请求结束不影响执行。
@@ -70,14 +81,18 @@ func (q *OperationQueue) Close() {
 func (q *OperationQueue) Enqueue(ctx context.Context, owner, kind, key string, payload json.RawMessage) (Task, error) {
 	task, err := q.repo.EnqueueOperation(ctx, owner, kind, key, payload)
 	// 提交后请求可能恰好断开，仍唤醒执行器检查队列。
-	select {
-	case q.wake <- struct{}{}:
-	default:
-	}
+	q.Wake()
 	if err == nil {
 		q.changed(owner, task.ID)
 	}
 	return task, err
+}
+
+func (q *OperationQueue) Wake() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
 }
 
 func (q *OperationQueue) work(ctx context.Context) {
@@ -104,20 +119,28 @@ func (q *OperationQueue) work(ctx context.Context) {
 }
 
 func (q *OperationQueue) run(ctx context.Context, op Operation) {
-	progress, result, err := q.execute(ctx, op, func(p Progress, r Result) error {
-		if err := q.repo.UpdateOperation(ctx, op.Task.ID, p, r); err != nil {
-			return err
+	progress, result, err := q.execute(ctx, op, func(p Progress, r Result, firstFailure error) error {
+		for ctx.Err() == nil {
+			status, err := q.repo.CheckpointOperation(ctx, op.Task.ID, p, r, operationError(firstFailure))
+			if err == nil {
+				q.changed(op.Task.OwnerID, op.Task.ID)
+				if status != "running" {
+					return errYield
+				}
+				return nil
+			}
+			slog.WarnContext(ctx, "Could not record library task progress", "taskId", op.Task.ID, "error", err)
+			waitForRetry(ctx)
 		}
-		q.changed(op.Task.OwnerID, op.Task.ID)
-		return nil
+		return ctx.Err()
 	})
+	if errors.Is(err, errYield) {
+		return
+	}
 	status := "succeeded"
-	var failure *domain.Error
-	if err != nil {
+	failure := operationError(err)
+	if failure != nil {
 		status = "failed"
-		if !errors.As(err, &failure) {
-			failure = &domain.Error{Code: "TEMPORARY_FAILURE", Message: "Could not complete the library task"}
-		}
 	}
 	// 重试保存终态时不再执行业务操作。
 	for ctx.Err() == nil {
@@ -129,6 +152,17 @@ func (q *OperationQueue) run(ctx context.Context, op Operation) {
 		}
 		waitForRetry(ctx)
 	}
+}
+
+func operationError(err error) *domain.Error {
+	if err == nil {
+		return nil
+	}
+	var failure *domain.Error
+	if errors.As(err, &failure) {
+		return failure
+	}
+	return &domain.Error{Code: "TEMPORARY_FAILURE", Message: "Could not complete the library task"}
 }
 
 func waitForRetry(ctx context.Context) {

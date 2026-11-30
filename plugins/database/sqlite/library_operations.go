@@ -13,19 +13,30 @@ import (
 )
 
 const operationPrefix = "op-"
-const operationColumns = "id,owner,kind,payload,state,progress,result,failure,created_at,updated_at"
+const operationColumns = "id,owner,kind,payload,state,progress,result,failure,created_at,updated_at,queue_control"
 
-func readOperation(row rowScanner) (tasks.Operation, error) {
+func readOperation(row rowScanner, withPlan bool) (tasks.Operation, error) {
 	var op tasks.Operation
 	t := &op.Task
 	var payload, progress, result, failure []byte
-	var created, updated string
-	if err := row.Scan(&t.ID, &t.OwnerID, &t.Kind, &payload, &t.Status, &progress, &result, &failure, &created, &updated); err != nil {
+	var created, updated, control string
+	var plan []byte
+	fields := []any{&t.ID, &t.OwnerID, &t.Kind, &payload, &t.Status, &progress, &result, &failure, &created, &updated, &control}
+	if withPlan {
+		fields = append(fields, &plan)
+	}
+	if err := row.Scan(fields...); err != nil {
 		return op, err
+	}
+	if len(plan) > 0 {
+		if err := json.Unmarshal(plan, &op.Albums); err != nil {
+			return op, err
+		}
 	}
 	op.Payload = payload
 	t.RootIDs, t.Roots = []string{}, []tasks.Root{}
-	t.Cancellable, t.CancelRequested = t.Status == "queued", t.Status == "cancelled"
+	t.Cancellable, t.CancelRequested = t.Status == "queued" || (t.Status == "running" && t.Kind == tasks.AlbumAutoScrape), t.Status == "cancelled"
+	t.Pausable = t.Cancellable
 	switch t.Status {
 	case "queued":
 		t.Phase = "queued"
@@ -36,6 +47,24 @@ func readOperation(row rowScanner) (tasks.Operation, error) {
 		}
 	default:
 		t.Phase = "finished"
+	}
+	switch control {
+	case "deleted":
+		return op, domain.Fail("NOT_FOUND", "Task was deleted")
+	case "pause":
+		t.Pausable = false
+		if t.Status == "running" {
+			t.Status = "pausing"
+		} else if t.Status == "queued" {
+			t.Status = "paused"
+		}
+	case "cancel":
+		if t.Status == "running" {
+			t.Status = "cancelling"
+			t.Cancellable = false
+			t.Pausable = false
+			t.CancelRequested = true
+		}
 	}
 	if err := json.Unmarshal(progress, &t.Progress); err != nil {
 		return op, err
@@ -57,7 +86,7 @@ func readOperation(row rowScanner) (tasks.Operation, error) {
 }
 
 func getOperation(ctx context.Context, tx *sql.Tx, owner, id string) (tasks.Operation, error) {
-	op, err := readOperation(tx.QueryRowContext(ctx, "SELECT "+operationColumns+" FROM library_operations WHERE id=? AND (?='' OR owner=?)", id, owner, owner))
+	op, err := readOperation(tx.QueryRowContext(ctx, "SELECT "+operationColumns+" FROM library_operations WHERE id=? AND (?='' OR owner=?) AND queue_control!='deleted'", id, owner, owner), false)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = domain.Fail("NOT_FOUND", "Task not found")
 	}
@@ -79,7 +108,7 @@ func (s *Store) EnqueueOperation(ctx context.Context, owner, kind, key string, p
 	if err != nil {
 		return tasks.Task{}, err
 	}
-	op, err := readOperation(tx.QueryRowContext(ctx, "SELECT "+operationColumns+" FROM library_operations WHERE owner=? AND kind=? AND request_key=?", owner, kind, key))
+	op, err := readOperation(tx.QueryRowContext(ctx, "SELECT "+operationColumns+" FROM library_operations WHERE owner=? AND kind=? AND request_key=?", owner, kind, key), false)
 	if err != nil {
 		return tasks.Task{}, err
 	}
@@ -92,9 +121,9 @@ func (s *Store) EnqueueOperation(ctx context.Context, owner, kind, key string, p
 func (s *Store) ClaimOperation(ctx context.Context) (*tasks.Operation, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	row := s.DB.QueryRowContext(ctx, `UPDATE library_operations SET state='running',updated_at=?
- WHERE id=(SELECT id FROM library_operations WHERE state='queued' ORDER BY rtrim(created_at,'Z'),id LIMIT 1)
- AND state='queued' RETURNING `+operationColumns, now)
-	op, err := readOperation(row)
+ WHERE id=(SELECT id FROM library_operations WHERE state='queued' AND queue_control='' ORDER BY rtrim(created_at,'Z'),id LIMIT 1)
+ AND state='queued' AND queue_control='' RETURNING `+operationColumns+",album_plan", now)
+	op, err := readOperation(row, true)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -104,18 +133,20 @@ func (s *Store) ClaimOperation(ctx context.Context) (*tasks.Operation, error) {
 	return &op, nil
 }
 
-func (s *Store) UpdateOperation(ctx context.Context, id string, progress tasks.Progress, result tasks.Result) error {
-	return s.writeOperation(ctx, id, "running", progress, result, nil)
+func (s *Store) SaveAlbumPlan(ctx context.Context, id string, albums []tasks.AlbumRevision) error {
+	raw, err := json.Marshal(albums)
+	if err != nil {
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, "UPDATE library_operations SET album_plan=? WHERE id=? AND state='running' AND album_plan IS NULL", string(raw), id)
+	return err
 }
 
 func (s *Store) FinishOperation(ctx context.Context, id, status string, progress tasks.Progress, result tasks.Result, failure *domain.Error) error {
 	if (status != "failed" && status != "succeeded") || (status == "failed") != (failure != nil) {
 		return domain.Fail("INVALID_ARGUMENT", "Invalid terminal operation state")
 	}
-	return s.writeOperation(ctx, id, status, progress, result, failure)
-}
 
-func (s *Store) writeOperation(ctx context.Context, id, status string, progress tasks.Progress, result tasks.Result, failure *domain.Error) error {
 	p, err := json.Marshal(progress)
 	if err != nil {
 		return err
@@ -129,7 +160,7 @@ func (s *Store) writeOperation(ctx context.Context, id, status string, progress 
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	res, err := s.DB.ExecContext(ctx, `UPDATE library_operations SET state=?,progress=?,result=?,failure=?,updated_at=? WHERE id=? AND state='running'`, status, string(p), string(r), string(f), now, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE library_operations SET state=CASE WHEN queue_control='cancel' THEN 'cancelled' ELSE ? END,progress=?,result=?,failure=?,updated_at=?,queue_control='',album_plan=NULL WHERE id=? AND state='running'`, status, string(p), string(r), string(f), now, id)
 	if err != nil {
 		return err
 	}
@@ -138,23 +169,20 @@ func (s *Store) writeOperation(ctx context.Context, id, status string, progress 
 		return err
 	}
 	// 终态写入可能已提交但 RPC 回应丢失；相同结果的重放不再修改时间。
-	if status != "running" {
-		var count int
-		err = s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM library_operations WHERE id=? AND state=? AND progress=? AND result=? AND failure=?", id, status, string(p), string(r), string(f)).Scan(&count)
-		if err != nil || count == 1 {
-			return err
-		}
+	var count int
+	err = s.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM library_operations WHERE id=? AND (state=? OR state='cancelled') AND progress=? AND result=? AND failure=?", id, status, string(p), string(r), string(f)).Scan(&count)
+	if err != nil || count == 1 {
+		return err
 	}
 	return domain.Fail("CONFLICT", "Operation is no longer running")
 }
 
-func cancelQueuedOperation(ctx context.Context, tx *sql.Tx, owner, id string) (tasks.Task, error) {
-	failure, err := json.Marshal(domain.Error{Code: "CANCELED", Message: "Operation cancelled"})
-	if err != nil {
-		return tasks.Task{}, err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE library_operations SET state='cancelled',updated_at=?,failure=?
- WHERE id=? AND (?='' OR owner=?) AND state='queued'`, time.Now().UTC().Format(time.RFC3339Nano), string(failure), id, owner, owner)
+func cancelOperation(ctx context.Context, tx *sql.Tx, owner, id string) (tasks.Task, error) {
+	_, err := tx.ExecContext(ctx, `UPDATE library_operations SET
+ state=CASE WHEN state='queued' THEN 'cancelled' ELSE state END,
+ queue_control=CASE WHEN state='queued' THEN '' ELSE 'cancel' END,
+ album_plan=CASE WHEN state='queued' THEN NULL ELSE album_plan END,updated_at=?
+ WHERE id=? AND (?='' OR owner=?) AND queue_control IN ('','pause') AND (state='queued' OR (state='running' AND kind='albumAutoScrape'))`, time.Now().UTC().Format(time.RFC3339Nano), id, owner, owner)
 	if err != nil {
 		return tasks.Task{}, err
 	}
