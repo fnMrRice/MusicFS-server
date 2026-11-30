@@ -75,7 +75,7 @@ func (c *Client) MetadataBatch(ctx context.Context, ids []string) (TrackBatch, e
 }
 
 func (c *Client) PlaylistTracks(ctx context.Context, r PlaylistTracksRequest) (PlaylistTracksPage, error) {
-	if r.Limit < 1 || r.Limit > MaxPageItems || len(r.Cursor) > 1024 {
+	if r.Limit < 1 || r.Limit > MaxPageItems || len(r.Cursor) > 1024 || !r.ValidOrder() {
 		return PlaylistTracksPage{}, domain.Fail("INVALID_ARGUMENT", "Invalid playlist page")
 	}
 	var observation PlaylistObservation
@@ -92,6 +92,9 @@ func (c *Client) PlaylistTracks(ctx context.Context, r PlaylistTracksRequest) (P
 	// Every continuation rechecks the complete observed identity sequence.
 	// A changed observation cannot silently append to an older page.
 	binding := SearchRequest{Kind: "playlistTracks", Query: r.ExternalID, Limit: r.Limit, Cursor: r.Cursor}
+	if r.Order != "" {
+		binding.Kind += ":" + r.Order
+	}
 	token, err := c.ReadCursorToken(binding)
 	if err != nil {
 		return PlaylistTracksPage{}, err
@@ -99,6 +102,7 @@ func (c *Client) PlaylistTracks(ctx context.Context, r PlaylistTracksRequest) (P
 	if r.Cursor != "" && token.Version != observation.MetadataDigest {
 		return PlaylistTracksPage{}, domain.Fail("CURSOR_EXPIRED", "Playlist observation changed; refresh the first page")
 	}
+	entries := r.OrderedEntries(observation.Entries)
 	offset := token.Offset
 	if offset > len(observation.Entries) {
 		return PlaylistTracksPage{}, invalidCursor()
@@ -107,12 +111,12 @@ func (c *Client) PlaylistTracks(ctx context.Context, r PlaylistTracksRequest) (P
 	end := min(offset+r.Limit, len(observation.Entries))
 	if dailyTracks != nil {
 		for i := offset; i < end; i++ {
-			track := &dailyTracks[i]
+			track := &dailyTracks[entries[i].Position]
 			page.Items = append(page.Items, PlaylistTrack{Position: i, TrackLookup: TrackLookup{ExternalID: track.ExternalID, Track: track}})
 		}
 	} else if offset < end {
 		ids := make([]string, 0, end-offset)
-		for _, entry := range observation.Entries[offset:end] {
+		for _, entry := range entries[offset:end] {
 			ids = append(ids, entry.ExternalTrackID)
 		}
 		batch, err := c.MetadataBatch(ctx, ids)

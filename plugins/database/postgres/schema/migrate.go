@@ -9,7 +9,7 @@ import (
 	"io/fs"
 )
 
-const Version = 8
+const Version = 9
 
 //go:embed *.sql
 var migrations embed.FS

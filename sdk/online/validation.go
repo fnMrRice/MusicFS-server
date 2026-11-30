@@ -136,7 +136,7 @@ func ValidateObservation(policy ResourcePolicy, p PlaylistObservation, id string
 	}
 	for i, entry := range p.Entries {
 		validID := policy.ValidPlaylistEntry(entry.ExternalTrackID)
-		if entry.Position != i || !validID {
+		if entry.Position != i || !validID || entry.AddedAtMS < 0 {
 			return invalidResult()
 		}
 	}

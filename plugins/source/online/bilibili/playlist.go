@@ -15,11 +15,13 @@ type snapshot struct {
 	observation online.PlaylistObservation
 	tracks      []online.TrackLookup
 	expires     time.Time
+	order       string
 }
 type favoritePage struct {
 	Info struct {
 		ID    int64  `json:"id"`
 		Title string `json:"title"`
+		Cover string `json:"cover"`
 		Count int    `json:"media_count"`
 		Attr  *int   `json:"attr"`
 		Upper struct {
@@ -27,19 +29,27 @@ type favoritePage struct {
 		} `json:"upper"`
 	} `json:"info"`
 	Medias []struct {
-		ID   int64  `json:"id"`
-		BVID string `json:"bvid"`
-		Type int    `json:"type"`
+		ID      int64  `json:"id"`
+		BVID    string `json:"bvid"`
+		Type    int    `json:"type"`
+		FavTime int64  `json:"fav_time"`
 	} `json:"medias"`
 	HasMore bool `json:"has_more"`
 }
 
-func playlist(id, title, creator string) (online.Playlist, error) {
+type audioMenuInfo struct {
+	ID    int64  `json:"menuId"`
+	Title string `json:"title"`
+	Uname string `json:"uname"`
+	Cover string `json:"cover"`
+}
+
+func playlist(id, title, creator, cover string) (online.Playlist, error) {
 	title, err := online.TextValue(title, 4096)
 	if err != nil || title == "" {
 		return online.Playlist{}, online.UpstreamInvalid()
 	}
-	p := online.Playlist{ExternalID: id, Title: title, SourceURL: sourceURL(id)}
+	p := online.Playlist{ExternalID: id, Title: title, SourceURL: sourceURL(id), CoverURL: coverURL(cover)}
 	if creator != "" {
 		value, err := online.TextValue(creator, 4096)
 		if err != nil {
@@ -52,13 +62,13 @@ func playlist(id, title, creator string) (online.Playlist, error) {
 	return p, nil
 }
 
-func appendTrack(s *snapshot, track online.Track) {
-	s.observation.Entries = append(s.observation.Entries, online.PlaylistEntry{Position: len(s.tracks), ExternalTrackID: track.ExternalID})
+func appendTrack(s *snapshot, track online.Track, addedAtMS int64) {
+	s.observation.Entries = append(s.observation.Entries, online.PlaylistEntry{Position: len(s.tracks), ExternalTrackID: track.ExternalID, AddedAtMS: addedAtMS})
 	s.tracks = append(s.tracks, online.TrackLookup{ExternalID: track.ExternalID, Track: &track})
 }
 
-func appendUnavailable(s *snapshot, id string) {
-	s.observation.Entries = append(s.observation.Entries, online.PlaylistEntry{Position: len(s.tracks), ExternalTrackID: id})
+func appendUnavailable(s *snapshot, id string, addedAtMS int64) {
+	s.observation.Entries = append(s.observation.Entries, online.PlaylistEntry{Position: len(s.tracks), ExternalTrackID: id, AddedAtMS: addedAtMS})
 	code := "NOT_FOUND"
 	s.tracks = append(s.tracks, online.TrackLookup{ExternalID: id, ErrorCode: &code})
 }
@@ -81,7 +91,7 @@ func (c *Client) favorites(ctx context.Context, r reference) (snapshot, error) {
 		}
 		if pn == 1 {
 			var err error
-			s.observation.Playlist, err = playlist(r.canonical(), page.Info.Title, page.Info.Upper.Name)
+			s.observation.Playlist, err = playlist(r.canonical(), page.Info.Title, page.Info.Upper.Name, page.Info.Cover)
 			if err != nil {
 				return s, err
 			}
@@ -97,9 +107,10 @@ func (c *Client) favorites(ctx context.Context, r reference) (snapshot, error) {
 				return s, online.UpstreamInvalid()
 			}
 			seenMedia++
+			addedAtMS := time.Unix(max(0, item.FavTime), 0).UnixMilli()
 			unavailable := "unavailable:" + strconv.Itoa(item.Type) + ":" + strconv.FormatInt(item.ID, 10)
 			if item.Type != 2 || !bv.MatchString(item.BVID) {
-				appendUnavailable(&s, unavailable)
+				appendUnavailable(&s, unavailable, addedAtMS)
 				continue
 			}
 			info, cached := videoCache[item.BVID]
@@ -109,7 +120,7 @@ func (c *Client) favorites(ctx context.Context, r reference) (snapshot, error) {
 				if err != nil {
 					var f *fault.Error
 					if errors.As(err, &f) && f.Code == "NOT_FOUND" {
-						appendUnavailable(&s, unavailable)
+						appendUnavailable(&s, unavailable, addedAtMS)
 						continue
 					}
 					return s, err
@@ -124,7 +135,7 @@ func (c *Client) favorites(ctx context.Context, r reference) (snapshot, error) {
 				if err != nil {
 					return s, err
 				}
-				appendTrack(&s, track)
+				appendTrack(&s, track, addedAtMS)
 			}
 		}
 		if !page.HasMore {
@@ -142,11 +153,7 @@ func (c *Client) favorites(ctx context.Context, r reference) (snapshot, error) {
 
 func (c *Client) menu(ctx context.Context, r reference) (snapshot, error) {
 	s := snapshot{observation: online.PlaylistObservation{Entries: []online.PlaylistEntry{}, Consistency: online.Unversioned, ObservedAt: time.Now().UTC()}, tracks: []online.TrackLookup{}}
-	var info struct {
-		ID    int64  `json:"menuId"`
-		Title string `json:"title"`
-		Uname string `json:"uname"`
-	}
+	var info audioMenuInfo
 	if err := c.get(ctx, audioRoot+"/menu/info", url.Values{"sid": {r.id}}, &info); err != nil {
 		return s, err
 	}
@@ -154,7 +161,7 @@ func (c *Client) menu(ctx context.Context, r reference) (snapshot, error) {
 		return s, online.UpstreamInvalid()
 	}
 	var err error
-	s.observation.Playlist, err = playlist(r.canonical(), info.Title, info.Uname)
+	s.observation.Playlist, err = playlist(r.canonical(), info.Title, info.Uname, info.Cover)
 	if err != nil {
 		return s, err
 	}
@@ -188,7 +195,7 @@ func (c *Client) menu(ctx context.Context, r reference) (snapshot, error) {
 			if err != nil {
 				return s, err
 			}
-			appendTrack(&s, track)
+			appendTrack(&s, track, 0)
 		}
 		if pn >= page.PageCount {
 			if len(s.tracks) != expected {

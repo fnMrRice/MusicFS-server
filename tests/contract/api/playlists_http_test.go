@@ -129,6 +129,13 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 	}
 	firstRevision := build("build-first", 1)
 	first := read(firstRevision)
+	newest := expect("GET", path+"/snapshots/1?order=addedDesc&limit=1", nil, "", 200, "PlaylistSnapshotPage")
+	var newestPage playlists.AggregatePage
+	if err := json.Unmarshal(newest.Body.Bytes(), &newestPage); err != nil || len(newestPage.Items) != 1 ||
+		newestPage.Items[0].ID != first.Items[2].ID || newestPage.Items[0].Position != 0 {
+		t.Fatal("unexpected newest-first snapshot page", err, newest.Body.String())
+	}
+	expect("GET", path+"/snapshots/1?order=unknown", nil, "", 400, "Error")
 	if first.Total != 3 || len(first.Items[0].Provenance) != 2 || len(first.Items[0].Provenance[0].BindingPath) != 2 || first.Items[0].Provenance[0].OriginPlaylistID != child.ID {
 		t.Fatal("nested duplicate provenance lost")
 	}

@@ -1,8 +1,10 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -48,13 +50,27 @@ func specialSnapshot(ctx context.Context, tx *sql.Tx, owner, id string, revision
 	if err != nil {
 		return snap, err
 	}
-	err = musicRows(ctx, tx, `SELECT entry_id,track_id,forced_source_id FROM music_playlist_entries WHERE owner=? AND playlist_id=? AND binding_id='' ORDER BY updated_at DESC,entry_id`, func(r *sql.Rows) error {
+	err = musicRows(ctx, tx, `SELECT entry_id,track_id,forced_source_id,created_at FROM music_playlist_entries WHERE owner=? AND playlist_id=? AND binding_id='' ORDER BY updated_at DESC,entry_id`, func(r *sql.Rows) error {
 		entry := playlists.AggregateEntry{Position: len(snap.Entries), Provenance: []playlists.Provenance{}}
-		if err := r.Scan(&entry.ID, &entry.Source.TrackID, &entry.Source.ForcedSourceID); err != nil {
+		var created string
+		if err := r.Scan(&entry.ID, &entry.Source.TrackID, &entry.Source.ForcedSourceID, &created); err != nil {
 			return err
 		}
+		added, err := time.Parse(time.RFC3339Nano, created)
+		if err != nil {
+			return err
+		}
+		entry.AddedAt = added
+		snap.AddedOrder = append(snap.AddedOrder, len(snap.Entries))
 		snap.Entries = append(snap.Entries, entry)
 		return nil
 	}, owner, id)
-	return snap, err
+	if err != nil {
+		return snap, err
+	}
+	slices.SortFunc(snap.AddedOrder, func(i, j int) int {
+		a, b := snap.Entries[i], snap.Entries[j]
+		return cmp.Or(b.AddedAt.Compare(a.AddedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return snap, nil
 }

@@ -1,12 +1,57 @@
 package storage_test
 
 import (
+	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
+	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
+	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"testing"
 	"time"
 )
+
+func TestRecentPlaylistSeparatesLatestPlayFromFirstAddition(t *testing.T) {
+	s, _, tracks := matchingFixture(t, 2)
+	ctx := t.Context()
+	play := func(i int) time.Time {
+		t.Helper()
+		d := playback.Description{SessionID: domain.NewID(), AttemptID: domain.NewID(), AssetID: tracks[i].AssetID, SourceTrackID: tracks[i].ID}
+		raw, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.PlaybackSave(ctx, d.SessionID, raw, "active", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		entry, err := s.RecordPlaybackStarted(ctx, personal.PlaybackStarted{SourceTrackID: d.SourceTrackID, PlaybackSessionID: d.SessionID, AttemptID: d.AttemptID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entry.RecordedAt
+	}
+	first, second := play(0), play(1)
+	play(0)
+	p, err := s.Playlist(ctx, domain.LibraryScope, personal.Recent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := playlists.NewAggregate(s)
+	for _, newest := range []bool{false, true} {
+		page, err := api.Page(ctx, domain.LibraryScope, p.ID, p.SnapshotRevision, 0, 2, newest)
+		if err != nil || len(page.Items) != 2 {
+			t.Fatal(page, err)
+		}
+		a, b := page.Items[0], page.Items[1]
+		if newest {
+			a, b = b, a
+		}
+		if a.ID != tracks[0].ID || b.ID != tracks[1].ID || !a.AddedAt.Equal(first) || !b.AddedAt.Equal(second) {
+			t.Fatalf("unexpected recent playlist order or addition times (newest=%v): %+v", newest, page.Items)
+		}
+	}
+}
 
 func TestSpecialPlaylistCanonicalFavoriteSourcesAndPlaybackMember(t *testing.T) {
 	s, _, sources := matchingFixture(t, 3)

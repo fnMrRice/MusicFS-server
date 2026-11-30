@@ -79,6 +79,7 @@ type Provenance struct {
 type AggregateEntry struct {
 	ID          string       `json:"entryId"`
 	Position    int          `json:"position"`
+	AddedAt     time.Time    `json:"addedAt,omitzero"`
 	RecordingID *string      `json:"recordingId"`
 	Source      SourceRef    `json:"source"`
 	Hidden      bool         `json:"hidden"`
@@ -97,6 +98,7 @@ type AggregateSnapshot struct {
 	MatchingRevision  int64            `json:"matchingRevision"`
 	Dependencies      []Dependency     `json:"dependencies"`
 	Entries           []AggregateEntry `json:"entries"`
+	AddedOrder        []int            `json:"addedOrder"`
 	NeedsConfirmation []string         `json:"needsConfirmation"`
 	CreatedAt         time.Time        `json:"createdAt"`
 }
@@ -169,10 +171,10 @@ type AggregateRepository interface {
 type AggregateService struct{ AggregateRepository }
 
 func NewAggregate(repo AggregateRepository) *AggregateService { return &AggregateService{repo} }
-func (s *AggregateService) Page(ctx context.Context, owner, id string, revision int64, offset, limit int) (AggregatePage, error) {
+func (s *AggregateService) Page(ctx context.Context, owner, id string, revision int64, offset, limit int, newest bool) (AggregatePage, error) {
 	snapshot, err := s.PlaylistSnapshot(ctx, owner, id, revision)
 	if err != nil {
 		return AggregatePage{}, err
 	}
-	return AggregateSnapshotPage(snapshot, offset, limit)
+	return aggregateSnapshotPage(snapshot, offset, limit, newest)
 }

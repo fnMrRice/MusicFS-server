@@ -184,6 +184,8 @@ func TestRemotePlaylistsHTTPImportSyncSnapshotPrivacyAndErrors(t *testing.T) {
 	}
 	count := int64(3)
 	observation := playlists.Observation{PlaylistObservation: online.PlaylistObservation{Playlist: online.Playlist{ExternalID: "91", Title: "Synthetic", SourceURL: "https://music.163.com/playlist?id=91", TrackCount: &count}, Entries: []online.PlaylistEntry{{Position: 0, ExternalTrackID: "42"}, {Position: 1, ExternalTrackID: "42"}, {Position: 2, ExternalTrackID: "43"}}, Complete: true, Consistency: online.Unversioned, ObservedAt: time.Now().UTC()}}
+	observation.Entries[0].AddedAtMS = 1700000000123
+	observation.Entries[1].AddedAtMS = 1700000000456
 	for _, id := range []string{"42", "43"} {
 		observation.Tracks = append(observation.Tracks, online.TrackLookup{ExternalID: id, Track: &online.Track{ExternalID: id, Title: "Track " + id}})
 	}
@@ -196,6 +198,11 @@ func TestRemotePlaylistsHTTPImportSyncSnapshotPrivacyAndErrors(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &page)
 	if len(page.Items) != 2 || page.NextOffset == nil || *page.NextOffset != 2 || page.Items[0].ID == page.Items[1].ID || page.Items[0].Source.ID != page.Items[1].Source.ID || page.Items[0].Source.PlaybackAvailability != "unsupported" {
 		t.Fatal("duplicate occurrence or metadata-only identity lost")
+	}
+	for i, entry := range page.Items {
+		if entry.AddedAtMS == nil || *entry.AddedAtMS != observation.Entries[i].AddedAtMS {
+			t.Fatal("snapshot response lost the occurrence addition time", i)
+		}
 	}
 	expect("GET", base+"/snapshots/1?offset=2&limit=2", nil, "", 200, "RemotePlaylistSnapshotPage")
 	for _, suffix := range []string{"/snapshots/0", "/snapshots/01", "/snapshots/1?offset=-1", "/snapshots/1?offset=20001", "/snapshots/1?offset=0&offset=1", "/snapshots/1?after=x"} {

@@ -63,7 +63,7 @@ func (o Observation) Validate(externalID string) error {
 		return Invalid()
 	}
 	for i, e := range o.Entries {
-		if e.Position != i || !ValidID(e.ExternalTrackID) {
+		if e.Position != i || !ValidID(e.ExternalTrackID) || e.AddedAtMS < 0 {
 			return Invalid()
 		}
 	}

@@ -31,7 +31,7 @@ func (s *Server) RegisterRemotePlaylists(service *playlists.Service) {
 		}{remotePlaylistResponse(r, item), merged, item.JobID})
 	})
 	s.Handle("GET /api/v1/remote-playlists", true, false, func(w http.ResponseWriter, r *http.Request) error {
-		page, err := remotePagination(r, false)
+		page, err := remotePagination(r, playlistList)
 		if err != nil {
 			return err
 		}
@@ -97,7 +97,7 @@ func (s *Server) RegisterRemotePlaylists(service *playlists.Service) {
 		if err != nil {
 			return err
 		}
-		page, err := remotePagination(r, true)
+		page, err := remotePagination(r, remoteSnapshot)
 		if err != nil {
 			return err
 		}

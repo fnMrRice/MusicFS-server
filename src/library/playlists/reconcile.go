@@ -40,7 +40,13 @@ func Reconcile(previous Snapshot, o Observation, next Snapshot, sources map[stri
 		prior := available[observed.ExternalTrackID]
 		if len(prior) > 0 {
 			entry.ID = prior[0].ID
+			if previous.BindingRevision == next.BindingRevision {
+				entry.AddedAtMS = prior[0].AddedAtMS
+			}
 			available[observed.ExternalTrackID] = prior[1:]
+		}
+		if observed.AddedAtMS > 0 {
+			entry.AddedAtMS = &observed.AddedAtMS
 		}
 		entry.Position, entry.LastObservedPosition, entry.State = observed.Position, observed.Position, "present"
 		next.Entries = append(next.Entries, entry)

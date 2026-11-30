@@ -56,8 +56,8 @@ func (c *Client) pagedSnapshot(cursor string) (snapshot, string, int, error) {
 
 func (c *Client) PlaylistTracks(ctx context.Context, r online.PlaylistTracksRequest) (online.PlaylistTracksPage, error) {
 	result := online.PlaylistTracksPage{Items: []online.PlaylistTrack{}}
-	if r.Limit < 1 || r.Limit > online.MaxPageItems {
-		return result, fault.Fail("INVALID_ARGUMENT", "Page limit must be between 1 and 50")
+	if r.Limit < 1 || r.Limit > online.MaxPageItems || !r.ValidOrder() {
+		return result, fault.Fail("INVALID_ARGUMENT", "Invalid playlist page")
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -69,6 +69,7 @@ func (c *Client) PlaylistTracks(ctx context.Context, r online.PlaylistTracksRequ
 	if r.Cursor == "" {
 		s, err = c.observe(ctx, r.ExternalID)
 		if err == nil {
+			s.order = r.Order
 			key = c.putSnapshot(s)
 		}
 	} else {
@@ -78,13 +79,14 @@ func (c *Client) PlaylistTracks(ctx context.Context, r online.PlaylistTracksRequ
 		return result, err
 	}
 	ref, err := parseReference(r.ExternalID)
-	if err != nil || ref.canonical() != s.observation.Playlist.ExternalID {
+	if err != nil || ref.canonical() != s.observation.Playlist.ExternalID || r.Order != s.order || len(s.observation.Entries) != len(s.tracks) {
 		return result, fault.Fail("INVALID_ARGUMENT", "Bilibili cursor belongs to another collection")
 	}
 	result.Playlist, result.MetadataDigest, result.Complete, result.Consistency, result.ObservedAt = s.observation.Playlist, s.observation.MetadataDigest, s.observation.Complete, online.Unversioned, s.observation.ObservedAt
 	end := min(start+r.Limit, len(s.tracks))
+	entries := r.OrderedEntries(s.observation.Entries)
 	for i := start; i < end; i++ {
-		result.Items = append(result.Items, online.PlaylistTrack{Position: i, TrackLookup: s.tracks[i]})
+		result.Items = append(result.Items, online.PlaylistTrack{Position: i, TrackLookup: s.tracks[entries[i].Position]})
 	}
 	if end < len(s.tracks) {
 		cursor := key + ":" + strconv.Itoa(end)

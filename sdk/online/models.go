@@ -102,6 +102,7 @@ type RecommendationPage struct {
 type PlaylistEntry struct {
 	Position        int    `json:"position"`
 	ExternalTrackID string `json:"externalTrackId"`
+	AddedAtMS       int64  `json:"addedAtMs,omitempty"`
 }
 
 type PlaylistObservation struct {

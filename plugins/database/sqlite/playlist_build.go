@@ -107,18 +107,24 @@ func (b *playlistBuilder) build(id string, depth int) (playlists.AggregateSnapsh
 		}
 	}
 	// 扫描更新码率或大小不推进人工修订；先重算来源，再决定是否复用旧快照。
+	var prior playlists.AggregateSnapshot
 	if p.SnapshotRevision > 0 {
-		prior, e := readPersonalSnapshot(b.ctx, b.tx, b.owner, id, p.SnapshotRevision)
-		if e != nil {
-			return empty, e
+		prior, err = readPersonalSnapshot(b.ctx, b.tx, b.owner, id, p.SnapshotRevision)
+		if err != nil {
+			return empty, err
 		}
-		if prior.RuleRevision == p.RuleRevision && prior.HideRevision == p.HideRevision && prior.MatchingRevision == b.matching &&
-			reflect.DeepEqual(prior.Dependencies, deps) && reflect.DeepEqual(prior.Entries, rows) {
-			b.cache[id] = prior
-			return prior, nil
+		if !prior.ValidAddedOrder() {
+			return empty, domain.Fail("INTERNAL", "Invalid published playlist order")
 		}
 	}
-	snapshot := playlists.AggregateSnapshot{PlaylistID: id, Revision: p.SnapshotRevision + 1, RuleRevision: p.RuleRevision, HideRevision: p.HideRevision, MatchingRevision: b.matching, Dependencies: deps, Entries: rows, NeedsConfirmation: uniquePlaylistStrings(confirmation), CreatedAt: time.Now().UTC()}
+	created := time.Now().UTC()
+	addedOrder := playlistAdditions(prior, rows, created)
+	if p.SnapshotRevision > 0 && prior.RuleRevision == p.RuleRevision && prior.HideRevision == p.HideRevision && prior.MatchingRevision == b.matching &&
+		reflect.DeepEqual(prior.Dependencies, deps) && reflect.DeepEqual(prior.Entries, rows) {
+		b.cache[id] = prior
+		return prior, nil
+	}
+	snapshot := playlists.AggregateSnapshot{PlaylistID: id, Revision: p.SnapshotRevision + 1, RuleRevision: p.RuleRevision, HideRevision: p.HideRevision, MatchingRevision: b.matching, Dependencies: deps, Entries: rows, AddedOrder: addedOrder, NeedsConfirmation: uniquePlaylistStrings(confirmation), CreatedAt: created}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return empty, err
@@ -133,6 +139,31 @@ func (b *playlistBuilder) build(id string, depth int) (playlists.AggregateSnapsh
 	}
 	b.cache[id] = snapshot
 	return snapshot, nil
+}
+
+// 已有成员沿用上次发布的加入顺序；本次新增的成员按其在快照中出现的先后逆序置顶。
+func playlistAdditions(prior playlists.AggregateSnapshot, rows []playlists.AggregateEntry, created time.Time) []int {
+	positions := make(map[string]int, len(rows))
+	for i, row := range rows {
+		positions[row.ID] = i
+	}
+	retained := make([]int, 0, len(rows))
+	for _, i := range prior.AddedOrder {
+		id := prior.Entries[i].ID
+		if position, ok := positions[id]; ok {
+			rows[position].AddedAt = prior.Entries[i].AddedAt
+			retained = append(retained, position)
+			delete(positions, id)
+		}
+	}
+	order := make([]int, 0, len(rows))
+	for i := len(rows) - 1; i >= 0; i-- {
+		if _, added := positions[rows[i].ID]; added {
+			rows[i].AddedAt = created
+			order = append(order, i)
+		}
+	}
+	return append(order, retained...)
 }
 func uniquePlaylistStrings(input []string) []string {
 	seen := map[string]bool{}

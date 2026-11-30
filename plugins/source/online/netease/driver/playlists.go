@@ -120,7 +120,8 @@ func (c *Client) ObservePlaylist(ctx context.Context, externalID string) (Playli
 			neteasePlaylist
 			Privacy  *int `json:"privacy"`
 			TrackIDs *[]struct {
-				ID json.Number `json:"id"`
+				ID        json.Number `json:"id"`
+				AddedAtMS int64       `json:"at"`
 			} `json:"trackIds"`
 		} `json:"playlist"`
 	}
@@ -157,7 +158,7 @@ func (c *Client) ObservePlaylist(ctx context.Context, externalID string) (Playli
 		if !numericID.MatchString(entry.ID.String()) {
 			return PlaylistObservation{}, upstreamInvalid()
 		}
-		observation.Entries = append(observation.Entries, PlaylistEntry{Position: index, ExternalTrackID: entry.ID.String()})
+		observation.Entries = append(observation.Entries, PlaylistEntry{Position: index, ExternalTrackID: entry.ID.String(), AddedAtMS: max(0, entry.AddedAtMS)})
 	}
 	observation.MetadataDigest = playlistDigest(playlist, observation.Entries)
 	return observation, nil

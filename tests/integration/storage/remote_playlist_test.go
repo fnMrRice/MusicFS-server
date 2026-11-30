@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -179,5 +180,56 @@ func TestRemotePlaylistScopeImportIdempotencyAndSharedReferences(t *testing.T) {
 	list, err := s.RemotePlaylists(ctx, "other-owner", "", 101)
 	if err != nil || len(list) != 1 || list[0].ID != otherOwner.ID {
 		t.Fatal("playlist list leaked another owner", err)
+	}
+}
+
+func TestRemotePlaylistAdditionTimesPersistPerOccurrenceAndRevision(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "playlists.sqlite")
+	open := func() *sqlite.Store {
+		t.Helper()
+		store, err := sqlite.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	var first, other playlists.RemotePlaylist
+	func() {
+		store := open()
+		defer store.Close()
+		b := remoteBinding()
+		first = remoteImport(t, store, "owner", b)
+		o := remoteObservation(1000, "a", "a", "b")
+		o.Entries[0].AddedAtMS, o.Entries[1].AddedAtMS = 100, 200
+		remotePublish(t, store, first, o)
+		next := remoteObservation(1001, "a", "a", "b")
+		next.Entries[0].AddedAtMS = 110
+		remotePublish(t, store, first, next)
+
+		b.ExternalID = "456"
+		other = remoteImport(t, store, "owner", b)
+		o = remoteObservation(1002, "a")
+		o.Playlist.ExternalID = b.ExternalID
+		o.Entries[0].AddedAtMS = 300
+		remotePublish(t, store, other, o)
+	}()
+	store := open()
+	defer store.Close()
+	for _, tc := range []struct {
+		playlist string
+		revision int64
+		want     []int64
+	}{{first.ID, 1, []int64{100, 200, 0}}, {first.ID, 2, []int64{110, 200, 0}}, {other.ID, 1, []int64{300}}} {
+		snapshot, err := store.RemoteSnapshot(ctx, "owner", tc.playlist, tc.revision)
+		if err != nil || len(snapshot.Entries) != len(tc.want) {
+			t.Fatal("could not reopen the stored snapshot", err)
+		}
+		for i, want := range tc.want {
+			got := snapshot.Entries[i].AddedAtMS
+			if (got == nil) != (want == 0) || got != nil && *got != want {
+				t.Fatalf("wrong stored addition time for playlist %s revision %d position %d", tc.playlist, tc.revision, i)
+			}
+		}
 	}
 }

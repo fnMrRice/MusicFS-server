@@ -69,7 +69,7 @@ func TestOnlineDisplayHTTPKindsBatchAndSourcePermissions(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	testkit.ValidateHTTP(t, "OnlineTrackBatch", w.Body.Bytes())
-	w = request("GET", "/online-instances/e2cdfdf4-1580-52b8-81d2-e3d1d0b457c0/playlists/91/tracks?limit=2", "", true)
+	w = request("GET", "/online-instances/e2cdfdf4-1580-52b8-81d2-e3d1d0b457c0/playlists/91/tracks?limit=2&order=addedDesc", "", true)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -92,6 +92,7 @@ func TestOnlineDisplayHTTPKindsBatchAndSourcePermissions(t *testing.T) {
 		{"POST", "/online-instances/bddd87bf-5609-5190-9f7d-f43ff6223f18/tracks/lookup", `{"externalIds":["42"]}`, false, 403},
 		{"POST", "/online-instances/e4fe4d4f-f95b-57a9-8c27-aec99a401f05/tracks/lookup", `{"externalIds":["42"]}`, true, 404},
 		{"GET", "/online-instances/c30c766a-3e82-569a-a016-cb973a70926e/search?q=x&kind=unknown", "", true, 400},
+		{"GET", "/online-instances/e2cdfdf4-1580-52b8-81d2-e3d1d0b457c0/playlists/91/tracks?order=", "", true, 400},
 	} {
 		w := request(tc.method, tc.path, tc.body, tc.csrf)
 		if w.Code != tc.code {

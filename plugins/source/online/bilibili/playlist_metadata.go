@@ -23,20 +23,16 @@ func (c *Client) playlistMetadata(ctx context.Context, r reference) (online.Play
 		if page.Info.Attr != nil && *page.Info.Attr&1 != 0 {
 			return online.Playlist{}, fault.Fail("ACCESS_DENIED", "Bilibili favorites are private")
 		}
-		return playlist(r.canonical(), page.Info.Title, page.Info.Upper.Name)
+		return playlist(r.canonical(), page.Info.Title, page.Info.Upper.Name, page.Info.Cover)
 	case "audio-menu":
-		var info struct {
-			ID    int64  `json:"menuId"`
-			Title string `json:"title"`
-			Uname string `json:"uname"`
-		}
+		var info audioMenuInfo
 		if err := c.get(ctx, audioRoot+"/menu/info", url.Values{"sid": {r.id}}, &info); err != nil {
 			return online.Playlist{}, err
 		}
 		if strconv.FormatInt(info.ID, 10) != r.id {
 			return online.Playlist{}, online.UpstreamInvalid()
 		}
-		return playlist(r.canonical(), info.Title, info.Uname)
+		return playlist(r.canonical(), info.Title, info.Uname, info.Cover)
 	default:
 		return online.Playlist{}, fault.Fail("INVALID_ARGUMENT", "A Bilibili favorites or audio menu reference is required")
 	}

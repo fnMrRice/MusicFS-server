@@ -14,7 +14,7 @@ type playlistSnapshot struct {
 }
 
 func (s *Service) playlistSnapshot(ctx context.Context, owner, id, external string, scope playlistScope, refresh bool) (playlistSnapshot, error) {
-	return cachedPlaylistValue(ctx, s, owner, id, scope, "playlist:"+external, "", refresh, func(ctx context.Context) (playlistSnapshot, error) {
+	return cachedPlaylistValue(ctx, s, owner, id, scope, "playlist:"+external, "addedAtMs", refresh, func(ctx context.Context) (playlistSnapshot, error) {
 		observation, err := s.ObservePlaylist(ctx, owner, id, external)
 		return playlistSnapshot{observation, online.Digest(domain.NewID())}, err
 	})
@@ -49,7 +49,7 @@ func (s *Service) BrowsePlaylistTracks(ctx context.Context, owner, id string, re
 	if r.Platform != online.Netease || s.playlistCache == nil {
 		return s.PlaylistTracks(ctx, owner, id, request)
 	}
-	if !externalID.MatchString(request.ExternalID) || request.Limit < 1 || request.Limit > online.MaxPageItems || len(request.Cursor) > 1024 {
+	if !externalID.MatchString(request.ExternalID) || request.Limit < 1 || request.Limit > online.MaxPageItems || len(request.Cursor) > 1024 || !request.ValidOrder() {
 		return empty, domain.Fail("INVALID_ARGUMENT", "Invalid playlist track page")
 	}
 	scope, err := s.playlistScope(ctx, owner, id)
@@ -61,6 +61,10 @@ func (s *Service) BrowsePlaylistTracks(ctx context.Context, owner, id string, re
 		return empty, err
 	}
 	observation := snapshot.Observation
+	observation.Entries = request.OrderedEntries(observation.Entries)
+	if request.Order != "" {
+		snapshot.Version = online.Digest([]string{snapshot.Version, request.Order})
+	}
 	size := len(observation.Entries)
 	offset, err := playlistOffset(request.Cursor, snapshot.Version, request.Limit, size)
 	if err != nil {
@@ -76,6 +80,9 @@ func (s *Service) BrowsePlaylistTracks(ctx context.Context, owner, id string, re
 	for start := offset - offset%online.MaxPageItems; start < end; start += online.MaxPageItems {
 		entries := observation.Entries[start:min(start+online.MaxPageItems, size)]
 		key := "tracks:" + request.ExternalID + ":" + strconv.Itoa(start)
+		if request.Order != "" {
+			key += ":" + request.Order
+		}
 		// 同一路径覆盖旧版缺少逐曲封面的批次，保留已观察的歌单和分页游标。
 		batch, err := cachedPlaylistValue(ctx, s, owner, id, scope, key, snapshot.Version+":2", false, func(ctx context.Context) (online.TrackBatch, error) {
 			ids := make([]string, len(entries))

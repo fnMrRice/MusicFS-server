@@ -56,6 +56,7 @@ type RemoteSource struct {
 type Entry struct {
 	ID                      string       `json:"entryId"`
 	Position                int          `json:"position"`
+	AddedAtMS               *int64       `json:"addedAtMs"`
 	Source                  RemoteSource `json:"source"`
 	State                   string       `json:"state"`
 	LastObservedPosition    int          `json:"lastObservedPosition"`

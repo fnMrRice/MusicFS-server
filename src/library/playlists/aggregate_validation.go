@@ -125,18 +125,49 @@ func (r HideRequest) Validate() error {
 	return nil
 }
 func AggregateSnapshotPage(s AggregateSnapshot, offset, limit int) (AggregatePage, error) {
-	visible := []AggregateEntry{}
-	for _, e := range s.Entries {
-		if !e.Hidden {
-			visible = append(visible, e)
-		}
+	return aggregateSnapshotPage(s, offset, limit, false)
+}
+
+// 加入顺序是快照内所有聚合位置的排列，不能指向其他修订的成员。
+func (s AggregateSnapshot) ValidAddedOrder() bool {
+	if len(s.AddedOrder) != len(s.Entries) {
+		return false
 	}
-	if offset < 0 || offset > len(visible) || limit < 1 || limit > MaxPageSize {
+	seen := make([]bool, len(s.Entries))
+	for _, i := range s.AddedOrder {
+		if i < 0 || i >= len(seen) || seen[i] {
+			return false
+		}
+		seen[i] = true
+	}
+	return true
+}
+
+func aggregateSnapshotPage(s AggregateSnapshot, offset, limit int, newest bool) (AggregatePage, error) {
+	if offset < 0 || offset > len(s.Entries) || limit < 1 || limit > MaxPageSize || (newest && !s.ValidAddedOrder()) {
 		return AggregatePage{}, Invalid()
 	}
-	end := min(offset+limit, len(visible))
-	p := AggregatePage{PlaylistID: s.PlaylistID, Revision: s.Revision, RuleRevision: s.RuleRevision, HideRevision: s.HideRevision, MatchingRevision: s.MatchingRevision, Total: len(visible), Items: append([]AggregateEntry{}, visible[offset:end]...), NeedsConfirmation: append([]string{}, s.NeedsConfirmation...)}
-	if end < len(visible) {
+	p := AggregatePage{PlaylistID: s.PlaylistID, Revision: s.Revision, RuleRevision: s.RuleRevision, HideRevision: s.HideRevision, MatchingRevision: s.MatchingRevision, Items: []AggregateEntry{}, NeedsConfirmation: append([]string{}, s.NeedsConfirmation...)}
+	for i := range s.Entries {
+		if newest {
+			i = s.AddedOrder[i]
+		}
+		entry := s.Entries[i]
+		if entry.Hidden {
+			continue
+		}
+		if p.Total >= offset && len(p.Items) < limit {
+			if newest {
+				entry.Position = p.Total
+			}
+			p.Items = append(p.Items, entry)
+		}
+		p.Total++
+	}
+	if offset > p.Total {
+		return AggregatePage{}, Invalid()
+	}
+	if end := offset + len(p.Items); end < p.Total {
 		p.NextOffset = &end
 	}
 	return p, nil

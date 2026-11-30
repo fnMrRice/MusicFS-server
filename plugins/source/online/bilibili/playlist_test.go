@@ -25,12 +25,12 @@ func TestFavoritesFullPagingPartsDuplicatesAndUnavailable(t *testing.T) {
 		media := []any{}
 		if r.URL.Query().Get("pn") == "1" {
 			for i := 0; i < 20; i++ {
-				media = append(media, map[string]any{"id": 8903802, "bvid": "BV13x41117TL", "type": 2})
+				media = append(media, map[string]any{"id": 8903802, "bvid": "BV13x41117TL", "type": 2, "fav_time": 10})
 			}
 		} else {
-			media = append(media, map[string]any{"id": 500, "type": 2})
+			media = append(media, map[string]any{"id": 500, "type": 2, "fav_time": 20})
 		}
-		return response(t, map[string]any{"info": map[string]any{"id": 99, "title": "Favorites", "media_count": 21, "upper": map[string]any{"name": "Owner"}}, "medias": media, "has_more": r.URL.Query().Get("pn") == "1"}), nil
+		return response(t, map[string]any{"info": map[string]any{"id": 99, "title": "Favorites", "cover": "//i0.hdslb.com/favorites.jpg", "media_count": 21, "upper": map[string]any{"name": "Owner"}}, "medias": media, "has_more": r.URL.Query().Get("pn") == "1"}), nil
 	})
 	r := online.PlaylistTracksRequest{ExternalID: "favorite:99", Limit: 30}
 	page, err := c.PlaylistTracks(context.Background(), r)
@@ -42,6 +42,9 @@ func TestFavoritesFullPagingPartsDuplicatesAndUnavailable(t *testing.T) {
 	}
 	if err := online.ValidatePlaylistTracks(Plugin(Options{}).Descriptor.Resources, page, r); err != nil {
 		t.Fatal(err)
+	}
+	if cover := page.Playlist.CoverURL; cover == nil || *cover != "https://i0.hdslb.com/favorites.jpg" {
+		t.Fatal("favorites page lost the collection cover")
 	}
 	for i, want := range []string{"https://i0.hdslb.com/part.jpg", "https://i0.hdslb.com/video.jpg"} {
 		if got := page.Items[i].Track.CoverURL; got == nil || *got != want {
@@ -63,13 +66,19 @@ func TestFavoritesFullPagingPartsDuplicatesAndUnavailable(t *testing.T) {
 	if err := online.ValidateObservation(Plugin(Options{}).Descriptor.Resources, observation, "favorite:99"); err != nil {
 		t.Fatal(err)
 	}
+	req := online.PlaylistTracksRequest{ExternalID: "favorite:99", Limit: 3, Order: online.AddedDescending}
+	newest, err := c.PlaylistTracks(t.Context(), req)
+	if err != nil || len(newest.Items) != 3 || newest.Items[0].ExternalID != "unavailable:2:500" ||
+		newest.Items[1].ExternalID != page.Items[0].ExternalID || newest.Items[2].ExternalID != page.Items[1].ExternalID {
+		t.Fatal("favorite time lost an unavailable entry or reordered its video parts", newest, err)
+	}
 }
 
 func TestAudioMenuReadsEveryPageAndPreservesDuplicates(t *testing.T) {
 	pages := 0
 	c := newTestClient(t, func(r *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(r.URL.Path, "/menu/info") {
-			return response(t, map[string]any{"menuId": 88, "title": "Audio menu", "uname": "Owner", "snum": 0}), nil
+			return response(t, map[string]any{"menuId": 88, "title": "Audio menu", "uname": "Owner", "cover": "http://i1.hdslb.com/menu.jpg", "snum": 0}), nil
 		}
 		pages++
 		pn, _ := strconv.Atoi(r.URL.Query().Get("pn"))
@@ -92,6 +101,15 @@ func TestAudioMenuReadsEveryPageAndPreservesDuplicates(t *testing.T) {
 	}
 	if err := online.ValidateObservation(Plugin(Options{}).Descriptor.Resources, observation, "audio-menu:88"); err != nil {
 		t.Fatal(err)
+	}
+	page, err := c.Search(t.Context(), online.SearchRequest{Kind: "playlists", Query: "audio-menu:88", Limit: 1})
+	if err != nil || len(page.Playlists) != 1 {
+		t.Fatal("audio menu lookup failed", err)
+	}
+	for _, p := range []online.Playlist{page.Playlists[0], observation.Playlist} {
+		if p.CoverURL == nil || *p.CoverURL != "https://i1.hdslb.com/menu.jpg" {
+			t.Fatal("audio menu lookup and observation must preserve the cover")
+		}
 	}
 }
 
@@ -147,7 +165,7 @@ func TestCollectionLookupDoesNotExpandItemsAndRejectsPrivate(t *testing.T) {
 			if r.URL.Path != "/x/v3/fav/resource/list" || r.URL.Query().Get("pn") != "1" {
 				t.Fatal("collection lookup expanded tracks")
 			}
-			return response(t, map[string]any{"info": map[string]any{"id": 99, "title": "Favorites", "attr": attr, "media_count": 1000}, "medias": []any{map[string]any{"id": 8903802, "type": 2, "bvid": "BV13x41117TL"}}, "has_more": true}), nil
+			return response(t, map[string]any{"info": map[string]any{"id": 99, "title": "Favorites", "attr": attr, "cover": "https://i0.hdslb.com/favorites.jpg", "media_count": 1000}, "medias": []any{map[string]any{"id": 8903802, "type": 2, "bvid": "BV13x41117TL"}}, "has_more": true}), nil
 		})
 		page, err := c.Search(context.Background(), online.SearchRequest{Kind: "playlists", Query: "favorite:99", Limit: 10})
 		if private {
@@ -158,6 +176,9 @@ func TestCollectionLookupDoesNotExpandItemsAndRejectsPrivate(t *testing.T) {
 			}
 			if len(page.Playlists) != 1 || page.Playlists[0].TrackCount != nil {
 				t.Fatal("collection lookup invented an expanded track count")
+			}
+			if cover := page.Playlists[0].CoverURL; cover == nil || *cover != "https://i0.hdslb.com/favorites.jpg" {
+				t.Fatal("favorites lookup lost the collection cover")
 			}
 		}
 		if calls != 1 {

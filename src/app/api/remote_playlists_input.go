@@ -13,26 +13,44 @@ type remotePage struct {
 	after         string
 	query         string
 	kind          string
+	newest        bool
 	offset, limit int
 }
 
-func remotePagination(r *http.Request, snapshot bool, searchable ...bool) (remotePage, error) {
+type playlistPageKind int
+
+const (
+	playlistList playlistPageKind = iota
+	searchablePlaylistList
+	remoteSnapshot
+	personalSnapshot
+)
+
+func remotePagination(r *http.Request, kind playlistPageKind) (remotePage, error) {
 	p := remotePage{limit: 50}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return p, playlists.Invalid()
 	}
 	for key, values := range query {
-		if len(values) != 1 || (key != "limit" && !(snapshot && key == "offset") && !(!snapshot && key == "after") && !(len(searchable) > 0 && searchable[0] && (key == "q" || key == "kind"))) {
+		if len(values) != 1 {
 			return p, playlists.Invalid()
 		}
 		switch key {
+		case "order":
+			if kind != personalSnapshot || values[0] != "addedDesc" {
+				return p, playlists.Invalid()
+			}
+			p.newest = true
 		case "kind":
-			if values[0] != "user" && !personal.ValidKind(values[0]) {
+			if kind != searchablePlaylistList || (values[0] != "user" && !personal.ValidKind(values[0])) {
 				return p, playlists.Invalid()
 			}
 			p.kind = values[0]
 		case "q":
+			if kind != searchablePlaylistList {
+				return p, playlists.Invalid()
+			}
 			p.query = values[0]
 		case "limit":
 			n, e := remoteInteger(values[0], 1, playlists.MaxPageSize)
@@ -41,16 +59,21 @@ func remotePagination(r *http.Request, snapshot bool, searchable ...bool) (remot
 			}
 			p.limit = int(n)
 		case "offset":
+			if kind != remoteSnapshot && kind != personalSnapshot {
+				return p, playlists.Invalid()
+			}
 			n, e := remoteInteger(values[0], 0, playlists.MaxSnapshotEntries)
 			if e != nil {
 				return p, e
 			}
 			p.offset = int(n)
 		case "after":
-			if !playlists.ValidID(values[0]) {
+			if (kind != playlistList && kind != searchablePlaylistList) || !playlists.ValidID(values[0]) {
 				return p, playlists.Invalid()
 			}
 			p.after = values[0]
+		default:
+			return p, playlists.Invalid()
 		}
 	}
 	return p, nil

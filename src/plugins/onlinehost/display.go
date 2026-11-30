@@ -49,7 +49,7 @@ func readMetadataBatch(ctx context.Context, r Runtime, ids []string) (online.Tra
 	return provider.MetadataBatch(ctx, ids)
 }
 func (s *Service) PlaylistTracks(ctx context.Context, owner, id string, request online.PlaylistTracksRequest) (online.PlaylistTracksPage, error) {
-	if !externalID.MatchString(request.ExternalID) || request.Limit < 1 || request.Limit > online.MaxPageItems || len(request.Cursor) > 1024 {
+	if !externalID.MatchString(request.ExternalID) || request.Limit < 1 || request.Limit > online.MaxPageItems || len(request.Cursor) > 1024 || !request.ValidOrder() {
 		return online.PlaylistTracksPage{}, domain.Fail("INVALID_ARGUMENT", "Invalid playlist track page")
 	}
 	return call(ctx, s, owner, id, func(ctx context.Context, r Runtime) (online.PlaylistTracksPage, error) {

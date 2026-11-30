@@ -96,21 +96,24 @@ func videoTrack(info videoInfo, page videoPage) (online.Track, error) {
 	return makeTrack("video:"+info.BVID+":"+strconv.FormatInt(page.CID, 10), title, "", page.Duration, page.Frame, info.Pic)
 }
 
-func makeTrack(id, title, artist string, duration int64, images ...string) (online.Track, error) {
-	title, err := online.TextValue(title, 4096)
-	if err != nil || title == "" || duration < 0 || duration > 7*24*60*60 {
-		return online.Track{}, online.UpstreamInvalid()
-	}
-	t := online.Track{ExternalID: id, Title: title, Artists: []string{}, Album: "", SourceURL: sourceURL(id), PlaybackAvailability: "unknown"}
+func coverURL(images ...string) *string {
 	for _, raw := range images {
 		if strings.HasPrefix(raw, "//") {
 			raw = "https:" + raw
 		}
 		if cover, _ := policies.Bilibili().ImageURL(raw); cover != nil {
-			t.CoverURL = cover
-			break
+			return cover
 		}
 	}
+	return nil
+}
+
+func makeTrack(id, title, artist string, duration int64, images ...string) (online.Track, error) {
+	title, err := online.TextValue(title, 4096)
+	if err != nil || title == "" || duration < 0 || duration > 7*24*60*60 {
+		return online.Track{}, online.UpstreamInvalid()
+	}
+	t := online.Track{ExternalID: id, Title: title, Artists: []string{}, Album: "", SourceURL: sourceURL(id), PlaybackAvailability: "unknown", CoverURL: coverURL(images...)}
 	if artist != "" {
 		value, err := online.TextValue(artist, 4096)
 		if err != nil {

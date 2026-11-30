@@ -25,15 +25,18 @@ func (s *Server) registerOnlineDisplay(service *onlinehost.Service) {
 		return WriteJSON(w, http.StatusOK, result)
 	})
 	s.Handle("GET /api/v1/online-instances/{id}/playlists/{externalId}/tracks", true, false, func(w http.ResponseWriter, r *http.Request) error {
-		query, err := onlineQuery(r, "limit", "cursor")
+		query, err := onlineQuery(r, "limit", "cursor", "order")
 		if err != nil {
 			return err
+		}
+		if query.Has("order") && query.Get("order") != online.AddedDescending {
+			return domain.Fail("INVALID_ARGUMENT", "Invalid playlist order")
 		}
 		limit, err := onlineLimit(query)
 		if err != nil {
 			return err
 		}
-		result, err := service.BrowsePlaylistTracks(r.Context(), domain.LibraryScope, r.PathValue("id"), online.PlaylistTracksRequest{ExternalID: r.PathValue("externalId"), Limit: limit, Cursor: query.Get("cursor")})
+		result, err := service.BrowsePlaylistTracks(r.Context(), domain.LibraryScope, r.PathValue("id"), online.PlaylistTracksRequest{ExternalID: r.PathValue("externalId"), Limit: limit, Cursor: query.Get("cursor"), Order: query.Get("order")})
 		if err != nil {
 			return err
 		}

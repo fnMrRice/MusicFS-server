@@ -55,7 +55,7 @@ func (p *playlistDetailProvider) ObservePlaylist(ctx context.Context, id string)
 	}
 	count := int64(3)
 	playlist := online.Playlist{ExternalID: id, Title: fmt.Sprintf("%s-%d", p.account, n), TrackCount: &count, SourceURL: "https://music.163.com/playlist?id=" + id}
-	entries := []online.PlaylistEntry{{Position: 0, ExternalTrackID: "41"}, {Position: 1, ExternalTrackID: "42"}, {Position: 2, ExternalTrackID: "41"}}
+	entries := []online.PlaylistEntry{{Position: 0, ExternalTrackID: "41"}, {Position: 1, ExternalTrackID: "42", AddedAtMS: 2000}, {Position: 2, ExternalTrackID: "41", AddedAtMS: 2000}}
 	if p.extraMember != "" {
 		entries = append(entries, online.PlaylistEntry{Position: len(entries), ExternalTrackID: p.extraMember})
 		count++
@@ -175,6 +175,27 @@ func TestBrowsePlaylistDailyObservationAndTrackPagesSurviveRestart(t *testing.T)
 	}
 	_, err = host.BrowsePlaylistTracks(ctx, "owner", "net", nextRequest)
 	requireDirectoryError(t, err, "CURSOR_EXPIRED")
+}
+
+func TestBrowsePlaylistAddedOrderSpansPagesAndBindsCursor(t *testing.T) {
+	p := &playlistDetailProvider{account: "123", extraMember: "43"}
+	host := detailHost(t, t.TempDir(), p)
+	req := online.PlaylistTracksRequest{ExternalID: "91", Limit: 1, Order: online.AddedDescending}
+	for i, want := range []string{"42", "41", "41", "43"} {
+		page, err := host.BrowsePlaylistTracks(t.Context(), "owner", "net", req)
+		if err != nil || len(page.Items) != 1 || page.Items[0].ExternalID != want || page.Items[0].Position != i {
+			t.Fatalf("wrong added-order page %d: %+v, %v", i, page, err)
+		}
+		if page.NextCursor != nil {
+			req.Cursor = *page.NextCursor
+			native := req
+			native.Order = ""
+			_, err := host.BrowsePlaylistTracks(t.Context(), "owner", "net", native)
+			requireDirectoryError(t, err, "CURSOR_EXPIRED")
+		} else if i != 3 {
+			t.Fatal("ended before the final occurrence")
+		}
+	}
 }
 
 func TestBrowsePlaylistRetryRefreshAndAccountIsolation(t *testing.T) {

@@ -133,6 +133,33 @@ func TestPlaylistTracksRejectsChangedObservationAndCancelsBatch(t *testing.T) {
 	}
 }
 
+func TestPlaylistTracksUseEntryAdditionTimeBeforePaging(t *testing.T) {
+	c := scoped(t, online.Netease, roundTrip(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "playlist") {
+			return response(`{"code":200,"playlist":{"id":91,"name":"Playlist","privacy":0,"trackCount":4,"trackIds":[{"id":11,"t":0},{"id":12,"t":0,"at":2000},{"id":13,"t":0,"at":3000},{"id":12,"t":0,"at":3000}]}}`).RoundTrip(r)
+		}
+		return response(`{"code":200,"songs":[]}`).RoundTrip(r)
+	}))
+	req := online.PlaylistTracksRequest{ExternalID: "91", Limit: 2, Order: "addedDesc"}
+	for pageIndex, want := range [][2]string{{"13", "12"}, {"12", "11"}} {
+		page, err := c.PlaylistTracks(t.Context(), req)
+		if err != nil || len(page.Items) != 2 {
+			t.Fatal(page, err)
+		}
+		for i, id := range want {
+			if page.Items[i].ExternalID != id || page.Items[i].Position != pageIndex*2+i {
+				t.Fatal("wrong added rank", page.Items)
+			}
+		}
+		if pageIndex == 0 {
+			if page.NextCursor == nil {
+				t.Fatal("missing next page")
+			}
+			req.Cursor = *page.NextCursor
+		}
+	}
+}
+
 func TestEntitySearchRejectsUnsafeImageOrMalformedMetadata(t *testing.T) {
 	for _, body := range []string{
 		`{"code":200,"result":{"albumCount":1,"albums":[{"id":91,"name":"Album","picUrl":"https://127.0.0.1/private"}]}}`,
