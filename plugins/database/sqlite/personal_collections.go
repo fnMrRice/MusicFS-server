@@ -72,11 +72,11 @@ func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor stri
 	byID := map[string]int{}
 	var sources []*string
 	var trackPositions []int
-	err = musicRows(ctx, tx, `SELECT `+musicTrackColumns+`,p.forced_source_id,p.updated_at FROM music_playlist_entries p JOIN music_tracks m ON m.id=p.track_id AND m.owner=p.owner
+	err = musicRows(ctx, tx, `SELECT `+musicTrackColumns+`,p.forced_source_id,p.updated_at,p.playback_origin FROM music_playlist_entries p JOIN music_tracks m ON m.id=p.track_id AND m.owner=p.owner
  WHERE p.owner=? AND p.playlist_id=? AND p.binding_id='' ORDER BY p.updated_at DESC,p.entry_id LIMIT ? OFFSET ?`, func(rows *sql.Rows) error {
-		var source *string
+		var source, originJSON *string
 		var stamp string
-		track, err := scanMusicTrack(rows, &source, &stamp)
+		track, err := scanMusicTrack(rows, &source, &stamp, &originJSON)
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,13 @@ func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor stri
 		}
 		trackPositions = append(trackPositions, index)
 		sources = append(sources, source)
-		page.Items = append(page.Items, personal.Entry{RecordedAt: t})
+		entry := personal.Entry{RecordedAt: t}
+		if originJSON != nil {
+			if err := json.Unmarshal([]byte(*originJSON), &entry.PlaybackOrigin); err != nil {
+				return err
+			}
+		}
+		page.Items = append(page.Items, entry)
 		return nil
 	}, owner, kind, limit+1, position)
 	if err != nil {

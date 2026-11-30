@@ -43,6 +43,11 @@ func (r *gatedRepository) FindTrack(ctx context.Context, user, id string) (libra
 
 func playbackService(t *testing.T) (*playback.Service, *gatedRepository, playback.CreateRequest, string) {
 	t.Helper()
+	return playbackServiceInstance(t, "root")
+}
+
+func playbackServiceInstance(t *testing.T, instanceID string) (*playback.Service, *gatedRepository, playback.CreateRequest, string) {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "music")
@@ -70,7 +75,7 @@ func playbackService(t *testing.T) (*playback.Service, *gatedRepository, playbac
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	if _, _, err := store.Enqueue(ctx, "admin", "root", testkit.ScanPlan("root"), "fixture-scan"); err != nil {
+	if _, _, err := store.Enqueue(ctx, "admin", instanceID, testkit.ScanPlan("root"), "fixture-scan"); err != nil {
 		t.Fatal(err)
 	}
 	job, err := store.Claim(ctx)
@@ -84,12 +89,12 @@ func playbackService(t *testing.T) (*playback.Service, *gatedRepository, playbac
 	if err := store.Finish(ctx, job, 1, nil); err != nil {
 		t.Fatal(err)
 	}
-	page, err := store.ListTracks(ctx, "admin", "root", "", 50)
+	page, err := store.ListTracks(ctx, "admin", instanceID, "", 50)
 	if err != nil || len(page.Items) != 1 {
 		t.Fatal("fixture not published", err)
 	}
 	repo := &gatedRepository{Store: store, entered: make(chan struct{}), proceed: make(chan struct{})}
-	lib := library.New(repo, jobs.New(store), []library.Runtime{{ID: "root", Name: "Fixture", Owner: "admin", Worker: &pluginhost.Worker{Access: access, Manifest: pluginproto.Manifest{SourceType: pluginproto.SourceLocal}}}}, nil)
+	lib := library.New(repo, jobs.New(store), []library.Runtime{{ID: instanceID, Name: "Fixture", Owner: "admin", Worker: &pluginhost.Worker{Access: access, Manifest: pluginproto.Manifest{SourceType: pluginproto.SourceLocal}}}}, nil)
 	repo.library = lib
 	service, err := playback.New(ctx, store, lib, &audioffmpeg.Processor{Capabilities: syntheticAudioCapabilities("")}, playback.Config{CacheRoot: filepath.Join(dir, "cache"), MaxSessions: 8, MaxCacheBytes: 16 << 20})
 	if err != nil {

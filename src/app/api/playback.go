@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/stream"
 )
@@ -129,7 +130,8 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 				CanPlay *string `json:"canPlay"`
 			} `json:"formats"`
 		} `json:"capabilities"`
-		Preferences *playback.Preferences `json:"preferences"`
+		Preferences    *playback.Preferences   `json:"preferences"`
+		PlaybackOrigin *library.PlaybackOrigin `json:"playbackOrigin,omitempty"`
 	}
 	if err := DecodeJSON(w, r, &wire); err != nil {
 		return request, err
@@ -138,6 +140,10 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 		return request, domain.Fail("INVALID_ARGUMENT", "sourceTrackId, capabilities, and preferences are required")
 	}
 	request.TrackID, request.ForcedSourceID = wire.TrackID, wire.ForcedSourceID
+	if err := wire.PlaybackOrigin.Validate(); err != nil {
+		return request, err
+	}
+	request.PlaybackOrigin = wire.PlaybackOrigin
 	request.SourceTrackID, request.Preferences = wire.SourceTrackID, *wire.Preferences
 	if execution := request.Preferences.DSPExecution; (execution != "" && execution != "client") || request.Preferences.GainDB != 0 {
 		return request, domain.Fail("INVALID_ARGUMENT", "Audio effects run on the playback client")

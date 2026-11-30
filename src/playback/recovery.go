@@ -154,6 +154,7 @@ func (s *Service) RecoverSource(ctx context.Context, id string, r RecoverSourceR
 	commit := timeline.Commit{SessionID: id, Owner: domain.LibraryScope, PreviousAttemptID: r.AttemptID, Check: check, Continue: prepared != nil, ExpiresAt: a.description.ExpiresAt, Route: "playback/" + id + "/recover-source", Key: key, Digest: requestDigest(r)}
 	if prepared != nil {
 		d := prepared.describe(id, a.description.ExpiresAt, a.capabilities.transport())
+		d.PlaybackOrigin = a.description.PlaybackOrigin
 		setAttempt(&d, position)
 		result.Playback = &d
 		commit.Description, _ = json.Marshal(d)

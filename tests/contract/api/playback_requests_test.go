@@ -24,6 +24,11 @@ func TestPlaybackRejectsMissingAndUnexpectedControlFields(t *testing.T) {
 		path string
 		body string
 	}{
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{},"playbackOrigin":{}}`},
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{},"playbackOrigin":{"kind":"unknown"}}`},
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{},"playbackOrigin":{"kind":"search","extra":true}}`},
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{},"playbackOrigin":{"kind":"search","query":"` + strings.Repeat("歌", 257) + `"}}`},
+		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{},"playbackOrigin":{"kind":"search","query":"a\u0000b"}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]},"preferences":{"dspExecution":"server"}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","capabilities":{"htmlAudio":true,"formats":[]}}`},
 		{"/api/v1/playback/sessions", `{"sourceTrackId":"track","preferences":{}}`},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
+	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
@@ -85,6 +86,7 @@ func TestTimelineAndCrossSourceRecoveryAuthenticatedHTTP(t *testing.T) {
 	if got := call("POST", "/api/v1/timeline-evidence", fields, "injected-owner", true); got.Code != 400 {
 		t.Fatal("client-provided owner accepted")
 	}
+	f.request.PlaybackOrigin = &library.PlaybackOrigin{Kind: "album", ID: "fixture-album"}
 	d := f.create(t, "http-playback-create")
 	recovered := call("POST", "/api/v1/playback/sessions/"+d.SessionID+"/recover-source", recoveryRequest(d, f.tracks[1].ID, &e), "http-cross-recovery", true)
 	var result playback.RecoveryResult
@@ -92,6 +94,9 @@ func TestTimelineAndCrossSourceRecoveryAuthenticatedHTTP(t *testing.T) {
 		t.Fatalf("recovery HTTP: %d %s", recovered.Code, recovered.Body.String())
 	}
 	testkit.ValidateHTTP(t, "RecoveryResult", recovered.Body.Bytes())
+	if result.Playback.PlaybackOrigin == nil || *result.Playback.PlaybackOrigin != *f.request.PlaybackOrigin {
+		t.Fatalf("recovery lost playback origin: %+v", result.Playback.PlaybackOrigin)
+	}
 	if got := call("GET", d.StreamURL, nil, "", false); got.Code != 409 {
 		t.Fatalf("old URL stayed live: %d", got.Code)
 	}
