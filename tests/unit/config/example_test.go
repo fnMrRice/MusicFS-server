@@ -38,7 +38,7 @@ func TestOfficialExampleEnablesBuiltinPluginsAndPreservesDisable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(document.Config.Plugins) != 8 {
+			if len(document.Config.Plugins) != 9 {
 				t.Fatal("official example changed the bundled plugin selection")
 			}
 			for _, plugin := range document.Config.Plugins {
@@ -53,7 +53,7 @@ func TestOfficialExampleEnablesBuiltinPluginsAndPreservesDisable(t *testing.T) {
 				if plugin.Enabled != wantPlugin || instance.Enabled != wantInstance {
 					t.Fatalf("unexpected enabled state for %s: plugin=%t instance=%t", plugin.PluginID, plugin.Enabled, instance.Enabled)
 				}
-				needsConfiguration := plugin.PluginID == "musicfs.plugin.source.localfiles" || plugin.PluginID == "musicfs.plugin.decoder.ffmpeg"
+				needsConfiguration := plugin.PluginID == "musicfs.plugin.source.localfiles" || plugin.PluginID == "musicfs.plugin.content.cd_album" || plugin.PluginID == "musicfs.plugin.decoder.ffmpeg"
 				if instance.PendingConfiguration != needsConfiguration || plugin.Pending(instance) != (wantPlugin && wantInstance && needsConfiguration) || plugin.CanStart(instance) != (wantPlugin && wantInstance && !needsConfiguration) {
 					t.Fatalf("unexpected startup readiness for %s", plugin.PluginID)
 				}

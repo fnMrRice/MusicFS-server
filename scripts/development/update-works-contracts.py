@@ -66,6 +66,17 @@ definitions = {
     "Works": obj({"items": array(ref("Work"), 100),
                   "nextAfter": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}}),
 }
+definitions["Work"]["properties"]["coverPath"] = {
+    "type": "string", "minLength": 1, "readOnly": True, "description": "优先返回显式选用的封面，其次为创建时的封面和资料配图。本地图片返回已鉴权的作品封面路径。",
+}
+for model in ("CreateWork", "Work"):
+    definitions[model]["properties"]["discToc"] = {**text(1200, 3), "description": "CD 作品创建时保存的十进制扇区 TOC。"}
+definitions["CreateWork"]["properties"].update({
+    "coverImage": {"type": "string", "pattern": "^data:image/(jpeg|png);base64,", "maxLength": 699075,
+                   "description": "CD 初始封面，JPEG/PNG 最多 512 KiB，宽高各不超过 2048 像素。与 coverUrl 互斥。"},
+    "coverUrl": {"type": "string", "format": "uri", "pattern": "^https://", "maxLength": 4096,
+                 "description": "CD 初始在线封面，限刮削插件声明的图片主机。"},
+})
 for request in ("CreateWork", "UpdateWork"):
     definitions[request]["properties"]["showInTrackList"] = {
         "type": "boolean", "default": False,
@@ -112,6 +123,12 @@ paths = {
     "/works/{id}": {"parameters": [{"$ref": "#/components/parameters/ID"}],
                     "get": operation("getWork", "Work", "读取本人作品资料；无需内容插件仍在注册表中。"),
                     "put": operation("updateWork", "Work", "按预期修订完整替换资料；类型不可变，旧修订返回409，同键同参数重放。", "UpdateWork")},
+    "/works/{id}/cover": {
+        "parameters": [{"$ref": "#/components/parameters/ID"}],
+        "get": {"operationId": "getWorkCover", "description": "读取创建作品时保存的本地专辑封面。",
+                "responses": {"200": {"description": "已验证的作品封面。", "content": {
+                    mime: {"schema": {"type": "string", "format": "binary"}} for mime in ("image/jpeg", "image/png")}},
+                    "404": {"$ref": "#/components/responses/Error"}, "default": {"$ref": "#/components/responses/Error"}}}},
 }
 
 

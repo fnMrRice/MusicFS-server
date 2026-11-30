@@ -40,6 +40,8 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 | iTunes Search | 曲目详情、专辑详情、完整专辑曲目、歌手详情及接口提供的封面 | 名称、商店编号或专辑页面。地区使用两位国家或地区代码，例如 HK、TW；页面地区可直接用于查询。封面采用接口实际返回的地址，不猜测放大地址。[接口](https://performance-partners.apple.com/search-api) |
 | Bangumi | 作品及专辑详情、专辑曲目、封面、歌手详情和歌手图像 | 搜音乐条目或人物，或提供相应的条目／人物编号。图像取自条目封面或人物头像。[接口](https://bangumi.github.io/api/) |
 | DLsite | 作品详情、封面 | 用 RJ 作品编号精确查询，使用商店页面自身的 JSON 接口。字段和访问能力可能随商店变更。 |
+| CUETools Database（CTDB） | CD 专辑详情、曲目表、封面 | 按光盘目录（TOC）精确查询，返回各发行版的资料来源及可用封面。[CUETools 的 EAC 插件说明](https://cue.tools/wiki/CTDB_EAC_Plugin) |
+| GD3 | CD 专辑详情，内含该发行版的曲目 | 用获得应用授权的 Web Service 账号按 TOC 查盘，再按 GD3 发行编号读取详情。[GD3 接口指南](https://www.getdigitaldata.com/GD3_Web_Service_Guide.pdf) |
 | AcoustID | 录音识别 | 提供整曲 Chromaprint 指纹与时长（秒），返回候选 MusicBrainz 录音编号。部署时在 Server 进程设置环境变量 `MUSICFS_ACOUSTID_API_KEY`，重启后启用。免费服务适用非商业使用。[接口与注册](https://acoustid.org/webservice) |
 
 网易云音乐和 QQ 音乐从各自的公开目录读取资料，无需启用对应的音乐源或登录平台账号。网易云歌词正文只有「纯音乐，请欣赏」时，插件跳过该候选。如果该来源没有其他匹配歌词，自动搜索会继续尝试下一来源。QQ 音乐按歌曲 MID 查询歌词，上游提供时间标记时返回 LRC 格式。
@@ -47,6 +49,16 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 歌词自动搜索默认依次尝试本地、网易云音乐、QQ 音乐。账号可以增加 LRCLIB、移除来源或调整顺序。`GET /scrapers/lyrics-auto-settings` 返回当前修订和 `pluginOrder`，保存时通过同一路径的 PUT 提交 `expectedRevision` 和完整顺序。空数组关闭自动查找。`POST /scrapers/lyrics-auto-search` 只返回首个命中来源的候选。指定 `localOnly` 和 `sourceTrackId` 可单独查询该曲目的本地歌词，即使自动顺序中已移除本地，也可使用此方式查询。本地候选仅可选回对应的曲目和文件版本。
 
 作品以来源链接保存图片，预览时由浏览器向相应站点加载。对曲目选用封面时，Server 按图片主机声明验证下载和重定向，再经媒体服务校验图片字节。每个字段展示的候选取决于上游实际收录。在线查询在用户主动操作时发起，本地目录扫描保持原有导入策略。
+
+## 根据抓轨目录查找 CD 资料
+
+在「创建专辑」或 CD 专辑详情的「搜索在线资料」中，选择 CTDB 或 GD3。扫描抓轨目录时，如果能从 EAC 日志提取光盘目录，页面会填入「光盘目录（TOC）」。也可手工输入。各轨起始扇区按顺序用冒号分隔，最后一项是末轨结束扇区加一。例如两轨 CD 的起点为 0 和 14920，最后一个扇区为 32844，应填写 `0:14920:32845`。数据轨起点用负号标记。ASMR、电台及普通曲库专辑的自动刮削使用各自的资料来源。
+
+CTDB 按原盘布局查询发行资料，可能找到具有相同布局的多个版本。选用前可比较来源、发行日期和曲目次序。MusicFS 通过只读的元数据接口查询，发给 CTDB 的是扇区布局。封面随上游收录情况提供。[CUETools Database](https://cue.tools/wiki/CTDB)
+
+GD3 需要 Get Digital Data 授权给本应用的 Web Service 账号。向服务方取得账号后，在 Server 进程设置 `MUSICFS_GD3_USERNAME` 和 `MUSICFS_GD3_PASSWORD` 并重启。缺少任一凭据时，插件列表显示为不可用。官方另售的 EAC 账户授权范围仅限 EAC。[GD3 应用授权说明](https://www.getdigitaldata.com/GD3_Web_Service_Guide.pdf) · [EAC 账号条款](https://www.getdigitaldata.com/AppSignUp/EACSignUp)
+
+GD3 先使用 `MatchCDID` 查盘。有且仅有一个精确匹配的发行编号时，插件调用一次 `RetrieveAlbum` 并在同一份专辑详情中返回上游提供的曲目。匹配含糊时先列出候选摘要，在「GD3 发行编号」填入所选候选的编号并再次搜索，即可读取这一版的资料。每次实际读取详情可能消耗账号配额，主动刷新预览也会重新访问上游。[GD3 Web Service 契约](https://gdwebservice.getdigitaldata.com/GD3.asmx?WSDL)
 
 ## 专辑自动刮削
 
@@ -74,7 +86,7 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 
 插件实现 `sdk/scraper.Plugin`，提供 `Descriptor` 和 `Search`。声明包括 `type=scraper`、稳定的插件编号、支持的 `fields` 和配置状态。图片来源通过 `imageHosts` 显式声明。插件管理按 `scraper` 用途列出，内置能力直接取插件声明。
 
-- `GET /api/v1/scrapers` 列出在线插件及其字段。本地提取实例按原有 `GET /api/v1/scraper-instances` 查询。
+- `GET /api/v1/scrapers` 列出在线插件及其字段。`requiresDiscToc: true` 表示查询时必须提供 `query.discToc`。例如向 `/api/v1/scrapers/musicfs.scraper.ctdb/search` 发送 `{"field":"albumDetails","query":{"discToc":"0:14920:32845"}}` 可仅凭 TOC 搜索。服务端校验扇区顺序、数据轨位置和整碟终点。GD3 还接受 `query.externalId` 指定本次 TOC 匹配的发行编号。本地提取实例按原有 `GET /api/v1/scraper-instances` 查询。
 - `POST /api/v1/scrapers/{id}/search` 接受一个字段和结构化查询，查询结果包括来源信息及短期候选令牌。Server 在内存中缓存 `albumDetails` 和 `albumTracks` 的查询结果，按曲库、插件、设置修订和查询条件区分。缓存最多保留 24 小时，在容量不足或服务重启后重新读取。客户端可在请求顶层传入 `"refresh": true` 主动访问上游。刷新失败时返回错误并保留此前成功的结果。命中缓存的搜索也会签发新的选用令牌。
 - `PUT /api/v1/works/{id}/scraped-fields/{field}` 人工选用作品的一个字段。请求提供 `pluginId`、`candidateToken`、`expectedRevision` 和幂等键。用 `GET /api/v1/works/{id}/scraped-fields` 读取已保存的资料。
 - `GET /api/v1/library/albums/{id}/scraped-fields` 读取曲库音乐专辑已选用的资料；`PUT /api/v1/library/albums/{id}/scraped-fields/{field}` 按音乐专辑修订选用 `albumDetails`、`albumTracks` 或 `artwork`，请求提供 `pluginId`、`candidateToken`、`expectedRevision` 和幂等键，成功返回新的 `revision`。重放相同成功请求不依赖短期候选仍然有效。

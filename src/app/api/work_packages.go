@@ -12,6 +12,7 @@ import (
 )
 
 func (s *Server) RegisterWorkPackages(service *workpackages.Service) {
+	s.registerCDAlbumDraft(service)
 	s.Handle("GET /api/v1/works/{id}/package-sources", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			return invalidWorkInput()

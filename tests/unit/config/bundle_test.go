@@ -37,7 +37,7 @@ func discoveredDocument(t *testing.T, extra string, files []string) *config.Docu
 
 func TestBundledDiscoveryDefaultsAndPendingConfiguration(t *testing.T) {
 	doc := bundledDocument(t, "")
-	if len(doc.Config.Plugins) != 8 {
+	if len(doc.Config.Plugins) != 9 {
 		t.Fatalf("plugins: %d", len(doc.Config.Plugins))
 	}
 	for _, p := range doc.Config.Plugins {
@@ -47,7 +47,7 @@ func TestBundledDiscoveryDefaultsAndPendingConfiguration(t *testing.T) {
 		if !p.InProcess() || p.Executable != "" || len(p.Args) != 0 {
 			t.Fatalf("builtin discovery requires an external program: %+v", p)
 		}
-		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
+		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
 		if p.Pending(p.Instances[0]) != wantPending || p.CanStart(p.Instances[0]) == wantPending {
 			t.Fatalf("readiness: %+v", p)
 		}

@@ -2,6 +2,7 @@ package bootstrap_test
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
@@ -13,9 +14,9 @@ import (
 func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 	cfg := serverConfig(t)
 	music := t.TempDir()
-	for _, id := range []string{"musicfs.plugin.source.localfiles", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili"} {
+	for _, id := range []string{"musicfs.plugin.source.localfiles", "musicfs.plugin.content.cd_album", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili"} {
 		instance := config.Instance{InstanceID: uuid.NewString(), Enabled: true}
-		if id == "musicfs.plugin.source.localfiles" {
+		if id == "musicfs.plugin.source.localfiles" || id == "musicfs.plugin.content.cd_album" {
 			instance.Permissions = &config.Permissions{ReadDirectories: []string{music}}
 			instance.Config.MusicRoots = []config.MusicRoot{{ID: "music", Name: "Music", Path: music}}
 		}
@@ -29,7 +30,14 @@ func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, p := range snapshot.Items {
+		if seen[p.PluginID] {
+			t.Fatal("duplicate plugin in management snapshot", p.PluginID)
+		}
 		seen[p.PluginID] = true
+		if p.PluginID == "musicfs.plugin.content.cd_album" && (p.Plugin == nil || !slices.Contains(p.Plugin.Features, "content-type") ||
+			!slices.Contains(p.Plugin.Features, "music-source") || len(p.Instances) != 1 || p.Instances[0].Role != "provider" || !p.StateMutable) {
+			t.Fatal("CD plugin must own both the content type and the configurable source", p)
+		}
 		if p.Storage != nil {
 			if p.Storage.Mode != "builtin" || p.Storage.RuntimeState != "ready" {
 				t.Fatal("storage left the main process", p.Storage)

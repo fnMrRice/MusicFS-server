@@ -19,7 +19,7 @@ func TestUnifiedOnlineDiscoveryAndStandalonePriority(t *testing.T) {
 			raw += "  - pluginId: musicfs.plugin.source." + platform + "\n    execution: process\n    enabled: true\n"
 		}
 		doc := discoveredDocument(t, raw, files)
-		if len(doc.Config.Plugins) != 8 {
+		if len(doc.Config.Plugins) != 9 {
 			t.Fatal("alternative entry points created duplicate or missing providers")
 		}
 		for _, plugin := range doc.Config.Plugins {

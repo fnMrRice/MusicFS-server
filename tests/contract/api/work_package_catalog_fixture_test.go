@@ -47,6 +47,7 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
+	cdRoot := t.TempDir()
 	wave, err := os.ReadFile(filepath.Join(testkit.RepositoryRoot(), "tests/testdata/audio/markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -54,14 +55,18 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 	waves := map[string][]byte{}
 	names := map[byte]string{}
 	for i, name := range []string{"asmr-only", "cd-only", "music-only", "radio-only"} {
-		if err := os.MkdirAll(filepath.Join(root, name), 0700); err != nil {
+		dir := filepath.Join(root, name)
+		if name == "cd-only" {
+			dir = filepath.Join(cdRoot, name)
+		}
+		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
 		// 仅修改末尾 PCM 样本，用真实可播文件区分各来源的元数据。
 		data := bytes.Clone(wave)
 		marker := byte(i + 1)
 		data[len(data)-1] = marker
-		if err := os.WriteFile(filepath.Join(root, name, "track.wav"), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "track.wav"), data, 0600); err != nil {
 			t.Fatal(err)
 		}
 		waves[name], names[marker] = data, name
@@ -96,7 +101,7 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 	declaration := worker.Manifest.Configuration
 	queue := jobs.New(store)
 	lib := library.New(store, queue, []library.Runtime{{ID: packageProvider, Owner: "admin", Name: "本地音乐", Worker: worker,
-		ConfigRevision: "1", Configuration: declaration, ImportDefaults: declaration.ImportDefaults, RootNames: map[string]string{"music": "作品目录"}}}, probe)
+		ConfigRevision: "1", Configuration: declaration, ImportDefaults: declaration.ImportDefaults, RootNames: map[string]string{"music": "作品目录"}}, cdPackageRuntime(t, cdRoot)}, probe)
 	if err := queue.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -157,17 +162,22 @@ func (f *packageCatalogFixture) call(t *testing.T, method, path string, body any
 }
 
 func (f *packageCatalogFixture) scan(t *testing.T, key string) {
+	f.scanProvider(t, packageProvider, f.schemaRevision, key, len(f.waves)-1)
+	f.scanProvider(t, cdPackageProvider, "cdrip-import-v1", key+"-cd", 1)
+}
+
+func (f *packageCatalogFixture) scanProvider(t *testing.T, provider, revision, key string, count int) {
 	t.Helper()
 	var queued struct {
 		JobID string `json:"jobId"`
 	}
-	f.call(t, "POST", "/provider-instances/"+packageProvider+"/scan-jobs", library.ScanInput{Mode: "full", SchemaRevision: f.schemaRevision, RootIDs: []string{"music"}}, key, 202, "", &queued)
+	f.call(t, "POST", "/provider-instances/"+provider+"/scan-jobs", library.ScanInput{Mode: "full", SchemaRevision: revision, RootIDs: []string{"music"}}, key, 202, "", &queued)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		var job jobs.Job
 		f.call(t, "GET", "/scan-jobs/"+queued.JobID, nil, "", 200, "ScanJob", &job)
 		if job.Status == "succeeded" {
-			if job.Progress.Observed != len(f.waves) {
+			if job.Progress.Observed != count {
 				t.Fatal("scan did not observe every fixture", job.Progress.Observed)
 			}
 			return
@@ -185,7 +195,11 @@ func (f *packageCatalogFixture) importCopy(t *testing.T, name, contentType, kind
 	var work works.Work
 	f.call(t, "POST", "/works", works.CreateRequest{ContentType: contentType, Title: name, ExternalIDs: []works.ExternalID{}, Credits: []works.Credit{}, Tags: []string{}}, "create-"+name, 201, "Work", &work)
 	var preview workpackages.Preview
-	f.call(t, "POST", "/works/"+work.ID+"/package-previews", workpackages.Selection{ProviderID: packageProvider, RootID: "music", Path: name, Kind: kind}, "", 200, "WorkPackagePreview", &preview)
+	provider := packageProvider
+	if contentType == "cd_album" {
+		provider = cdPackageProvider
+	}
+	f.call(t, "POST", "/works/"+work.ID+"/package-previews", workpackages.Selection{ProviderID: provider, RootID: "music", Path: name, Kind: kind}, "", 200, "WorkPackagePreview", &preview)
 	var imported workpackages.Package
 	f.call(t, "POST", "/works/"+work.ID+"/packages", map[string]string{"previewId": preview.ID}, "import-"+name, 200, "WorkPackage", &imported)
 	return imported

@@ -18,7 +18,7 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	c := login(t, base, cfg.AccessToken)
-	expectedItems := 13 + len(online.Catalog(http.DefaultClient, "")) + len(builtinplugins.ContentTypes())
+	expectedItems := 13 + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
 	check := func(ncmState string, restartRequired bool) {
 		t.Helper()
 		for deadline := time.Now().Add(10 * time.Second); ; {
@@ -42,7 +42,7 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 					continue
 				}
 				want := "ready"
-				if p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.decoder.ffmpeg" {
+				if p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg" {
 					want = "pending_configuration"
 				}
 				if p.PluginID == "musicfs.plugin.decoder.ncm" {

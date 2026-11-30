@@ -31,6 +31,8 @@ type Work struct {
 	ContentType     string       `json:"contentType"`
 	ShowInTrackList bool         `json:"showInTrackList"`
 	Title           string       `json:"title"`
+	CoverPath       string       `json:"coverPath,omitempty"`
+	DiscTOC         string       `json:"discToc,omitempty"`
 	Description     string       `json:"description"`
 	ExternalIDs     []ExternalID `json:"externalIds"`
 	Credits         []Credit     `json:"credits"`
@@ -42,6 +44,9 @@ type Work struct {
 
 type CreateRequest struct {
 	ContentType     string       `json:"contentType"`
+	CoverImage      string       `json:"coverImage,omitempty"`
+	CoverURL        string       `json:"coverUrl,omitempty"`
+	DiscTOC         string       `json:"discToc,omitempty"`
 	ShowInTrackList bool         `json:"showInTrackList,omitempty"`
 	Title           string       `json:"title"`
 	Description     string       `json:"description"`
@@ -72,6 +77,7 @@ type Query struct {
 }
 
 type Repository interface {
+	WorkCover(context.Context, string, string) ([]byte, string, error)
 	WorkScrapedFields(context.Context, string, string) ([]ScrapedField, error)
 	SelectWorkScrapedField(context.Context, string, string, int64, ScrapedField, string) (int64, error)
 	CreateWork(context.Context, string, CreateRequest, string) (Work, error)

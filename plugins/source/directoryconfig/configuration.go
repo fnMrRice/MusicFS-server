@@ -1,5 +1,5 @@
-// Package descriptor 提供本地文件插件的配置声明，宿主只通过注册表消费。
-package descriptor
+// Package directoryconfig 提供目录型音乐来源的导入选项。
+package directoryconfig
 
 import "github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 

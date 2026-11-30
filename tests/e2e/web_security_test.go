@@ -30,7 +30,7 @@ func TestWebPolicyAllowsLoginQRImagesAndPlatformAvatars(t *testing.T) {
 			wantHosts = append(wantHosts, "https://"+host)
 		}
 	}
-	for _, p := range onlinescrapers.Catalog(http.DefaultClient, "") {
+	for _, p := range onlinescrapers.Catalog(http.DefaultClient, onlinescrapers.Credentials{}) {
 		for _, host := range p.Descriptor().ImageHosts {
 			wantHosts = append(wantHosts, "https://"+host)
 		}

@@ -30,7 +30,7 @@ func webContentPolicy(origins []string) string {
 			hosts = append(hosts, "https://"+host)
 		}
 	}
-	for _, p := range onlinescrapers.Catalog(http.DefaultClient, "") {
+	for _, p := range onlinescrapers.Catalog(http.DefaultClient, onlinescrapers.Credentials{}) {
 		for _, host := range p.Descriptor().ImageHosts {
 			hosts = append(hosts, "https://"+host)
 		}

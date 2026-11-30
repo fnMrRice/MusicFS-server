@@ -7,6 +7,7 @@
 | 插件 ID | 中文显示别名 | 支持多实例 |
 | --- | --- | --- |
 | `musicfs.plugin.source.localfiles` | 本地音乐 | 否 |
+| `musicfs.plugin.content.cd_album` | CD 抓轨（同时提供 CD 专辑作品类型） | 否 |
 | `musicfs.plugin.source.netease` | 网易云音乐 | 是 |
 | `musicfs.plugin.source.qqmusic` | QQ 音乐 | 是 |
 | `musicfs.plugin.source.applemusic` | Apple Music | 是 |
@@ -14,7 +15,7 @@
 | `musicfs.plugin.decoder.ncm` | NCM 解密 | 否 |
 | `musicfs.scraper.local` | 本地元数据提取 | 是 |
 
-来源与解码插件分别采用 `musicfs.plugin.source.xxx` 和 `musicfs.plugin.decoder.xxx`；歌词/封面插件 ID 保持原样。多实例能力不从 ID 前缀推断。宿主在启动前使用官方插件共享声明检查配置，启动时再校验实际握手；不支持多实例的插件最多有一个配置实例，已禁用的实例也计数。本地音乐的多个目录配置在同一个实例中。
+CD 专辑使用同一插件身份声明作品类型与来源能力，管理页按一项展示。专用来源与解码插件分别采用 `musicfs.plugin.source.xxx` 和 `musicfs.plugin.decoder.xxx`；歌词/封面插件 ID 保持原样。多实例能力不从 ID 前缀推断。宿主在启动前使用官方插件共享声明检查配置，启动时再校验实际握手；不支持多实例的插件最多有一个配置实例，已禁用的实例也计数。本地音乐的多个目录配置在同一个实例中。
 
 ## 字段与用途
 

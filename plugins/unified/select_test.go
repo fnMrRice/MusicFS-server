@@ -9,7 +9,7 @@ import (
 
 func TestSelectAcceptsOneKnownRole(t *testing.T) {
 	for _, role := range []string{
-		"local", "audio-ffmpeg", "ncm", "scraper-local", "netease",
+		"local", "cdrip", "audio-ffmpeg", "ncm", "scraper-local", "netease",
 		"qqmusic", "applemusic", "storage-sqlite",
 	} {
 		for _, args := range [][]string{{"--plugin", role}, {"--plugin=" + role}} {

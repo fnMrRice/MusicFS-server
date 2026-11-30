@@ -21,6 +21,14 @@ plugins:
         enabled: true
         permissions: {readDirectories: ['/music']}
         config: {}
+  - pluginId: 'musicfs.plugin.content.cd_album'
+    execution: builtin
+    enabled: true
+    instances:
+      - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
+        enabled: true
+        permissions: {readDirectories: ['/music']}
+        config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
     execution: builtin
     enabled: false

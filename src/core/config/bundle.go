@@ -13,6 +13,7 @@ import (
 // Discovery uses a fixed catalog, never PATH or arbitrary directory entries.
 var bundledPlugins = []struct{ id, selector, instance, program string }{
 	{"musicfs.plugin.source.localfiles", "local", "local", ""},
+	{"musicfs.plugin.content.cd_album", "cdrip", "cdrip", ""},
 	{"musicfs.plugin.decoder.ffmpeg", "audio-ffmpeg", "audio-default", ""},
 	{"musicfs.plugin.decoder.ncm", "ncm", "ncm-default", ""},
 	{"musicfs.scraper.local", "scraper-local", "scraper-local", ""},

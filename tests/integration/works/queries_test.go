@@ -5,6 +5,8 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/scraper"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
 
@@ -82,5 +84,45 @@ func TestStoredWorkDoesNotDependOnContentPluginRegistration(t *testing.T) {
 	listed, err := store.Works(t.Context(), "alice", works.Query{ContentType: created.ContentType, Limit: 1})
 	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 		t.Fatal("unregistered content type is not queryable", err)
+	}
+}
+
+func TestWorkCoverUsesSelectedArtworkThenDetailsThenTrackList(t *testing.T) {
+	store, _ := workStore(t)
+	for _, kind := range []string{"cd_album", "asmr", "radio"} {
+		t.Run(kind, func(t *testing.T) {
+			work := createWork(t, store, "alice", works.CreateRequest{ContentType: kind, Title: kind})
+			preferred := "workDetails"
+			if kind == "cd_album" {
+				preferred = "albumDetails"
+			}
+			for _, step := range []struct{ field, want string }{
+				{"artistImage", ""},
+				{"albumTracks", "albumTracks"},
+				{"workDetails", "workDetails"},
+				{"albumDetails", preferred},
+				{"artwork", "artwork"},
+			} {
+				image := "https://art.example/" + step.field
+				field := works.ScrapedField{Field: step.field, PluginID: "fixture", CandidateToken: domain.NewID(), Item: scraper.Item{ID: "result", ImageURL: image}}
+				revision, err := store.SelectWorkScrapedField(t.Context(), "alice", work.ID, work.Revision, field, domain.NewID())
+				if err != nil {
+					t.Fatal(err)
+				}
+				work.Revision = revision
+				want := ""
+				if step.want != "" {
+					want = "https://art.example/" + step.want
+				}
+				detail, err := store.Work(t.Context(), "alice", work.ID)
+				if err != nil || detail.CoverPath != want {
+					t.Fatalf("%s detail cover = %q, want %q: %v", step.field, detail.CoverPath, want, err)
+				}
+				page, err := store.Works(t.Context(), "alice", works.Query{ContentType: kind, Limit: 1})
+				if err != nil || len(page) != 1 || page[0].CoverPath != want {
+					t.Fatalf("%s list cover: %+v, want %q: %v", step.field, page, want, err)
+				}
+			}
+		})
 	}
 }

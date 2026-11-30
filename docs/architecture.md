@@ -20,7 +20,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 目录按功能聚合，不构成严格分层；扫描、识别、补全和写回仍由各业务调度。具体插件在根 plugins/，公共 SDK 和在线平台实现分别是独立 Go 模块，见[开发说明](development/README.md)。
 
-默认运行只启动 `musicfs`，所有官方内置插件编译到 Server 主进程：Local Files、FFmpeg、NCM、本地 Scraper、网易云、QQ 音乐、Apple Music、Bilibili、SQLite，以及指纹、标签、评分和缩略图实现。安装包中的 `musicfs-plugins` 保留九种插件命令入口，只有显式外部进程配置才执行；它不再是默认运行前提。SQLite 使用专用存储接口和部署配置，不参加普通插件自动发现。FFmpeg、ffprobe、fpcalc 仍可作为受控外部工具运行。分拆构建与安装配置见[部署](operations/deployment.md)。
+默认运行只启动 `musicfs`，所有官方内置插件编译到 Server 主进程：Local Files、CD 专辑抓轨目录、FFmpeg、NCM、本地 Scraper、网易云、QQ 音乐、Apple Music、Bilibili、SQLite，以及指纹、标签、评分和缩略图实现。安装包中的 `musicfs-plugins` 提供各插件的命令入口，只有显式外部进程配置才执行；它不再是默认运行前提。SQLite 使用专用存储接口和部署配置，不参加普通插件自动发现。FFmpeg、ffprobe、fpcalc 仍可作为受控外部工具运行。分拆构建与安装配置见[部署](operations/deployment.md)。
 
 当前具备本地/已挂载来源扫描、原流/处理/NCM 播放、识别与人工关联、内容补全与受限写回、在线资料与歌单接口、缓存、备份和生命周期协议。三平台账号接口已接入，真实账号完整登录尚待验收，尚不提供其音频交付。Bilibili 已接入匿名公开元数据、收藏夹/音频歌单和按需顺序播放，范围见[实现说明](providers/bilibili.md)。原生 NFS/SMB 和通用第三方插件接入仍为设计。
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum/provider"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ncm"
@@ -34,6 +35,8 @@ func Select(args []string) (Worker, error) {
 	switch role {
 	case "local":
 		return localfiles.Run, nil
+	case "cdrip":
+		return provider.Run, nil
 	case "audio-ffmpeg":
 		return audioffmpeg.RunWorker, nil
 	case "ncm":

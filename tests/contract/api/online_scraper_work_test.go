@@ -9,17 +9,19 @@ import (
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/scraper"
+	"github.com/fnMrRice/MusicFS-server/src/library/contenttypes"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/onlinescrape"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 type discographyFixture struct{}
 
 func (discographyFixture) Descriptor() scraper.Descriptor {
-	return scraper.Descriptor{PluginID: "fixture", Name: "Discography", Type: "scraper", Fields: []string{"albumTracks"}, Available: true}
+	return scraper.Descriptor{PluginID: "fixture", Name: "Discography", Type: "scraper", Fields: []string{"albumTracks"}, ImageHosts: []string{"art.example"}, Available: true}
 }
 func (discographyFixture) Search(_ context.Context, _ string, q scraper.Query) ([]scraper.Item, error) {
-	return []scraper.Item{{ID: "release-1", Title: q.Album, Tracks: []scraper.Track{{Disc: 2, Number: 1, Title: "Encore"}}}}, nil
+	return []scraper.Item{{ID: "release-1", Title: q.Album, ImageURL: "https://art.example/live.jpg", Tracks: []scraper.Track{{Disc: 2, Number: 1, Title: "Encore"}}}}, nil
 }
 
 func TestOnlineScraperWorkSelection(t *testing.T) {
@@ -35,6 +37,11 @@ func TestOnlineScraperWorkSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	server.RegisterOnlineScrapers(service, store, nil, http.DefaultClient)
+	registry, err := contenttypes.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.RegisterWorks(works.New(store, registry))
 	call := func(method, path, body, key string, status int) []byte {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
@@ -77,9 +84,16 @@ func TestOnlineScraperWorkSelection(t *testing.T) {
 	if err != nil || result.Title != work.Title || result.Revision != 2 {
 		t.Fatalf("work changed unexpectedly: %+v %v", result, err)
 	}
-	_, err = store.UpdateWork(ctx, "admin", work.ID, works.UpdateRequest{ExpectedRevision: 2, Title: "Edited"}, "edit-after-scrape")
-	if err != nil {
-		t.Fatal(err)
+	edited, err := store.UpdateWork(ctx, "admin", work.ID, works.UpdateRequest{ExpectedRevision: 2, Title: "Edited"}, "edit-after-scrape")
+	if err != nil || edited.CoverPath != "https://art.example/live.jpg" {
+		t.Fatalf("editing metadata lost the cover: %q, %v", edited.CoverPath, err)
+	}
+	for path, schema := range map[string]string{"/works/" + work.ID: "Work", "/works?contentType=cd_album": "Works"} {
+		body := call("GET", path, "", "", 200)
+		testkit.ValidateHTTP(t, schema, body)
+		if !strings.Contains(string(body), `"coverPath":"https://art.example/live.jpg"`) {
+			t.Fatalf("%s missing selected cover: %s", path, body)
+		}
 	}
 	reply = call("GET", fields, "", "", 200)
 	if !strings.Contains(string(reply), `"title":"Encore"`) || !strings.Contains(string(reply), `"pluginId":"fixture"`) {

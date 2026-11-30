@@ -1,4 +1,4 @@
-package localfiles
+package directory
 
 import (
 	"context"

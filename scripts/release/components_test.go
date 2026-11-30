@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
+	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
 )
 
 func TestDefaultAndSplitReleasePrograms(t *testing.T) {
@@ -56,7 +58,7 @@ func TestDefaultAndSplitReleasePrograms(t *testing.T) {
 }
 
 func TestReleaseCatalogSeparatesBuiltinsAndOptionalProcessRoles(t *testing.T) {
-	expected := []string{"local", "audio-ffmpeg", "ncm", "scraper-local", "netease", "qqmusic", "applemusic", "bilibili", "storage-sqlite"}
+	expected := []string{"local", "cdrip", "audio-ffmpeg", "ncm", "scraper-local", "netease", "qqmusic", "applemusic", "bilibili", "storage-sqlite"}
 	raw, err := os.ReadFile(filepath.Join("..", "..", "sdk", "bundledplugin", "releases.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +85,13 @@ func TestReleaseCatalogSeparatesBuiltinsAndOptionalProcessRoles(t *testing.T) {
 				if item.PluginID == "musicfs.plugin.storage.sqlite" && !item.Required {
 					t.Fatal("builtin SQLite must remain mandatory")
 				}
+				if item.PluginID == cdalbum.PluginID {
+					for _, capability := range []string{contenttype.ViewWorkList, contenttype.ViewWorkDetail, "library.scan", "library.packages"} {
+						if !slices.Contains(item.Capabilities, capability) {
+							t.Fatalf("builtin CD album omits %s: %+v", capability, item)
+						}
+					}
+				}
 			}
 			if item.Program != "musicfs-plugins" {
 				continue
@@ -92,6 +101,11 @@ func TestReleaseCatalogSeparatesBuiltinsAndOptionalProcessRoles(t *testing.T) {
 			}
 			roles[item.Args[1]] = true
 			switch item.Args[1] {
+			case "cdrip":
+				if item.Required || item.Execution != "process" || item.PluginID != cdalbum.PluginID ||
+					!slices.Contains(item.Capabilities, "library.packages") || slices.Contains(item.Capabilities, contenttype.ViewWorkList) {
+					t.Fatalf("invalid optional CD album directory worker: %+v", item)
+				}
 			case "storage-sqlite":
 				if item.Required || item.PluginID != "musicfs.plugin.storage.sqlite" {
 					t.Fatalf("standalone SQLite must remain an optional alternative: %+v", item)

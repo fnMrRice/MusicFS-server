@@ -16,6 +16,9 @@ type scrapedFieldInput struct {
 }
 
 func (s *Server) RegisterOnlineScrapers(catalog *onlinescrape.Service, repo works.Repository, media onlineTrackMedia, client *http.Client) {
+	for _, provider := range catalog.List() {
+		s.scraperImageHosts = append(s.scraperImageHosts, provider.ImageHosts...)
+	}
 	s.registerAlbumAutoSettings(catalog)
 	s.registerLyricsAuto(catalog)
 	s.Handle("GET /api/v1/scrapers", true, false, func(w http.ResponseWriter, r *http.Request) error {
@@ -51,7 +54,16 @@ func (s *Server) RegisterOnlineScrapers(catalog *onlinescrape.Service, repo work
 		if input.ExpectedRevision == nil || *input.ExpectedRevision < 1 {
 			return domain.Fail("INVALID_ARGUMENT", "Expected work revision is required")
 		}
-		selected, err := catalog.Candidate(domain.LibraryScope, input.PluginID, r.PathValue("field"), input.CandidateToken)
+		if catalog.RequiresDiscTOC(input.PluginID) {
+			work, err := repo.Work(r.Context(), domain.LibraryScope, r.PathValue("id"))
+			if err != nil {
+				return err
+			}
+			if work.ContentType != "cd_album" {
+				return domain.Fail("UNSUPPORTED", "Disc scraper results require a CD album")
+			}
+		}
+		selected, err := catalog.CandidateForWork(domain.LibraryScope, input.PluginID, r.PathValue("field"), input.CandidateToken)
 		if err != nil {
 			// 未命中短期预览仍可重放已成功的同一操作。存储层会拒绝新的选用。
 			selected = works.ScrapedField{Field: r.PathValue("field"), PluginID: input.PluginID}

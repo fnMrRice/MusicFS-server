@@ -18,7 +18,7 @@ import (
 func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
 	cookie := login(t, server)
-	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, ""), store)
+	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, online.Credentials{}), store)
 	if err != nil {
 		t.Fatal(err)
 	}

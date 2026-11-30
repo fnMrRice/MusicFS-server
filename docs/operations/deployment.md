@@ -15,7 +15,7 @@
 sh scripts/release.sh --os linux --output ./build/releases/linux-amd64 --web-root ../web/dist
 ```
 
-Web 先在独立仓库按自己的工具链构建。`--web-root` 可省略；只复制静态制品，拒绝隐藏文件、链接、源码映射和超限文件，不复制 Web 源码或 Git。默认 `bin` 保留 `musicfs` 和 `musicfs-plugins` 两个文件（Windows 带 `.exe`），运行时只启动 `musicfs`，官方内置插件全部在主进程。后一个程序仅是显式外部进程模式的兼容入口，保留九种 `--plugin <用途>` 选择值。
+Web 先在独立仓库按自己的工具链构建。`--web-root` 可省略；只复制静态制品，拒绝隐藏文件、链接、源码映射和超限文件，不复制 Web 源码或 Git。默认 `bin` 保留 `musicfs` 和 `musicfs-plugins` 两个文件（Windows 带 `.exe`），运行时只启动 `musicfs`，官方内置插件全部在主进程。后一个程序仅是显式外部进程模式的兼容入口，通过 `--plugin <用途>` 选择对应角色。
 
 需要外部兼容程序时，在 PowerShell 构建或发布命令加 `-SplitPlugins`，Shell 命令加 `--split-plugins`。此时额外输出 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-bilibili`、`musicfs-plugin-online`、`musicfs-plugin-storage-sqlite`，合计八个程序；默认配置仍使用内置实现，构建文件本身不会启动插件进程。
 

@@ -1,6 +1,12 @@
 # 本地作品包导入
 
-状态：2026-10-22，手动导入已实现。输入是 Server 可访问、已授权的 Local Files 目录，适用于下载或手动抓轨后的 ASMR／音乐文件；不访问实体光盘。先创建[作品资料](works.md)，再在 Web 详情页选择作品包。
+作品包导入读取 Server 已授权的来源目录。CD 专辑从 CD 专辑插件自身的抓轨来源选择目录，ASMR 与电台从各自可用的本地文件来源选择目录。已有的包按原来源实例读取。
+
+## 创建专辑时的目录草稿
+
+创建 CD 专辑前，可通过 `GET /api/v1/cd-album-draft/package-sources` 列出 CD 抓轨来源，使用 `GET /api/v1/cd-album-draft/package-directories` 选择授权目录。目录查询参数与作品包浏览一致。
+
+`POST /api/v1/cd-album-draft/inspect` 接受 `{providerInstanceId,rootId,path,kind:"cd_dump"}`，返回供编辑的标题、简介和署名。有效 CUE 的碟名、表演者、实际曲号与曲名用于填写资料，缺少碟名时取目录名。多份 CUE 的曲目分组列出。可核验的单碟 EAC 日志扇区表产生 `discToc`。命名为 cover、front、folder、封面或ジャケット的 JPEG、PNG 或 GIF 图片会转为最长边 768 像素、最多 512 KiB 的 JPEG 草稿封面 `coverImage`。用户确认创建时才保存资料。
 
 ## 使用流程
 

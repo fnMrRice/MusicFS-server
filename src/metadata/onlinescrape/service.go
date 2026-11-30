@@ -72,6 +72,11 @@ func (s *Service) List() []scraper.Descriptor {
 	return result
 }
 
+func (s *Service) RequiresDiscTOC(id string) bool {
+	p := s.plugins[id]
+	return p != nil && p.Descriptor().RequiresDiscTOC
+}
+
 func validQuery(q scraper.Query) bool {
 	for _, v := range []string{q.Title, q.Artist, q.Album, q.ExternalID, q.Country} {
 		if utf8.RuneCountInString(v) > 512 || strings.ContainsFunc(v, unicode.IsControl) {
@@ -90,7 +95,8 @@ func validQuery(q scraper.Query) bool {
 	if len(q.Fingerprint) > 48<<10 || strings.ContainsFunc(q.Fingerprint, unicode.IsSpace) || strings.ContainsFunc(q.Fingerprint, unicode.IsControl) {
 		return false
 	}
-	return strings.TrimSpace(q.Title+q.Artist+q.Album+q.ExternalID+q.SourceURL+q.Fingerprint) != ""
+	return len(q.DiscTOC) <= 1024 && !strings.ContainsFunc(q.DiscTOC, unicode.IsControl) &&
+		strings.TrimSpace(q.Title+q.Artist+q.Album+q.ExternalID+q.SourceURL+q.Fingerprint+q.DiscTOC) != ""
 }
 
 func (s *Service) Search(ctx context.Context, owner, id, field string, q scraper.Query) ([]Candidate, error) {
@@ -117,7 +123,7 @@ func (s *Service) lookup(ctx context.Context, owner, id, field string, q scraper
 	if !d.Available {
 		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Scraper needs configuration")
 	}
-	if !validQuery(q) {
+	if !validQuery(q) || d.RequiresDiscTOC != (q.DiscTOC != "") {
 		return nil, domain.Fail("INVALID_ARGUMENT", "Invalid scraper query")
 	}
 	album := field == "albumDetails" || field == "albumTracks"
@@ -275,6 +281,17 @@ func (s *Service) Candidate(owner, plugin, field, token string) (works.ScrapedFi
 }
 
 func (s *Service) CandidateForTrack(owner, plugin, field, token string, target mediastore.ContentTarget) (works.ScrapedField, error) {
+	if s.RequiresDiscTOC(plugin) {
+		return works.ScrapedField{}, domain.Fail("UNSUPPORTED", "Disc scraper results are only available for CD albums")
+	}
+	return s.candidate(owner, plugin, field, token, target)
+}
+
+func (s *Service) CandidateForWork(owner, plugin, field, token string) (works.ScrapedField, error) {
+	return s.candidate(owner, plugin, field, token, mediastore.ContentTarget{})
+}
+
+func (s *Service) candidate(owner, plugin, field, token string, target mediastore.ContentTarget) (works.ScrapedField, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.previews {

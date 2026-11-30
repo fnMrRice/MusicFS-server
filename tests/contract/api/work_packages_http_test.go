@@ -16,6 +16,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/content/asmr"
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
+
 	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
@@ -38,6 +39,20 @@ type packageHTTPFixture struct {
 }
 
 const packageProvider = "316664dc-7106-5acd-8df7-88c9d0d9baef"
+const cdPackageProvider = "432664dc-7106-5acd-8df7-88c9d0d9baef"
+
+func cdPackageRuntime(t *testing.T, root string) library.Runtime {
+	t.Helper()
+	worker, err := pluginhost.Start(t.Context(), pluginhost.Config{PluginID: cdalbum.PluginID, Builtin: true, UserID: "admin",
+		InstanceID: cdPackageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { worker.Close() })
+	config := worker.Manifest.Configuration
+	return library.Runtime{ID: cdPackageProvider, Owner: "admin", Name: "CD 抓轨", Worker: worker, ConfigRevision: "1",
+		Configuration: config, ImportDefaults: config.ImportDefaults, RootNames: map[string]string{"music": "CD"}}
+}
 
 func newPackageHTTP(t *testing.T) *packageHTTPFixture {
 	t.Helper()
@@ -77,7 +92,7 @@ func newPackageHTTP(t *testing.T) *packageHTTPFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	lib := library.New(store, jobs.New(store), []library.Runtime{{ID: packageProvider, Owner: "admin", Name: "本地音声", Worker: worker, ConfigRevision: "1", ImportDefaults: pluginproto.ImportOptions{Recursive: true}, RootNames: map[string]string{"music": "作品目录"}}}, nil)
+	lib := library.New(store, jobs.New(store), []library.Runtime{{ID: packageProvider, Owner: "admin", Name: "本地音声", Worker: worker, ConfigRevision: "1", ImportDefaults: pluginproto.ImportOptions{Recursive: true}, RootNames: map[string]string{"music": "作品目录"}}, cdPackageRuntime(t, root)}, nil)
 	service := workpackages.New(store, store, lib, map[string]contenttype.PackageOrganizer{"asmr": asmr.PackageOrganizer(), "cd_album": cdalbum.PackageOrganizer()})
 	server, _ := testServer()
 	server.RegisterLibrary(lib)
@@ -124,7 +139,15 @@ func (f *packageHTTPFixture) preview(t *testing.T) workpackages.Preview {
 
 func (f *packageHTTPFixture) previewKind(t *testing.T, kind string) workpackages.Preview {
 	t.Helper()
-	w := f.request(t, "POST", "/package-previews", workpackages.Selection{ProviderID: packageProvider, RootID: "music", Path: "RJ123456", Kind: kind}, "", nil)
+	work, err := f.store.Work(t.Context(), "admin", f.workID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := packageProvider
+	if work.ContentType == "cd_album" {
+		provider = cdPackageProvider
+	}
+	w := f.request(t, "POST", "/package-previews", workpackages.Selection{ProviderID: provider, RootID: "music", Path: "RJ123456", Kind: kind}, "", nil)
 	if w.Code != 200 {
 		t.Fatal("preview", w.Code, w.Body.String())
 	}

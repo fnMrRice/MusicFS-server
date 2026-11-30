@@ -80,7 +80,7 @@ func TestAlbumArtworkPersistsUntilExplicitRefresh(t *testing.T) {
 			repo := &artworkAlbums{ref: ref}
 			first, second := coverImage(t, 40), coverImage(t, 180)
 			plugin := &artworkCDN{bytes: first}
-			service, err := onlinescrape.New(online.Catalog(&http.Client{Transport: plugin}, ""))
+			service, err := onlinescrape.New(online.Catalog(&http.Client{Transport: plugin}, online.Credentials{}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +154,7 @@ func TestMergedAlbumArtworkUsesThePluginThatOwnsTheImage(t *testing.T) {
 		{Field: "albumTracks", PluginID: "musicfs.scraper.netease", Item: scraper.Item{ID: "22", ImageURL: ref}},
 	}}
 	cdn := &artworkCDN{bytes: coverImage(t, 1)}
-	service, err := onlinescrape.New(online.Catalog(&http.Client{Transport: cdn}, ""))
+	service, err := onlinescrape.New(online.Catalog(&http.Client{Transport: cdn}, online.Credentials{}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,7 +87,7 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
 		t.Fatal("explicit builtin selection was expanded")
 	}
 	for _, p := range doc.Config.Plugins {
-		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
+		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
 		if !p.InProcess() || p.Executable != "" || len(p.Args) != 0 || p.Pending(p.Instances[0]) != wantPending || p.CanStart(p.Instances[0]) == wantPending {
 			t.Fatalf("builtin readiness confused tools with plugin programs: %+v", p)
 		}
@@ -115,7 +115,7 @@ func TestOmittedPluginListDiscoversBuiltinCatalogWithoutFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Config.Plugins) != 8 {
+	if len(doc.Config.Plugins) != 9 {
 		t.Fatal("builtin catalog was not discovered")
 	}
 	for _, p := range doc.Config.Plugins {

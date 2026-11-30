@@ -12,7 +12,7 @@ import (
 )
 
 func TestEveryCatalogScraperDeclaresProxySettings(t *testing.T) {
-	for _, plugin := range online.Catalog(nil, "") {
+	for _, plugin := range online.Catalog(nil, online.Credentials{}) {
 		t.Run(plugin.Descriptor().PluginID, func(t *testing.T) {
 			provider, ok := plugin.(scraper.SettingsProvider)
 			if !ok {
@@ -31,7 +31,7 @@ func TestEveryCatalogScraperDeclaresProxySettings(t *testing.T) {
 }
 
 func TestProxySettingsRejectInvalidOrCredentialedAddressesWithoutEcho(t *testing.T) {
-	provider := online.Catalog(nil, "")[0].(scraper.SettingsProvider)
+	provider := online.Catalog(nil, online.Credentials{})[0].(scraper.SettingsProvider)
 	for _, raw := range []string{"", "localhost:7890", "ftp://proxy:21", "http://user:secret@proxy:7890", "http://proxy:7890/path", "http://proxy:7890?secret=value", "http://proxy/#fragment", "http://proxy:0", "http://proxy:65536", "http://proxy:", "http://proxy:abc", "http://", "http://proxy\n"} {
 		if err := provider.ValidateSettings(map[string]any{"proxyMode": "custom", "proxyUrl": raw}); err == nil || strings.Contains(err.Error(), "secret") || raw != "" && strings.Contains(err.Error(), raw) {
 			t.Fatalf("invalid address accepted or echoed: %q, %v", raw, err)
@@ -49,7 +49,7 @@ func TestConfiguredClientsCloneTransportAndPreserveBase(t *testing.T) {
 	baseTransport := http.DefaultTransport.(*http.Transport).Clone()
 	baseTransport.Proxy = http.ProxyURL(baseProxy)
 	base := &http.Client{Transport: baseTransport}
-	provider := online.Catalog(base, "")[0].(scraper.SettingsProvider)
+	provider := online.Catalog(base, online.Credentials{})[0].(scraper.SettingsProvider)
 	req, _ := http.NewRequest("GET", "https://musicbrainz.org/", nil)
 	for _, scheme := range []string{"http", "https", "socks5", "socks5h"} {
 		address := scheme + "://127.0.0.1:7890"

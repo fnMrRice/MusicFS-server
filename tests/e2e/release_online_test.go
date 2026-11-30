@@ -118,8 +118,8 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 		}
 		roles[component.Args[1]] = true
 	}
-	if len(roles) != 9 {
-		t.Fatalf("shared role count = %d, want 9", len(roles))
+	if len(roles) != 10 || !roles["cdrip"] {
+		t.Fatalf("expected ten shared roles including the CD album directory worker, got %v", roles)
 	}
 	if builtinCount <= len(roles) {
 		t.Fatalf("bundle omits in-process plugins: %d builtins, %d shared roles", builtinCount, len(roles))

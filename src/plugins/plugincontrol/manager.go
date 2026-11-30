@@ -2,6 +2,7 @@ package plugincontrol
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,6 +67,10 @@ func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.S
 			return nil, domain.Fail("CONFLICT", "Duplicate builtin algorithm declaration")
 		}
 		seen[declaration.PluginID] = true
+		// 同一插件提供内容类型和可配置来源时，管理页以可操作的来源实例展示一次。
+		if slices.ContainsFunc(desired.Plugins, func(p config.Plugin) bool { return p.PluginID == declaration.PluginID }) {
+			continue
+		}
 		m.builtins = append(m.builtins, declaration.clone())
 	}
 	if err := m.initializeStorage(storageVersions); err != nil {

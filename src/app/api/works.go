@@ -1,10 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/scraper"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
@@ -35,20 +38,25 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items, "nextAfter": next})
 	})
-	s.Handle("POST /api/v1/works", true, true, func(w http.ResponseWriter, r *http.Request) error {
+	const maxCreateBytes = MaxRequestBytes + (works.MaxCoverBytes+2)/3*4 + 64
+	s.registerBounded("POST /api/v1/works", true, true, s.options.ControlTimeout, maxCreateBytes, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ContentType *string `json:"contentType"`
+			CoverImage  string  `json:"coverImage"`
+			CoverURL    string  `json:"coverUrl"`
+			DiscTOC     string  `json:"discToc"`
 			workFieldsInput
 		}
 		input.ShowInTrackList = new(bool)
-		if err := DecodeJSON(w, r, &input); err != nil {
+		if err := decodeJSONLimit(w, r, &input, maxCreateBytes); err != nil {
 			return err
 		}
-		if input.ContentType == nil || !input.valid() {
+		if input.ContentType == nil || !input.valid() || (input.CoverURL != "" && !scraper.AllowsImageURL(input.CoverURL, s.scraperImageHosts)) {
 			return invalidWorkInput()
 		}
 		result, err := service.CreateWork(r.Context(), domain.LibraryScope, works.CreateRequest{
 			ContentType: *input.ContentType, Title: *input.Title, Description: *input.Description,
+			CoverImage: input.CoverImage, CoverURL: input.CoverURL, DiscTOC: input.DiscTOC,
 			ShowInTrackList: *input.ShowInTrackList,
 			ExternalIDs:     *input.ExternalIDs, Credits: *input.Credits, Tags: *input.Tags,
 		}, r.Header.Get("Idempotency-Key"))
@@ -56,6 +64,18 @@ func (s *Server) RegisterWorks(service *works.Service) {
 			return err
 		}
 		return WriteJSON(w, http.StatusCreated, result)
+	})
+	s.Handle("GET /api/v1/works/{id}/cover", true, false, func(w http.ResponseWriter, r *http.Request) error {
+		if r.URL.RawQuery != "" {
+			return invalidWorkInput()
+		}
+		data, mime, err := service.WorkCover(r.Context(), domain.LibraryScope, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", mime)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+		return nil
 	})
 	s.Handle("GET /api/v1/works/{id}", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {

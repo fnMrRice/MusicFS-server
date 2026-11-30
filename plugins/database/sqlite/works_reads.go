@@ -13,18 +13,44 @@ import (
 
 var _ works.Repository = (*Store)(nil)
 
+// 封面从已选资料读取，作品列表无需逐项请求完整刮削详情。
+func decodeWork(raw []byte, owner string) (works.Work, error) {
+	var doc struct {
+		works.Work
+		ScrapedFields map[string]struct {
+			Item struct{ ImageURL string }
+		}
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return works.Work{}, err
+	}
+	details, secondary := "workDetails", "albumDetails"
+	if doc.ContentType == "cd_album" {
+		details, secondary = secondary, details
+	}
+	for _, field := range []string{"artwork", details, secondary, "albumTracks"} {
+		if field != "artwork" && doc.CoverPath != "" {
+			break
+		}
+		if image := doc.ScrapedFields[field].Item.ImageURL; image != "" {
+			doc.CoverPath = image
+			break
+		}
+	}
+	doc.Owner = owner
+	return doc.Work, nil
+}
+
 func readWork(ctx context.Context, tx *sql.Tx, owner, id string) (works.Work, error) {
-	var result works.Work
 	var raw []byte
-	err := tx.QueryRowContext(ctx, "SELECT document FROM works WHERE owner=? AND id=?", owner, id).Scan(&raw)
+	err := tx.QueryRowContext(ctx, `SELECT json_patch(document,'{"coverImage":null}') FROM works WHERE owner=? AND id=?`, owner, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return result, domain.Fail("NOT_FOUND", "Work not found")
+		return works.Work{}, domain.Fail("NOT_FOUND", "Work not found")
 	}
-	if err == nil {
-		err = json.Unmarshal(raw, &result)
-		result.Owner = owner
+	if err != nil {
+		return works.Work{}, err
 	}
-	return result, err
+	return decodeWork(raw, owner)
 }
 
 func (s *Store) Work(ctx context.Context, owner, id string) (works.Work, error) {
@@ -72,7 +98,7 @@ func (s *Store) Works(ctx context.Context, owner string, query works.Query) ([]w
 		args = append(args, query.Credit)
 	}
 	args = append(args, query.Limit)
-	rows, err := s.DB.QueryContext(ctx, "SELECT w.document FROM works w WHERE "+strings.Join(clauses, " AND ")+" ORDER BY w.id LIMIT ?", args...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT json_patch(w.document,'{"coverImage":null}') FROM works w WHERE `+strings.Join(clauses, " AND ")+" ORDER BY w.id LIMIT ?", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,15 +106,29 @@ func (s *Store) Works(ctx context.Context, owner string, query works.Query) ([]w
 	result := []works.Work{}
 	for rows.Next() {
 		var raw []byte
-		var item works.Work
 		if err = rows.Scan(&raw); err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal(raw, &item); err != nil {
+		item, err := decodeWork(raw, owner)
+		if err != nil {
 			return nil, err
 		}
-		item.Owner = owner
 		result = append(result, item)
 	}
 	return result, rows.Err()
+}
+
+func (s *Store) WorkCover(ctx context.Context, owner, id string) ([]byte, string, error) {
+	if !works.ValidID(owner) || !works.ValidID(id) {
+		return nil, "", domain.Fail("INVALID_ARGUMENT", "Invalid work identifier")
+	}
+	var data sql.NullString
+	err := s.DB.QueryRowContext(ctx, "SELECT json_extract(document,'$.coverImage') FROM works WHERE owner=? AND id=?", owner, id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !data.Valid {
+		return nil, "", domain.Fail("NOT_FOUND", "Work cover not found")
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return works.DecodeCoverData(data.String)
 }

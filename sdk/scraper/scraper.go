@@ -11,6 +11,7 @@ type Descriptor struct {
 	// 仅在所有字段使用同一作品编号时声明，避免将艺人、录音或发行编号混用。
 	ExternalIDNamespace string   `json:"externalIdNamespace,omitempty"`
 	RequiresExternalID  bool     `json:"requiresExternalId,omitempty"`
+	RequiresDiscTOC     bool     `json:"requiresDiscToc,omitempty"`
 	ImageHosts          []string `json:"imageHosts,omitempty"`
 	Available           bool     `json:"available"`
 }
@@ -21,6 +22,7 @@ type Query struct {
 	Artist      string  `json:"artist,omitempty"`
 	Album       string  `json:"album,omitempty"`
 	ExternalID  string  `json:"externalId,omitempty"`
+	DiscTOC     string  `json:"discToc,omitempty"`
 	SourceURL   string  `json:"sourceUrl,omitempty"`
 	Country     string  `json:"country,omitempty"`
 	Fingerprint string  `json:"fingerprint,omitempty"`

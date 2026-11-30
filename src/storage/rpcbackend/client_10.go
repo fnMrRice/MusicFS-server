@@ -37,6 +37,11 @@ func (c *Client) Work(a0 context.Context, a1 string, a2 string) (r0 works.Work, 
 	return r0, err
 }
 
+func (c *Client) WorkCover(a0 context.Context, a1 string, a2 string) (r0 []uint8, r1 string, err error) {
+	err = c.Invoke(a0, "WorkCover", []any{a1, a2}, []any{&r0, &r1})
+	return r0, r1, err
+}
+
 func (c *Client) WorkPackage(a0 context.Context, a1 string, a2 string, a3 string) (r0 workpackages.Package, err error) {
 	err = c.Invoke(a0, "WorkPackage", []any{a1, a2, a3}, []any{&r0})
 	return r0, err

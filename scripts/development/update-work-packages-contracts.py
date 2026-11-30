@@ -26,7 +26,17 @@ package = obj({
 })
 location = {"providerInstanceId": ref("InstanceID"), "rootId": identifier, "path": relative}
 selection = obj({**location, "kind": package_kind})
+cd_draft = obj({
+    "title": text(256), "description": text(16384),
+    "credits": array(obj({"role": {"const": "artist"}, "name": text(256, 1)}), 128, True),
+})
+cd_draft["properties"].update({
+    "discToc": text(1200, 1),
+    "coverImage": {"type": "string", "maxLength": 699075, "pattern": "^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$"},
+})
 definitions = {
+    "CDAlbumDraft": cd_draft,
+    "CDAlbumDraftSelection": obj({**location, "kind": {"const": "cd_dump"}}),
     "WorkPackageNode": node, "WorkPackage": package,
     "WorkPackages": obj({"items": array(ref("WorkPackage"), 64)}),
     "WorkPackageSelection": selection,
@@ -65,6 +75,9 @@ browse = operation("browseWorkPackageDirectories", "WorkPackageDirectories", "�
 browse["parameters"] = [{"name": key, "in": "query", "required": True, "schema": schema} for key, schema in location.items()]
 browse["parameters"][0]["schema"] = {"$ref": "./http.schema.json#/$defs/InstanceID"}
 paths = {
+    "/cd-album-draft/package-sources": {"get": operation("listCDAlbumDraftSources", "WorkPackageSources", "列出可为新专辑选择的 CD 抓轨来源及授权根。")},
+    "/cd-album-draft/package-directories": {"get": {**operation("browseCDAlbumDraftDirectories", "WorkPackageDirectories", "浏览 CD 抓轨来源中已授权的直接子目录。"), "parameters": browse["parameters"]}},
+    "/cd-album-draft/inspect": {"post": operation("inspectCDAlbumDraft", "CDAlbumDraft", "从授权目录中的 CUE、抓轨日志与命名封面提取可编辑的专辑草稿。", "CDAlbumDraftSelection")},
     "/works/{id}/package-sources": {"parameters": work_id, "get": operation("listWorkPackageSources", "WorkPackageSources", "本人可用的本地来源与已配置根；不接受查询参数。")},
     "/works/{id}/package-directories": {"parameters": work_id, "get": browse},
     "/works/{id}/package-previews": {"parameters": work_id, "post": operation("previewWorkPackage", "WorkPackagePreview", "必须指定副本类型directory或cd_dump；完整有界枚举目录并保留15分钟的本人预览，不发布音轨或作品包。最多5000节点、32层，链接及不完整读取失败。", "WorkPackageSelection")},

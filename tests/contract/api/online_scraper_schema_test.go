@@ -12,7 +12,7 @@ import (
 )
 
 func TestOnlineScraperModels(t *testing.T) {
-	service, err := onlinescrape.New(online.Catalog(nil, ""))
+	service, err := onlinescrape.New(online.Catalog(nil, online.Credentials{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,43 @@ func TestOnlineScraperModels(t *testing.T) {
 		`{"field":"lyrics","query":{"title":"x"},"refresh":true}`, `{"field":"albumTracks","query":{"title":"x"},"refresh":"true"}`} {
 		if err := schema.Validate(testkit.DecodeJSON(t, []byte(data))); err == nil {
 			t.Fatalf("invalid search accepted: %s", data)
+		}
+	}
+}
+
+func TestDiscScraperContract(t *testing.T) {
+	descriptor := testkit.ContractSchema(t, "http", "OnlineScraperDescriptor")
+	for _, plugin := range []scraper.Plugin{online.CTDB(nil), online.GD3(nil, "", "")} {
+		data, err := json.Marshal(plugin.Descriptor())
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := testkit.DecodeJSON(t, data).(map[string]any)
+		if item["requiresDiscToc"] != true {
+			t.Fatalf("missing disc TOC requirement for %v", item["pluginId"])
+		}
+		if err := descriptor.Validate(item); err != nil {
+			t.Fatal(err)
+		}
+		item["requiresDiscToc"] = "true"
+		if err := descriptor.Validate(item); err == nil {
+			t.Fatal("descriptor accepted a string disc TOC flag")
+		}
+	}
+
+	search := testkit.ContractSchema(t, "http", "OnlineScraperSearch")
+	for _, query := range []string{
+		`{"field":"albumDetails","query":{"discToc":"0:14920:32845"}}`,
+		`{"field":"albumDetails","query":{"discToc":"0:1248:-25000:31225","externalId":"8654"}}`,
+	} {
+		if err := search.Validate(testkit.DecodeJSON(t, []byte(query))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, toc := range []string{"", " ", "0", "0:", "0:0123", "0:-123", "0:12m"} {
+		query := map[string]any{"field": "albumDetails", "query": map[string]any{"title": "album", "discToc": toc}}
+		if err := search.Validate(query); err == nil {
+			t.Fatalf("query accepted invalid disc TOC %q", toc)
 		}
 	}
 }

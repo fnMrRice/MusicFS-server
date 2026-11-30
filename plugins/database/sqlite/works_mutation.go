@@ -69,7 +69,14 @@ func (s *Store) CreateWork(ctx context.Context, owner string, request works.Crea
 	}
 	now := time.Now().UTC()
 	result = works.Work{ID: domain.NewID(), Owner: owner, ContentType: request.ContentType, ShowInTrackList: request.ShowInTrackList, Title: request.Title, Description: request.Description, ExternalIDs: request.ExternalIDs, Credits: request.Credits, Tags: request.Tags, Revision: 1, CreatedAt: now, UpdatedAt: now}
-	raw, err := json.Marshal(result)
+	result.DiscTOC, result.CoverPath = request.DiscTOC, request.CoverURL
+	if request.CoverImage != "" {
+		result.CoverPath = "/api/v1/works/" + result.ID + "/cover"
+	}
+	raw, err := json.Marshal(struct {
+		works.Work
+		CoverImage string `json:"coverImage,omitempty"`
+	}{result, request.CoverImage})
 	if err != nil {
 		return result, err
 	}
@@ -113,7 +120,9 @@ func (s *Store) UpdateWork(ctx context.Context, owner, id string, request works.
 	result.ExternalIDs, result.Credits, result.Tags = request.ExternalIDs, request.Credits, request.Tags
 	result.Revision++
 	result.UpdatedAt = time.Now().UTC()
-	raw, err := json.Marshal(result)
+	stored := result
+	stored.CoverPath = "" // 清除读取时投影的封面，让合并保留创建时选定的地址。
+	raw, err := json.Marshal(stored)
 	if err != nil {
 		return result, err
 	}

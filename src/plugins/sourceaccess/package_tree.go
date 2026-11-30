@@ -121,7 +121,9 @@ func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, o
 			if err != nil {
 				return packageFailure("SOURCE_OFFLINE", "Package format detection failed")
 			}
-			if audio {
+			// CUE 和抓轨日志是作品包资料。UTF-16 LE 日志的 BOM 也可能匹配 MPEG 帧头。
+			ext := strings.ToLower(path.Ext(entry.Name))
+			if audio && ext != ".cue" && ext != ".log" {
 				entry.Kind = "audio"
 			} else {
 				entry.Kind = "attachment"

@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/migrations"
 	onlineplugins "github.com/fnMrRice/MusicFS-server/plugins/source/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
+	"github.com/fnMrRice/MusicFS-server/sdk/directoryidentity"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/version"
 	_ "github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
@@ -34,6 +36,7 @@ func components(splitPlugins bool) []component {
 	result := []component{
 		{Program: "musicfs", Required: true, Version: version.Server, Protocol: "HTTP API v1", Capabilities: []string{"local-library", "playback", "metadata"}, Requirements: []string{"configuration", "access token"}},
 		{Program: "musicfs-plugin-local", PluginID: "musicfs.plugin.source.localfiles", Version: bundledplugin.LocalFilesVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"library.scan", "metadata.read", "stream.resolve"}, Requirements: []string{"authorized music root"}},
+		{Program: "musicfs-plugin-cdrip", PluginID: cdalbum.PluginID, Version: bundledplugin.Version(cdalbum.PluginID), Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"library.scan", "metadata.read", "stream.resolve", "track.details", "library.packages", directoryidentity.Capability}, Requirements: []string{"authorized CD rip directory for source access"}},
 		{Program: "musicfs-plugin-audio-ffmpeg", PluginID: "musicfs.plugin.decoder.ffmpeg", Version: bundledplugin.FFmpegVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"audio.decode", "audio.encode", "audio.mux"}, Requirements: []string{"FFmpeg and ffprobe capability probe"}},
 		{Program: "musicfs-plugin-ncm", PluginID: "musicfs.plugin.decoder.ncm", Version: bundledplugin.NCMVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"audio.decrypt"}, Requirements: []string{}},
 		{Program: "musicfs-plugin-scraper-local", PluginID: "musicfs.scraper.local", Version: bundledplugin.LocalScraperVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"scrape.search", "scrape.fetch", "lyrics", "artwork"}, Requirements: []string{"authorized host content channel"}},
@@ -57,11 +60,13 @@ func components(splitPlugins bool) []component {
 	)
 	var alternatives []component
 	var builtins []component
+	builtinRoles := map[string]int{}
 	for i := 1; i < len(result); i++ {
 		item := &result[i]
 		selector := strings.TrimPrefix(item.Program, "musicfs-plugin-")
 		builtin := *item
 		builtin.Program, builtin.Execution = "musicfs", "builtin"
+		builtinRoles[item.PluginID] = len(builtins)
 		builtins = append(builtins, builtin)
 		item.Required, item.Execution = false, "process"
 		item.Requirements = append([]string{"optional external process; requires explicit execution and executable SHA-256"}, item.Requirements...)
@@ -89,6 +94,11 @@ func components(splitPlugins bool) []component {
 		"musicfs.plugin.transform.thumbnail":  "validated source artwork",
 	}
 	for _, plugin := range plugincontrol.BuiltinCatalog() {
+		// 同一插件的作品视图属于宿主，抓轨进程只提供目录能力。
+		if index, ok := builtinRoles[plugin.PluginID]; ok {
+			builtins[index].Capabilities = slices.Concat(builtins[index].Capabilities, plugin.Capabilities)
+			continue
+		}
 		required := []string{}
 		if requirement := requirements[plugin.PluginID]; requirement != "" {
 			required = append(required, requirement)

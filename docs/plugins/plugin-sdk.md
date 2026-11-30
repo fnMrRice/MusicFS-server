@@ -71,7 +71,7 @@ DSP 配置新增 `builtin` 布尔字段，只允许已编译的 `musicfs.dsp.gai
 
 ## 分发与旧配置
 
-默认安装包包含 Server 和兼容工具 `musicfs-plugins` 两个程序，后者默认不启动。`plugins/unified` 保留 `local`、`audio-ffmpeg`、`ncm`、`scraper-local`、`netease`、`qqmusic`、`applemusic`、`bilibili`、`storage-sqlite` 九种进程入口。默认内置模式保留各自协议和实例隔离；SQLite 仍是必需组件，音效由播放端执行，不进入普通来源发现列表。新增四类能力没有新增独立程序。
+默认安装包包含 Server 和兼容工具 `musicfs-plugins` 两个程序，后者默认不启动。`plugins/unified` 保留 `local`、`cdrip`、`audio-ffmpeg`、`ncm`、`scraper-local`、`netease`、`qqmusic`、`applemusic`、`bilibili`、`storage-sqlite` 十种进程入口。`cdrip` 提供 CD 专辑插件的抓轨目录能力，作品视图由宿主提供。默认内置模式保留各自协议和实例隔离；SQLite 仍是必需组件，音效由播放端执行，不进入普通来源发现列表。新增四类能力没有新增独立程序。
 
 普通插件默认 `execution: builtin`，从编译内目录补齐官方插件，发现不依赖可执行文件。旧配置没有执行模式时也采用内置实现，保留实例 UUID、开关、权限及账号状态。旧路径、参数和摘要可以保留在配置中，但内置模式不会执行这些文件。只有显式 `execution: process` 才走已有可执行文件、参数、摘要验证和进程管理逻辑；未知 ID 不会动态加载到主进程。
 

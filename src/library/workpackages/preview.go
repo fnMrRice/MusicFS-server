@@ -14,11 +14,11 @@ func (s *Service) Preview(ctx context.Context, owner, workID string, input Selec
 	if !validKind(input.Kind) {
 		return Preview{}, domain.Fail("INVALID_ARGUMENT", "Invalid work package kind")
 	}
-	if err := validateLocation(input); err != nil {
-		return Preview{}, err
-	}
 	work, err := s.works.Work(ctx, owner, workID)
 	if err != nil {
+		return Preview{}, err
+	}
+	if err := s.validateSource(owner, work.ContentType, input); err != nil {
 		return Preview{}, err
 	}
 	organizer := s.organizers[work.ContentType]

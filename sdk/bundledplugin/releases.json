@@ -9,7 +9,7 @@
     "effect": ["@dsp", "dsp/effects/effects.go"]
   },
   "plugins": {
-    "musicfs.plugin.source.localfiles": {"version": "0.3.0", "sources": ["source/localfiles/", "@worker"]},
+    "musicfs.plugin.source.localfiles": {"version": "0.3.0", "sources": ["source/localfiles/", "internal/directory/", "source/directoryconfig/", "@worker"]},
     "musicfs.plugin.decoder.ffmpeg": {"version": "0.7.0", "sources": ["decoder/ffmpeg/", "decoder/internal/neteasetag/", "@worker"]},
     "musicfs.plugin.decoder.ncm": {"version": "0.1.0", "sources": ["decoder/ncm/", "decoder/internal/neteasetag/", "@worker"]},
     "musicfs.scraper.local": {"version": "0.1.0", "sources": ["scraper/local/", "@worker"]},
@@ -29,11 +29,13 @@
     "musicfs.plugin.matching.standard": {"version": "0.1.0", "sources": ["matching/standard/"]},
     "musicfs.plugin.transform.thumbnail": {"version": "0.1.0", "sources": ["transform/thumbnail/"]},
     "musicfs.plugin.content.asmr": {"version": "0.1.0", "sources": ["content/asmr/", "content/history/"]},
-    "musicfs.plugin.content.cd_album": {"version": "0.1.0", "sources": ["content/cdalbum/", "content/history/"]},
+    "musicfs.plugin.content.cd_album": {"version": "0.1.0", "sources": ["content/cdalbum/", "content/history/", "internal/directory/", "source/directoryconfig/", "@worker"]},
     "musicfs.plugin.content.radio": {"version": "0.1.0", "sources": ["content/radio/", "content/history/"]},
     "musicfs.scraper.musicbrainz": {"version": "0.1.0", "sources": ["scraper/online/brainz.go", "scraper/online/brainz_entities.go", "scraper/online/album_page.go", "@scraper"]},
     "musicfs.scraper.coverartarchive": {"version": "0.1.0", "sources": ["scraper/online/coverarchive.go", "scraper/online/album_page.go", "@scraper"]},
     "musicfs.scraper.acoustid": {"version": "0.1.0", "sources": ["scraper/online/acoustid.go", "@scraper"]},
+    "musicfs.scraper.ctdb": {"version": "0.1.0", "sources": ["scraper/online/ctdb*.go", "@scraper"]},
+    "musicfs.scraper.gd3": {"version": "0.1.0", "sources": ["scraper/online/gd3*.go", "@scraper"]},
     "musicfs.scraper.bangumi": {"version": "0.1.0", "sources": ["scraper/online/bangumi*.go", "@lookup"]},
     "musicfs.scraper.dlsite": {"version": "0.1.0", "sources": ["scraper/online/dlsite*.go", "@lookup"]},
     "musicfs.scraper.lrclib": {"version": "0.1.0", "sources": ["scraper/online/lrclib*.go", "@lookup"]},

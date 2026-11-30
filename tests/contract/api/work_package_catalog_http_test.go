@@ -32,7 +32,7 @@ func TestWorkPackagesHTTPSeparateLibrariesAndToggleCDAlbumTracks(t *testing.T) {
 		name := *track.Title
 		tracks[name] = track
 		var album albums.SourceAlbum
-		f.call(t, "POST", "/source-albums", albums.CreateSourceAlbumRequest{ProviderInstanceID: packageProvider, Name: name + "-album", SourceTrackIDs: []string{track.ID}}, "album-"+name, 201, "SourceAlbum", &album)
+		f.call(t, "POST", "/source-albums", albums.CreateSourceAlbumRequest{ProviderInstanceID: track.ProviderID, Name: name + "-album", SourceTrackIDs: []string{track.ID}}, "album-"+name, 201, "SourceAlbum", &album)
 		albumIDs[name] = album.ID
 	}
 	var before catalog.Page

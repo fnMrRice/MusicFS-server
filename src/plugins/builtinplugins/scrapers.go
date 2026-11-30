@@ -2,7 +2,6 @@ package builtinplugins
 
 import (
 	"net/http"
-	"os"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/scraper/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
@@ -13,7 +12,7 @@ import (
 )
 
 func init() {
-	for _, p := range online.Catalog(http.DefaultClient, os.Getenv("MUSICFS_ACOUSTID_API_KEY")) {
+	for _, p := range online.Catalog(http.DefaultClient, online.EnvironmentCredentials()) {
 		d := p.Descriptor()
 		_, configurable := p.(scraper.SettingsProvider)
 		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, LocalizedNames: map[string]string{}, Features: []string{"metadata", d.Type}}

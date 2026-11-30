@@ -26,6 +26,7 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 | --- | --- |
 | `POST /api/v1/works` | 新建曲库作品，校验已注册类型及其角色／编号命名空间 |
 | `GET /api/v1/works/{id}` | 读取曲库作品；未知作品返回404；类型不再注册仍可读 |
+| `GET /api/v1/works/{id}/cover` | 读取创建时保存的 JPEG 或 PNG 封面，按作品归属鉴权，缺少图片返回 404 |
 | `PUT /api/v1/works/{id}` | 按 `expectedRevision` 完整替换资料，不能更改内容类型 |
 | `GET /api/v1/works` | 按本人范围检索，返回 `items/nextAfter` |
 
@@ -46,9 +47,9 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 
 标题最多256字符，简介最多16384字符；外部编号最多32项，编号值最多256字符；署名最多128项，名称最多256字符；标签最多64项，每项最多64字符。字符串按规范去除首尾空白，简介允许换行及制表符，其他字段拒绝控制字符。角色、命名空间及类型使用小写 ASCII 标识符。相同编号允许出现在不同作品，不自动合并；单个作品的重复编号、署名和标签拒绝。
 
-请求同时受普通控制接口的64 KiB总正文限制，各字段上限不意味着可以同时全部达到；超限返回明确请求错误，不截断保存。
+CD 专辑创建请求可携带 `discToc`，按 CUETools 格式记录各轨起点和导出区起点。可选 `coverImage` 接收 JPEG 或 PNG 的 base64 data URL，图片最多 512 KiB、宽高各不超过 2048 像素。选用在线封面时可改传 `coverUrl`，地址须使用 HTTPS 且属于已注册刮削来源声明的图片主机。创建端点为图片预留正文空间，编辑端点的正文上限为 64 KiB。基础资料编辑保留建档时的 TOC 和封面。
 
-返回 `workId/contentType/title/description/externalIds/credits/tags/revision/createdAt/updatedAt`，时间为 UTC。当前无删除、文件路径、封面或音轨字段。未知／停用类型可读，写入需要该类型仍注册；本批内置类型没有停用开关。
+返回 `workId/contentType/title/description/externalIds/credits/tags/showInTrackList/revision/createdAt/updatedAt`，时间为 UTC。作品列表与详情按需返回 `discToc` 和只读的 `coverPath`。封面依次取显式选用的 `artwork`、创建时设定的封面、详情配图和 `albumTracks` 配图。详情配图在 CD 专辑优先取 `albumDetails`，其他类型优先取 `workDetails`。本地图片返回作品封面端点路径，在线图片返回原地址。未知／停用类型可读，写入需要该类型仍注册。
 
 ## 检索与分页
 

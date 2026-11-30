@@ -149,7 +149,7 @@
       },
       "not": {"required": ["passwordFile", "passwordEnv"]}
     },
-    "RegisteredPlugin": {"allOf":[{"$ref":"#/$defs/Plugin"}],"description":"其他受信任注册插件；角色、能力、实例数量和配置由运行时注册声明校验，未注册身份仍拒绝。","properties":{"pluginId":{"not":{"enum":["musicfs.plugin.source.localfiles","musicfs.plugin.decoder.ffmpeg","musicfs.plugin.decoder.ncm","musicfs.scraper.local","musicfs.plugin.source.netease","musicfs.plugin.source.qqmusic","musicfs.plugin.source.applemusic","musicfs.plugin.source.bilibili"]}},"instances":{"items":{"$ref":"#/$defs/Instance"}}}},
+    "RegisteredPlugin": {"allOf":[{"$ref":"#/$defs/Plugin"}],"description":"其他受信任注册插件；角色、能力、实例数量和配置由运行时注册声明校验，未注册身份仍拒绝。","properties":{"pluginId":{"not":{"enum":["musicfs.plugin.source.localfiles","musicfs.plugin.content.cd_album","musicfs.plugin.decoder.ffmpeg","musicfs.plugin.decoder.ncm","musicfs.scraper.local","musicfs.plugin.source.netease","musicfs.plugin.source.qqmusic","musicfs.plugin.source.applemusic","musicfs.plugin.source.bilibili"]}},"instances":{"items":{"$ref":"#/$defs/Instance"}}}},
     "OnlinePlugin": {"allOf": [{"$ref": "#/$defs/Plugin"}], "description": "按音乐平台账号区分的在线实例。每个实例只绑定一个平台账号，多个账号配置不同 instanceId。加载器额外限制在线平台总共最多16实例。禁止配置URL、Cookie、token或导入选项。", "properties": {"pluginId": {"enum": ["musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili"]}, "instances": {"type": "array", "maxItems": 16, "items": {"allOf": [{"$ref": "#/$defs/Instance"}], "properties": {"config": {"type": "object", "additionalProperties": false}, "importDefaults": false}}}}},
     "ImportOverrides": {"type": "object", "additionalProperties": false, "properties": {"recursive": {"type": "boolean"}, "maxDepth": {"type": "integer", "minimum": 0, "maximum": 64, "description": "开启递归时 0 表示不限深度，1—64 表示最多进入的子目录层数；关闭递归时只能为 0。"}, "importLyrics": {"type": "boolean"}, "skipHidden": {"type": "boolean", "description": "跳过点开头条目和 Windows 隐藏文件、目录。"}, "respectNoMedia": {"type": "boolean", "description": "遵循 .nomedia 标记，跳过所在目录及子目录。"}, "excludePatterns": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 256}, "description": "根相对 / 路径，*、? 和独立段 **；大小写敏感。匹配目录排除整支。运行时另验证UTF-8字节上限、禁止绝对/点路径、反斜线、字符类和否定。"}, "importArtwork": {"type": "boolean", "description": "扫描成功后提取内嵌或同名旁置封面并保存媒体数据目录；只补缺失且未锁定的封面。Local Files 默认开启，可按目录或本次扫描关闭。"}}, "if": {"properties": {"recursive": {"const": true}}, "required": ["recursive"]}, "then": {"properties": {"maxDepth": {"minimum": 0}}}, "else": {"if": {"required": ["recursive"]}, "then": {"properties": {"maxDepth": {"const": 0}}}}, "description": "部分覆盖；关闭且未给深度规范为 0；从关闭切换开启且未给深度恢复 0；开启递归时 0 表示不限深度，1—64 表示子目录层数。null 与未知字段拒绝。importLyrics 在成功扫描后按资产版本补齐缺失且未人工锁定的歌词；需启用本地 Scraper。"},
     "ID": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"},
@@ -211,7 +211,7 @@
     "LocalPlugin": {
       "allOf": [{"$ref": "#/$defs/Plugin"}],
       "properties": {
-        "pluginId": {"const": "musicfs.plugin.source.localfiles"},
+        "pluginId": {"enum": ["musicfs.plugin.source.localfiles", "musicfs.plugin.content.cd_album"]},
         "instances": {"maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/Instance"}], "properties": {"config": {"$ref": "#/$defs/LocalSettings"}}}}
       },
       "description": "permissions 限定可浏览和选择的目录范围；未选择 musicRoots 时处于待配置状态，可通过管理员目录接口选择授权根或子目录。"

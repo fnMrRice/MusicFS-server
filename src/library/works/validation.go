@@ -29,6 +29,9 @@ func NormalizeCreate(request CreateRequest) (CreateRequest, error) {
 	if !contenttype.ValidID(request.ContentType) {
 		return request, domain.Fail("INVALID_ARGUMENT", "Invalid work content type")
 	}
+	if err := normalizeAlbumInput(&request); err != nil {
+		return request, err
+	}
 	var err error
 	if request.Title, err = textValue(request.Title, MaxTitleLength, true, false); err != nil {
 		return request, err

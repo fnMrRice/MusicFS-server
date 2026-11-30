@@ -78,7 +78,7 @@ func (s *Service) SaveAlbumAutoSettings(ctx context.Context, owner string, input
 			return AlbumAutoSettings{}, domain.Fail("INVALID_ARGUMENT", "Unknown album scraper")
 		}
 		d := plugin.Descriptor()
-		if !d.Available || d.RequiresExternalID || !slices.Contains(d.Fields, "albumDetails") || !slices.Contains(d.Fields, "albumTracks") {
+		if !d.Available || d.RequiresExternalID || d.RequiresDiscTOC || !slices.Contains(d.Fields, "albumDetails") || !slices.Contains(d.Fields, "albumTracks") {
 			return AlbumAutoSettings{}, domain.Fail("INVALID_ARGUMENT", "Scraper must support album name search and complete tracks")
 		}
 	}

@@ -30,9 +30,10 @@ type Options struct {
 type Handler func(http.ResponseWriter, *http.Request) error
 
 type Server struct {
-	mux     *http.ServeMux
-	options Options
-	control controlHub
+	mux               *http.ServeMux
+	options           Options
+	control           controlHub
+	scraperImageHosts []string
 }
 
 type requestIDKey struct{}

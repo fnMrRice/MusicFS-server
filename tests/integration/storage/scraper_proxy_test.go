@@ -21,7 +21,7 @@ const proxyReleaseID = "f58a2ce8-60e6-4129-8bea-024bd5c26b74"
 
 func newProxyServices(t *testing.T, store settings.Repository, client *http.Client) (*onlinescrape.Service, *settings.Service) {
 	t.Helper()
-	service, err := onlinescrape.NewWithSettings(online.Catalog(client, ""), store)
+	service, err := onlinescrape.NewWithSettings(online.Catalog(client, online.Credentials{}), store)
 	if err != nil {
 		t.Fatal(err)
 	}

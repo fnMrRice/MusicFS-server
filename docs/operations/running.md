@@ -11,7 +11,7 @@
 Copy-Item configs/server.example.yaml configs/server.local.yaml
 ```
 
-Linux 使用 `sh scripts/build.sh`，将示例中的 ../build/windows/ 改为 ../build/linux/ 并去掉 .exe。默认生成 musicfs、musicfs-plugins 两个文件，但只启动 musicfs：全部官方内置插件在 Server 主进程运行。后者保留显式外部模式的九种兼容入口；分拆构建用 `-SplitPlugins` / `--split-plugins`。
+Linux 使用 `sh scripts/build.sh`，将示例中的 ../build/windows/ 改为 ../build/linux/ 并去掉 .exe。默认生成 musicfs、musicfs-plugins 两个文件，但只启动 musicfs：全部官方内置插件在 Server 主进程运行。后者保留显式外部模式的兼容入口；分拆构建用 `-SplitPlugins` / `--split-plugins`。
 
 编辑配置：
 

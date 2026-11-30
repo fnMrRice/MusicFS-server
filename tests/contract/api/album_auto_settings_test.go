@@ -16,7 +16,7 @@ import (
 func TestAlbumAutoSettingsOrderPersistsPerUser(t *testing.T) {
 	server, store, _ := libraryHTTP(t)
 	cookie := login(t, server)
-	catalog, err := onlinescrape.NewWithSettings(online.Catalog(nil, ""), store)
+	catalog, err := onlinescrape.NewWithSettings(online.Catalog(nil, online.Credentials{}), store)
 	if err != nil {
 		t.Fatal(err)
 	}
