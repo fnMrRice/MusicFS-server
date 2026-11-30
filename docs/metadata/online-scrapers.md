@@ -56,9 +56,9 @@ Bangumi 的音乐章节可以把艺人署名写在曲名里。插件会将能够
 
 CTDB 按原盘布局查询发行资料，可能找到具有相同布局的多个版本。选用前可比较来源、发行日期和曲目次序。MusicFS 通过只读的元数据接口查询，发给 CTDB 的是扇区布局。封面随上游收录情况提供。[CUETools Database](https://cue.tools/wiki/CTDB)
 
-GD3 需要 Get Digital Data 授权给本应用的 Web Service 账号。向服务方取得账号后，在 Server 进程设置 `MUSICFS_GD3_USERNAME` 和 `MUSICFS_GD3_PASSWORD` 并重启。缺少任一凭据时，插件列表显示为不可用。官方另售的 EAC 账户授权范围仅限 EAC。[GD3 应用授权说明](https://www.getdigitaldata.com/GD3_Web_Service_Guide.pdf) · [EAC 账号条款](https://www.getdigitaldata.com/AppSignUp/EACSignUp)
+GD3 需要 Get Digital Data 授权给本应用的 Web Service 账号。向服务方取得账号后，在 Server 进程设置 `MUSICFS_GD3_USERNAME` 和 `MUSICFS_GD3_PASSWORD` 并重启。缺少任一凭据时，插件列表显示为不可用。服务方另行提供的 EAC 试用及订阅面向 Exact Audio Copy。[GD3 应用授权说明](https://www.getdigitaldata.com/GD3_Web_Service_Guide.pdf) · [EAC 账号说明](https://www.getdigitaldata.com/AppSignUp/EACSignUp)
 
-GD3 先使用 `MatchCDID` 查盘。有且仅有一个精确匹配的发行编号时，插件调用一次 `RetrieveAlbum` 并在同一份专辑详情中返回上游提供的曲目。匹配含糊时先列出候选摘要，在「GD3 发行编号」填入所选候选的编号并再次搜索，即可读取这一版的资料。每次实际读取详情可能消耗账号配额，主动刷新预览也会重新访问上游。[GD3 Web Service 契约](https://gdwebservice.getdigitaldata.com/GD3.asmx?WSDL)
+GD3 先使用 `MatchCDID` 查盘。有且仅有一个精确匹配的发行编号时，插件调用一次 `RetrieveAlbum` 并在同一份专辑详情中返回上游提供的曲目。匹配含糊时先列出候选摘要，点击候选上的「读取此发行的完整资料」，或在「GD3 发行编号」输入候选编号再次搜索，即可读取该版的曲目。专辑封面可选用目录图片、手动上传的图片或其他刮削来源的封面。每次实际读取详情可能消耗账号配额，主动刷新预览也会重新访问上游。[GD3 Web Service 契约](https://gdwebservice.getdigitaldata.com/GD3.asmx?WSDL)
 
 ## 专辑自动刮削
 
