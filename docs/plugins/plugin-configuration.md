@@ -62,15 +62,15 @@ Windows 上，使用默认权限的实例首次启用并启动 Server 时，宿�
 
 管理员可在目录浏览接口显式传入 `kind=all` 列出文件和目录，`kind=file` 只列普通文件，`kind=directory` 只列目录。每项返回 `kind`，普通文件还返回 `sizeBytes`。列表仅包含直接子项，涵盖非音频文件，分页时须继续传相同的 `path` 和 `kind`。例如浏览上述 NAS 目录可请求 `GET /api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories?path=resource%3A%2F%2Falbums%2FConcerts&kind=all`。省略 `kind` 时沿用下述目录选择器响应。
 
-先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`；每项包含 `name`、Server 绝对 `path` 与 `available`。不存在、离线或不可读的授权根仍显示为 `available: false`，不能选择；不会自动创建目录。没有选定音乐目录、未启动 Worker 或实例处于 `pending_configuration`，均不影响这一管理入口。
+先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`。每项包含名称、路径及可用状态。已配置位置的路径使用 `resource://位置ID/子目录`，旧式本地授权使用服务端绝对路径。离线或不可读的授权根仍显示为 `available: false`。实例处于 `pending_configuration` 时也可浏览。
 
-将选中项的路径作为 URL 编码的 `path` 查询参数请求同一接口，只返回该目录的直接子目录，不返回文件、曲目或文件内容。可以选允许根本身，也可以逐层进入并选择子目录；`parentPath` 最多回到所属授权根，在根本身为 `null`。`available` 只代表当前可读取，保存仍复核目录权限及与数据、媒体、缓存根的隔离。配置 GET 和普通 Provider 接口继续脱敏；只有此管理接口公开磁盘路径。
+将选中项的路径作为 URL 编码的 `path` 查询参数请求同一接口。目录选择器省略 `kind`，逐层展示允许根的直接子目录。`parentPath` 最多回到所属授权根，在根本身为 `null`。保存时服务端复核目录权限及与数据、媒体、缓存根的隔离。
 
 响应和每个目录项还包含 `configuredRootId`：已选择的目录返回其音乐根 ID，否则为 `null`；根列表页的顶层值为 `null`。客户端据此保留目录身份、避免重复添加，编辑中先移除再选回时可复用原 ID 并省略 path。Server 按规范路径、符号链接目标及 Windows 不区分大小写规则匹配；保存同一目录到多个 ID 会被拒绝。
 
-查询仅接受可选 `path` 与 `cursor`，空值、重复字段、未知字段及无效编码拒绝。路径必须为 Server 的绝对路径，拒绝 `.`、`..`、控制字符及 Windows 设备路径、扩展命名空间、ADS、保留设备名与末尾点/空格；明确授权的标准 UNC 共享路径可用。实际打开从授权根句柄相对进行，符号链接或 junction 不能逃逸。越界路径为 `ACCESS_DENIED`，目录不可读取或链接逃逸为 `SOURCE_UNAVAILABLE`，不回显系统错误或目标路径。
+查询接受可选的 `path`、`kind` 与 `cursor`，并拒绝空值、重复字段、未知字段及无效编码。路径应沿用上次响应的值。服务端从授权根句柄相对打开子项，拒绝越界访问。权限不足返回 `ACCESS_DENIED`，目录不可读取或链接逃逸返回 `SOURCE_UNAVAILABLE`。
 
-每页最多检查 100 个原始条目，只返回其中的目录，因此 `items: []` 仍可能带 `nextCursor`；继续传相同 `path` 和游标，直到 `nextCursor: null`。游标绑定实例、路径、配置修订及目录修改时间，过期为 `CURSOR_EXPIRED`，客户端重新打开当前目录；目录列表使用文件系统顺序而非排序快照。为限制一次请求的回放工作，游标偏移最多 100 万条；超过此限需缩小部署允许目录范围。响应带配置 ETag 和 `Cache-Control: no-store`。
+每页最多检查 100 个原始条目，再按类型筛选。`items: []` 仍可能带 `nextCursor`，继续传相同的路径和筛选条件，直到 `nextCursor: null`。游标绑定实例、路径、类型筛选、配置修订和目录修改时间。收到 `CURSOR_EXPIRED` 时重新打开当前目录。条目沿用文件系统顺序，游标偏移最多 100 万条。响应带配置 ETag 和 `Cache-Control: no-store`。
 
 先读取 `GET /api/v1/admin/plugin-instances/{instanceId}/configuration`，取返回的 ETag，然后调用同路径的 PUT：
 

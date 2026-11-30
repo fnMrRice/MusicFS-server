@@ -9,8 +9,8 @@
     "effect": ["@dsp", "dsp/effects/effects.go"]
   },
   "plugins": {
-    "musicfs.resource.local": {"version": "0.1.0", "sources": ["resource/local/"]},
-    "musicfs.resource.nas": {"version": "0.1.0", "sources": ["resource/nas/"]},
+    "musicfs.resource.local": {"version": "0.1.0", "sources": ["resource/local/", "resource/catalog.go"]},
+    "musicfs.resource.nas": {"version": "0.1.0", "sources": ["resource/nas/", "resource/catalog.go"]},
     "musicfs.plugin.source.localfiles": {"version": "0.3.0", "sources": ["source/localfiles/", "internal/directory/", "source/directoryconfig/", "@worker"]},
     "musicfs.plugin.decoder.ffmpeg": {"version": "0.7.0", "sources": ["decoder/ffmpeg/", "decoder/internal/neteasetag/", "@worker"]},
     "musicfs.plugin.decoder.ncm": {"version": "0.1.0", "sources": ["decoder/ncm/", "decoder/internal/neteasetag/", "@worker"]},

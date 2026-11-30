@@ -70,6 +70,9 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 		for _, p := range catalog.Items {
 			if p.Plugin != nil && len(p.Plugin.Features) == 1 && p.Plugin.Features[0] == resource.Feature && p.Builtin != nil {
 				declared[p.Plugin.Name] = strings.Join(p.Builtin.Capabilities, ",")
+				if p.Builtin.Configured != (p.Plugin.Name == "本地文件读取") {
+					t.Fatalf("unexpected configuration status for %s: %v", p.Plugin.Name, p.Builtin.Configured)
+				}
 			}
 		}
 		if declared["本地文件读取"] != "file" || declared["NAS文件读取"] != "smb,nfs" {
