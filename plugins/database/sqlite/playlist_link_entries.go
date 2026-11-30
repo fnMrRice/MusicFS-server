@@ -17,19 +17,19 @@ func queuePlaylistEntries(ctx context.Context, tx *sql.Tx, owner, playlistID str
 			existing[e.ID] = true
 		}
 	}
-	var refs []playlists.SourceRef
+	var entries []playlists.LocalEntry
 	for _, b := range updated {
 		for _, entry := range b.Entries {
 			if !existing[entry.ID] {
-				refs = append(refs, entry.Source)
+				entries = append(entries, entry)
 			}
 		}
 	}
-	return queuePlaylistSources(ctx, tx, owner, playlistID, refs)
+	return queueLocalEntries(ctx, tx, owner, playlistID, entries)
 }
 
-func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID string, refs []playlists.SourceRef) error {
-	if len(refs) == 0 {
+func queueLocalEntries(ctx context.Context, tx *sql.Tx, owner, playlistID string, entries []playlists.LocalEntry) error {
+	if len(entries) == 0 {
 		return nil
 	}
 	var links []playlistSyncTarget
@@ -47,14 +47,15 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 		return err
 	}
 	var tracks []music.Track
-	seen := map[string]bool{}
-	for _, ref := range refs {
-		if ref.TrackID == nil {
+	origins := map[string]*playlists.AddedFrom{}
+	for _, entry := range entries {
+		if entry.Source.TrackID == nil || !entry.AddedFrom.Valid() {
 			return playlists.Invalid()
 		}
-		if !seen[*ref.TrackID] {
-			seen[*ref.TrackID] = true
-			tracks = append(tracks, music.Track{ID: *ref.TrackID})
+		id := *entry.Source.TrackID
+		if _, seen := origins[id]; !seen {
+			origins[id] = entry.AddedFrom
+			tracks = append(tracks, music.Track{ID: id})
 		}
 	}
 	// 使用加入时的曲目默认来源为关联的平台歌单查找对应歌曲。
@@ -62,9 +63,11 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 		return err
 	}
 	var sources []string
+	sourceOrigins := map[string]*playlists.AddedFrom{}
 	for _, track := range tracks {
 		if track.SelectedSource != nil {
 			sources = append(sources, track.SelectedSource.ID)
+			sourceOrigins[track.SelectedSource.ID] = origins[track.ID]
 		}
 	}
 	if len(sources) == 0 {
@@ -77,11 +80,12 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 	var inputs []playlistVersion
 	err = musicRows(ctx, tx, `SELECT m.provider_instance_id,coalesce(m.plugin_id,''),m.external_id,m.track_id,t.document,
 		(SELECT json_group_array(a.name) FROM music_manual_album_tracks x JOIN music_albums a ON a.id=x.album_id
-			WHERE x.track_id=m.track_id AND a.owner=m.owner)
+		WHERE x.track_id=m.track_id AND a.owner=m.owner),m.id
 		FROM json_each(?) j JOIN music_sources m ON m.owner=? AND m.id=j.value
 		JOIN tracks t ON t.owner=m.owner AND t.id=m.id ORDER BY j.key`, func(rows *sql.Rows) error {
 		var rawAlbums []byte
-		v, err := readPlaylistVersion(rows, &rawAlbums)
+		var sourceID string
+		v, err := readPlaylistVersion(rows, &rawAlbums, &sourceID)
 		if err != nil {
 			return err
 		}
@@ -90,6 +94,7 @@ func queuePlaylistSources(ctx context.Context, tx *sql.Tx, owner, playlistID str
 			return err
 		}
 		v.AlbumNames = append(v.AlbumNames, albums...)
+		v.addedFrom = sourceOrigins[sourceID]
 		inputs = append(inputs, v)
 		return nil
 	}, string(raw), owner)

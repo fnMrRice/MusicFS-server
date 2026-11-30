@@ -82,7 +82,9 @@ type Snapshot struct {
 	ObservedAt      time.Time       `json:"observedAt"`
 	CreatedAt       time.Time       `json:"createdAt"`
 	Entries         []Entry         `json:"entries"`
-	Removals        []Removal       `json:"removals"`
+	// 此次观察实际提供加入时间的位置。条目可沿用旧时间排序，但该时间不能证明当前成员的添加出处。
+	ObservedAddedAtPositions []int     `json:"observedAddedAtPositions,omitempty"`
+	Removals                 []Removal `json:"removals"`
 }
 
 type SnapshotPage struct {

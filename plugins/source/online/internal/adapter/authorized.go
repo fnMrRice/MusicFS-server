@@ -138,14 +138,13 @@ func (c *Client) Playlists(ctx context.Context, request PlaylistsRequest) (Playl
 	})
 }
 
-func (c *Client) AddPlaylistTrack(ctx context.Context, request online.PlaylistTrackAddition) error {
-	_, err := authorized(ctx, c, func(ctx context.Context) (struct{}, error) {
+func (c *Client) AddPlaylistTrack(ctx context.Context, request online.PlaylistTrackAddition) (bool, error) {
+	return authorized(ctx, c, func(ctx context.Context) (bool, error) {
 		if request.AccountID == "" || request.AccountID != c.account.secret.AccountID {
-			return struct{}{}, domain.Fail("ACCESS_DENIED", "Platform account does not match the linked playlist")
+			return false, domain.Fail("ACCESS_DENIED", "Platform account does not match the linked playlist")
 		}
-		return struct{}{}, c.driver.AddPlaylistTrack(ctx, request)
+		return c.driver.AddPlaylistTrack(ctx, request)
 	})
-	return err
 }
 
 func (c *Client) PlaylistTrackComposers(ctx context.Context, request online.PlaylistTrackAddition) (online.TrackComposerCredits, error) {

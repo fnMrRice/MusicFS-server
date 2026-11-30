@@ -174,10 +174,10 @@ func TestPlaylistLinkConfirmedVersionKeepsAdditionOrder(t *testing.T) {
 
 type interruptedComposerWrite struct{ playlistWriter }
 
-func (w interruptedComposerWrite) AddPlaylistTrack(ctx context.Context, _ string, _ playlists.RemoteRef, id string) error {
+func (w interruptedComposerWrite) AddPlaylistTrack(ctx context.Context, _ string, _ playlists.RemoteRef, id string, _ bool) (int64, error) {
 	w.sent <- id
 	<-ctx.Done()
-	return ctx.Err()
+	return 0, ctx.Err()
 }
 
 func TestPlaylistLinkKeepsConfirmedIDAfterInterruptedWrite(t *testing.T) {

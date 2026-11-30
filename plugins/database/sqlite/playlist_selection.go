@@ -11,8 +11,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
 
-func playlistSelectionBinding(ctx context.Context, tx *sql.Tx, owner string, selection library.TrackSelection) (playlists.PlaylistBinding, error) {
+func playlistSelectionBinding(ctx context.Context, tx *sql.Tx, owner string, selection library.TrackSelection, addedFrom *playlists.AddedFrom) (playlists.PlaylistBinding, error) {
 	binding := playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{}}
+	if !addedFrom.Valid() {
+		return binding, playlists.Invalid()
+	}
 	tracks, err := resolveTrackSelection(ctx, tx, owner, selection)
 	if err != nil {
 		return binding, err
@@ -28,7 +31,7 @@ func playlistSelectionBinding(ctx context.Context, tx *sql.Tx, owner string, sel
 		}
 		if !seen[id] {
 			seen[id] = true
-			binding.Entries = append(binding.Entries, playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &id}})
+			binding.Entries = append(binding.Entries, playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &id}, AddedFrom: addedFrom})
 		}
 	}
 	if len(binding.Entries) > playlists.MaxEntries {
@@ -52,7 +55,7 @@ func (s *Store) CreatePlaylistSelection(ctx context.Context, owner string, reque
 		err = json.Unmarshal(m.prior, &result)
 		return result, err
 	}
-	binding, err := playlistSelectionBinding(ctx, m.tx, owner, request.Selection)
+	binding, err := playlistSelectionBinding(ctx, m.tx, owner, request.Selection, request.AddedFrom)
 	if err != nil {
 		return result, err
 	}
@@ -94,7 +97,7 @@ func (s *Store) AppendPlaylistSelection(ctx context.Context, owner, id string, r
 	if p.RuleRevision != request.ExpectedRevision {
 		return result, domain.Fail("CONFLICT", "Playlist rules changed")
 	}
-	binding, err := playlistSelectionBinding(ctx, m.tx, owner, request.Selection)
+	binding, err := playlistSelectionBinding(ctx, m.tx, owner, request.Selection, request.AddedFrom)
 	if err != nil {
 		return result, err
 	}

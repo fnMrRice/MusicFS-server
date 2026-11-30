@@ -16,6 +16,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
 
+func (c *Client) MatchingLibrary(a0 context.Context, a1 string) (r0 matching.LibrarySnapshot, err error) {
+	err = c.Invoke(a0, "MatchingLibrary", []any{a1}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) MatchingOwners(a0 context.Context) (r0 []string, err error) {
 	err = c.Invoke(a0, "MatchingOwners", []any{}, []any{&r0})
 	return r0, err
@@ -128,10 +133,5 @@ func (c *Client) PendingContentHistory(a0 context.Context, a1 string, a2 string)
 
 func (c *Client) PendingPublications(a0 context.Context, a1 string, a2 int) (r0 []mediastore.Publication, err error) {
 	err = c.Invoke(a0, "PendingPublications", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) PersonalCollection(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 personal.Page, err error) {
-	err = c.Invoke(a0, "PersonalCollection", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }

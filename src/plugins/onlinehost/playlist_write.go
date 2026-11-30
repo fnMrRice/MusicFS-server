@@ -3,6 +3,7 @@ package onlinehost
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/provider"
@@ -47,19 +48,46 @@ func (s *Service) AuthorizePlaylistWrite(ctx context.Context, owner string, ref 
 	})
 }
 
-func (s *Service) AddPlaylistTrack(ctx context.Context, owner string, ref playlists.RemoteRef, trackID string) error {
-	_, err := call(ctx, s, owner, ref.InstanceID, func(ctx context.Context, r Runtime) (struct{}, error) {
+func (s *Service) AddPlaylistTrack(ctx context.Context, owner string, ref playlists.RemoteRef, trackID string, confirmOrigin bool) (int64, error) {
+	var changed bool
+	stamp, err := call(ctx, s, owner, ref.InstanceID, func(ctx context.Context, r Runtime) (int64, error) {
 		writer, err := playlistWriteAccess(ctx, r, ref)
 		if err != nil {
-			return struct{}{}, err
+			return 0, err
 		}
 		if online.ReferenceURL(r.descriptor.Resources.Tracks, trackID) == "" {
-			return struct{}{}, playlists.Invalid()
+			return 0, playlists.Invalid()
 		}
-		err = writer.AddPlaylistTrack(ctx, online.PlaylistTrackAddition{AccountID: ref.AccountID, ExternalID: ref.ExternalID, TrackID: trackID})
-		return struct{}{}, err
+		added, err := writer.AddPlaylistTrack(ctx, online.PlaylistTrackAddition{AccountID: ref.AccountID, ExternalID: ref.ExternalID, TrackID: trackID})
+		if err != nil || !added {
+			return 0, err
+		}
+		changed = true
+		if !confirmOrigin {
+			return 0, nil
+		}
+		// 上游已成功添加。只把出处绑定到可识别的这次成员关系，后续重新添加不能继承它。
+		observation, err := r.Provider.ObservePlaylist(ctx, ref.ExternalID)
+		if err != nil || !observation.Playlist.Writable || observation.Playlist.ExternalID != ref.ExternalID {
+			return 0, nil
+		}
+		var stamp int64
+		for _, e := range observation.Entries {
+			if e.ExternalTrackID == trackID {
+				if stamp > 0 || e.AddedAtMS <= 0 {
+					return 0, nil
+				}
+				stamp = e.AddedAtMS
+			}
+		}
+		return stamp, nil
 	})
-	return err
+	if changed && s.playlistCache != nil {
+		if err := s.playlistCache.invalidate(ctx, owner, ref.InstanceID, "playlist:"+ref.ExternalID); err != nil {
+			slog.WarnContext(ctx, "Could not refresh linked playlist cache", "instance", ref.InstanceID)
+		}
+	}
+	return stamp, err
 }
 
 // PlaylistTrackComposers 仅为关联歌单的候选曲目补取作曲署名。

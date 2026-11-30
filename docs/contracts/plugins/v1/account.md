@@ -33,6 +33,6 @@ View.revision 是每次有效登录的随机代次，恢复后首次校验也产
 | RPC 方法 | 用途 | 成功响应的 `value` |
 | --- | --- | --- |
 | `provider.online.playlistTrackComposers` | 按歌曲编号读取候选版本的作曲署名 | `{trackId, composers}`，曲目编号与请求一致，缺少明确署名时列表为空 |
-| `provider.online.addPlaylistTrack` | 向本人可写的歌单追加一首歌 | `true`，重试时若曲目已在歌单中也返回成功 |
+| `provider.online.addPlaylistTrack` | 向本人可写的歌单追加一首歌 | 操作成功时，已确认本次新添加返回 `true`。歌曲原已在歌单中或无法确定是否为本次新添加时返回 `false` |
 
 网易云在候选曲目的歌名和专辑已匹配时才按需读取歌词中的作曲署名。歌曲不存在时，Host 跳过这个候选。遇到限流或临时错误时，后台任务可以重试。歌单列表或详情中的可选 `writable` 字段供客户端显示关联操作，实际写入前仍核对账号与目标歌单归属。见[歌单管理及上游接口依据](../../../library/source-playlists.md)。

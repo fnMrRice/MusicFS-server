@@ -7,15 +7,20 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
-	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
+
+func (c *Client) ExpandSourceAlbum(a0 context.Context, a1 string, a2 string, a3 int64) (r0 albums.Expansion, err error) {
+	err = c.Invoke(a0, "ExpandSourceAlbum", []any{a1, a2, a3}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) FailFingerprint(a0 context.Context, a1 identification.FingerprintJob, a2 string) (err error) {
 	err = c.Invoke(a0, "FailFingerprint", []any{a1, a2}, []any{})
@@ -129,10 +134,5 @@ func (c *Client) GetHashJob(a0 context.Context, a1 string, a2 string) (r0 identi
 
 func (c *Client) GetJob(a0 context.Context, a1 string, a2 string) (r0 jobs.Job, err error) {
 	err = c.Invoke(a0, "GetJob", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) GetLink(a0 context.Context, a1 string, a2 string) (r0 matching.Link, err error) {
-	err = c.Invoke(a0, "GetLink", []any{a1, a2}, []any{&r0})
 	return r0, err
 }

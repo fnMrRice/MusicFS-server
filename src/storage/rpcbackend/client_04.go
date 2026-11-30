@@ -17,6 +17,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
 
+func (c *Client) GetLink(a0 context.Context, a1 string, a2 string) (r0 matching.Link, err error) {
+	err = c.Invoke(a0, "GetLink", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) GetPluginOperation(a0 context.Context, a1 string, a2 string) (r0 plugincontrol.Operation, err error) {
 	err = c.Invoke(a0, "GetPluginOperation", []any{a1, a2}, []any{&r0})
 	return r0, err
@@ -129,10 +134,5 @@ func (c *Client) ManualLink(a0 context.Context, a1 string, a2 matching.LinkReque
 
 func (c *Client) MatchingAction(a0 context.Context, a1 string, a2 string) (r0 *settings.Job, err error) {
 	err = c.Invoke(a0, "MatchingAction", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) MatchingLibrary(a0 context.Context, a1 string) (r0 matching.LibrarySnapshot, err error) {
-	err = c.Invoke(a0, "MatchingLibrary", []any{a1}, []any{&r0})
 	return r0, err
 }

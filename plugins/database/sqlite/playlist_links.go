@@ -102,16 +102,19 @@ func (s *Store) UnlinkPlaylist(ctx context.Context, owner string, ref playlists.
 
 func (s *Store) NextPlaylistAddition(ctx context.Context) (*playlists.LinkAddition, error) {
 	var a playlists.LinkAddition
-	var evidence sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT a.id,l.owner,l.instance_id,l.account_id,l.external_id,a.track_id,a.attempts,a.composer_match
+	var evidence, origin sql.NullString
+	err := s.DB.QueryRowContext(ctx, `SELECT a.id,l.owner,l.instance_id,l.account_id,l.external_id,a.track_id,a.attempts,a.composer_match,a.added_from
  FROM playlist_link_additions a JOIN playlist_links l ON l.id=a.link_id
- WHERE a.retry_at<=unixepoch() ORDER BY a.retry_at,a.id LIMIT 1`).Scan(&a.ID, &a.Owner, &a.InstanceID, &a.AccountID, &a.ExternalID, &a.TrackID, &a.Attempts, &evidence)
+ WHERE a.retry_at<=unixepoch() ORDER BY a.retry_at,a.id LIMIT 1`).Scan(&a.ID, &a.Owner, &a.InstanceID, &a.AccountID, &a.ExternalID, &a.TrackID, &a.Attempts, &evidence, &origin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err == nil && evidence.Valid {
 		a.TrackID = ""
 		err = json.Unmarshal([]byte(evidence.String), &a.Match)
+	}
+	if err == nil && origin.Valid {
+		err = json.Unmarshal([]byte(origin.String), &a.AddedFrom)
 	}
 	return &a, err
 }

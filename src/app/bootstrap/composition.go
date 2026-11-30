@@ -174,7 +174,7 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	}
 	closeBeforeMetadata := cleanup
 	cleanup = func() { metadata.Close(); closeBeforeMetadata() }
-	online, onlineRuntimes, closeOnline, err := configureOnline(ctx, c, log)
+	online, onlineRuntimes, closeOnline, err := configureOnline(ctx, c, log, store)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

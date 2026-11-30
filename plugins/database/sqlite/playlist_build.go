@@ -98,6 +98,10 @@ func (b *playlistBuilder) build(id string, depth int) (playlists.AggregateSnapsh
 		row := &rows[index]
 		if row.Hidden && !provenance.Hidden {
 			row.Source = group.track
+			row.AddedFrom = nil
+		}
+		if row.AddedFrom == nil && (row.Hidden || !provenance.Hidden) {
+			row.AddedFrom = provenance.AddedFrom
 		}
 		row.Hidden = row.Hidden && provenance.Hidden
 		row.Provenance = append(row.Provenance, provenance)
@@ -201,7 +205,7 @@ func (b *playlistBuilder) contributions(p playlists.Playlist, depth int) ([]play
 		switch binding.Kind {
 		case "local":
 			for _, entry := range binding.Entries {
-				if err := appendItem(playlists.Provenance{BindingPath: []string{binding.ID}, OriginPlaylistID: p.ID, EntryID: entry.ID, Source: entry.Source, State: "present"}); err != nil {
+				if err := appendItem(playlists.Provenance{BindingPath: []string{binding.ID}, OriginPlaylistID: p.ID, EntryID: entry.ID, Source: entry.Source, State: "present", AddedFrom: entry.AddedFrom}); err != nil {
 					return nil, nil, nil, err
 				}
 			}
@@ -218,9 +222,14 @@ func (b *playlistBuilder) contributions(p playlists.Playlist, depth int) ([]play
 				return nil, nil, nil, err
 			}
 			deps = append(deps, playlists.Dependency{Kind: "remote", ID: remote.ID, Revision: remote.Revision})
+			origins, err := b.remoteOrigins(snapshot, remote.RemoteRef)
+			if err != nil {
+				return nil, nil, nil, err
+			}
 			for _, entry := range snapshot.Entries {
 				source := entry.Source.ID
-				if err = appendItem(playlists.Provenance{BindingPath: []string{binding.ID}, OriginPlaylistID: remote.ID, EntryID: entry.ID, Source: playlists.SourceRef{RemoteSourceID: &source}, State: entry.State}); err != nil {
+				if err = appendItem(playlists.Provenance{BindingPath: []string{binding.ID}, OriginPlaylistID: remote.ID, EntryID: entry.ID,
+					Source: playlists.SourceRef{RemoteSourceID: &source}, State: entry.State, AddedFrom: origins[entry.ID]}); err != nil {
 					return nil, nil, nil, err
 				}
 			}

@@ -40,7 +40,8 @@ func (r PlaylistTracksRequest) OrderedEntries(entries []PlaylistEntry) []Playlis
 }
 
 type PlaylistTrack struct {
-	Position int `json:"position"`
+	Position  int                `json:"position"`
+	AddedFrom *PlaylistAddedFrom `json:"addedFrom,omitempty"`
 	TrackLookup
 }
 

@@ -26,6 +26,7 @@ func Reconcile(previous Snapshot, o Observation, next Snapshot, sources map[stri
 	next.Metadata = o.Playlist
 	next.ObservedAt, next.CreatedAt = o.ObservedAt.UTC(), time.Now().UTC()
 	next.Entries, next.Removals = []Entry{}, []Removal{}
+	next.ObservedAddedAtPositions = nil
 	available := map[string][]Entry{}
 	for _, entry := range previous.Entries {
 		available[entry.Source.ExternalID] = append(available[entry.Source.ExternalID], entry)
@@ -47,6 +48,7 @@ func Reconcile(previous Snapshot, o Observation, next Snapshot, sources map[stri
 		}
 		if observed.AddedAtMS > 0 {
 			entry.AddedAtMS = &observed.AddedAtMS
+			next.ObservedAddedAtPositions = append(next.ObservedAddedAtPositions, observed.Position)
 		}
 		entry.Position, entry.LastObservedPosition, entry.State = observed.Position, observed.Position, "present"
 		next.Entries = append(next.Entries, entry)

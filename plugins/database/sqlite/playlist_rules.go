@@ -77,16 +77,20 @@ func assignPlaylistBindings(old, bindings []playlists.PlaylistBinding) error {
 				return domain.Fail("CONFLICT", "A playlist binding cannot change its original source")
 			}
 		}
-		entries := map[string]playlists.SourceRef{}
+		entries := map[string]playlists.LocalEntry{}
 		for _, e := range before.Entries {
-			entries[e.ID] = e.Source
+			entries[e.ID] = e
 		}
 		for j := range b.Entries {
 			e := &b.Entries[j]
 			if e.ID == "" {
 				e.ID = domain.NewID()
-			} else if previous, ok := entries[e.ID]; !ok || previous.Key() != e.Source.Key() {
+			} else if previous, ok := entries[e.ID]; !ok || previous.Source.Key() != e.Source.Key() {
 				return domain.Fail("CONFLICT", "A playlist occurrence cannot change its original source")
+			} else if e.AddedFrom != nil && !reflect.DeepEqual(e.AddedFrom, previous.AddedFrom) {
+				return domain.Fail("CONFLICT", "A playlist occurrence cannot change where it was added from")
+			} else {
+				e.AddedFrom = previous.AddedFrom
 			}
 		}
 	}

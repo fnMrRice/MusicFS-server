@@ -240,7 +240,7 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 			if !ok {
 				return nil, unsupported()
 			}
-			return true, writer.AddPlaylistTrack(ctx, r.PlaylistTrackAddition)
+			return writer.AddPlaylistTrack(ctx, r.PlaylistTrackAddition)
 		}
 	case "provider.online.recommendations", "provider.online.dailySongs":
 		var r pluginproto.OnlineRecommendations

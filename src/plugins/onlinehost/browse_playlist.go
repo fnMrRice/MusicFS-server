@@ -101,6 +101,9 @@ func (s *Service) BrowsePlaylistTracks(ctx context.Context, owner, id string, re
 			page.Items = append(page.Items, online.PlaylistTrack{Position: pos, TrackLookup: batch.Items[pos-start]})
 		}
 	}
+	if err := s.fillPlaylistOrigins(ctx, owner, id, scope, &page, observation.Entries[offset:end]); err != nil {
+		return empty, err
+	}
 	if err := s.checkPlaylistScope(ctx, owner, id, scope); err != nil {
 		return empty, err
 	}

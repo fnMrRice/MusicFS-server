@@ -18,6 +18,11 @@ import (
 	"time"
 )
 
+func (c *Client) PersonalCollection(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 personal.Page, err error) {
+	err = c.Invoke(a0, "PersonalCollection", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) PlaybackExists(a0 context.Context, a1 string) (r0 bool, err error) {
 	err = c.Invoke(a0, "PlaybackExists", []any{a1}, []any{&r0})
 	return r0, err
@@ -35,6 +40,11 @@ func (c *Client) PlaybackSave(a0 context.Context, a1 string, a2 []uint8, a3 stri
 
 func (c *Client) Playlist(a0 context.Context, a1 string, a2 string) (r0 playlists.Playlist, err error) {
 	err = c.Invoke(a0, "Playlist", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) PlaylistAddedFrom(a0 context.Context, a1 string, a2 playlists.RemoteRef, a3 map[string]int64) (r0 map[string]online.PlaylistAddedFrom, err error) {
+	err = c.Invoke(a0, "PlaylistAddedFrom", []any{a1, a2, a3}, []any{&r0})
 	return r0, err
 }
 
@@ -127,15 +137,5 @@ func (c *Client) QueueAutomaticEnrichment(a0 context.Context, a1 string, a2 stri
 
 func (c *Client) QueueEnrichment(a0 context.Context, a1 string, a2 enrichment.JobRequest, a3 string) (r0 enrichment.Job, r1 bool, err error) {
 	err = c.Invoke(a0, "QueueEnrichment", []any{a1, a2, a3}, []any{&r0, &r1})
-	return r0, r1, err
-}
-
-func (c *Client) QueueFingerprint(a0 context.Context, a1 string, a2 identification.FingerprintTarget, a3 string, a4 bool) (r0 identification.FingerprintJob, r1 bool, err error) {
-	err = c.Invoke(a0, "QueueFingerprint", []any{a1, a2, a3, a4}, []any{&r0, &r1})
-	return r0, r1, err
-}
-
-func (c *Client) QueueHash(a0 context.Context, a1 string, a2 identification.HashTarget, a3 string, a4 bool) (r0 identification.HashJob, r1 bool, err error) {
-	err = c.Invoke(a0, "QueueHash", []any{a1, a2, a3, a4}, []any{&r0, &r1})
 	return r0, r1, err
 }

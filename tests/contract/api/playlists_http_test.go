@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -99,6 +100,10 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 		return p
 	}
 	childInput := playlists.CreatePlaylistRequest{Name: "Child", Bindings: []playlists.PlaylistBinding{local("a", "b", "a")}}
+	search := &playlists.AddedFrom{Kind: "search", Query: "现场版"}
+	album := &playlists.AddedFrom{Kind: "album", ID: "album-id", Name: "Album", ProviderInstanceID: "netease-fixture", PlatformID: "1234"}
+	childInput.Bindings[0].Entries[0].AddedFrom = search
+	childInput.Bindings[0].Entries[2].AddedFrom = album
 	child := decodePlaylist(expect("POST", "/playlists", childInput, "create-child", 201, "Playlist"))
 	if child.RuleRevision != 1 || child.HideRevision != 0 || child.SnapshotRevision != 0 || *child.Bindings[0].Entries[1].Source.TrackID != tracks["b"].ID {
 		t.Fatal("initial rule state or order incorrect")
@@ -138,6 +143,9 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 	expect("GET", path+"/snapshots/1?order=unknown", nil, "", 400, "Error")
 	if first.Total != 3 || len(first.Items[0].Provenance) != 2 || len(first.Items[0].Provenance[0].BindingPath) != 2 || first.Items[0].Provenance[0].OriginPlaylistID != child.ID {
 		t.Fatal("nested duplicate provenance lost")
+	}
+	if !reflect.DeepEqual(first.Items[0].AddedFrom, search) || !reflect.DeepEqual(first.Items[0].Provenance[1].AddedFrom, album) || first.Items[1].AddedFrom != nil {
+		t.Fatalf("unexpected original addition pages: %+v", first.Items)
 	}
 	private, err := store.CreatePlaylist(ctx, "other", playlists.CreatePlaylistRequest{Name: "Private", Bindings: []playlists.PlaylistBinding{local("private")}}, "private-playlist")
 	if err != nil {

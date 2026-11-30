@@ -175,7 +175,7 @@ func (s *Store) PutFavorite(ctx context.Context, owner, id string) (personal.Ent
 	}
 	if added {
 		ref := playlists.SourceRef{TrackID: &id}
-		if err = queuePlaylistSources(ctx, tx, owner, personal.Favorites, []playlists.SourceRef{ref}); err != nil {
+		if err = queueLocalEntries(ctx, tx, owner, personal.Favorites, []playlists.LocalEntry{{Source: ref}}); err != nil {
 			return entry, err
 		}
 	}

@@ -37,7 +37,8 @@ type Factory func(scope online.Scope, timeout time.Duration) (Client, error)
 
 // PlaylistTrackWriter 由声明支持向账号歌单添加歌曲的插件实现。
 type PlaylistTrackWriter interface {
-	AddPlaylistTrack(context.Context, online.PlaylistTrackAddition) error
+	// 返回是否在本次调用中新加入曲目。已在歌单中的曲目返回 false、nil。
+	AddPlaylistTrack(context.Context, online.PlaylistTrackAddition) (bool, error)
 }
 
 // PlaylistComposerReader 在关联账号下按曲目编号读取作曲署名。

@@ -75,7 +75,7 @@ func (s *Store) SetFavoritesSelection(ctx context.Context, owner string, selecti
 	}
 	defer stmt.Close()
 	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
-	var additions []playlists.SourceRef
+	var additions []playlists.LocalEntry
 	for _, id := range trackIDs {
 		if existing[id] == favorite {
 			continue
@@ -83,14 +83,14 @@ func (s *Store) SetFavoritesSelection(ctx context.Context, owner string, selecti
 		args := []any{owner, id}
 		if favorite {
 			args = append(args, id, stamp, stamp)
-			additions = append(additions, playlists.SourceRef{TrackID: &id})
+			additions = append(additions, playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &id}})
 		}
 		if _, err = stmt.ExecContext(ctx, args...); err != nil {
 			return result, err
 		}
 		result.Affected++
 	}
-	if err = queuePlaylistSources(ctx, tx, owner, personal.Favorites, additions); err != nil {
+	if err = queueLocalEntries(ctx, tx, owner, personal.Favorites, additions); err != nil {
 		return result, err
 	}
 	if result.Affected > 0 {

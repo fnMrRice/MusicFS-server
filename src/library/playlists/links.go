@@ -24,9 +24,10 @@ type LinkAddition struct {
 	ID    int64
 	Owner string
 	RemoteRef
-	TrackID  string
-	Attempts int
-	Match    *ComposerMatch
+	TrackID   string
+	Attempts  int
+	Match     *ComposerMatch
+	AddedFrom *AddedFrom
 }
 
 // ComposerMatch 保存歌名及专辑已匹配、作曲仍需向平台确认的曲目编号。
@@ -40,13 +41,15 @@ type LinkRepository interface {
 	LinkPlaylist(context.Context, string, Binding, string) (PlaylistLink, error)
 	UnlinkPlaylist(context.Context, string, RemoteRef, string) error
 	NextPlaylistAddition(context.Context) (*LinkAddition, error)
+	ConfirmPlaylistAddition(context.Context, int64, string, int64) error
+	PlaylistAddedFrom(context.Context, string, RemoteRef, map[string]int64) (map[string]AddedFrom, error)
 	ResolvePlaylistAddition(context.Context, int64, string) error
 	FinishPlaylistAddition(context.Context, int64, string, int64) error
 }
 
 type PlaylistWriter interface {
 	AuthorizePlaylistWrite(context.Context, string, RemoteRef) (Binding, error)
-	AddPlaylistTrack(context.Context, string, RemoteRef, string) error
+	AddPlaylistTrack(context.Context, string, RemoteRef, string, bool) (int64, error)
 	PlaylistTrackComposers(context.Context, string, RemoteRef, string) ([]string, error)
 }
 
@@ -113,21 +116,21 @@ func (s *LinkService) Start(parent context.Context) func() {
 
 const playlistWriteTimeout = 20 * time.Second
 
-func (s *LinkService) deliver(ctx context.Context, addition *LinkAddition) error {
+func (s *LinkService) deliver(ctx context.Context, addition *LinkAddition) (int64, error) {
 	if addition.Match != nil {
 		matched, err := s.matchComposer(ctx, addition)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if matched == "" {
-			return s.repo.FinishPlaylistAddition(ctx, addition.ID, "", 0)
+			return 0, s.repo.FinishPlaylistAddition(ctx, addition.ID, "", 0)
 		}
 		// 先固化目标曲目；写入后的重试继续使用同一个编号。
-		return s.repo.ResolvePlaylistAddition(ctx, addition.ID, matched)
+		return 0, s.repo.ResolvePlaylistAddition(ctx, addition.ID, matched)
 	}
 	write, cancel := context.WithTimeout(ctx, playlistWriteTimeout)
 	defer cancel()
-	return s.writer.AddPlaylistTrack(write, addition.Owner, addition.RemoteRef, addition.TrackID)
+	return s.writer.AddPlaylistTrack(write, addition.Owner, addition.RemoteRef, addition.TrackID, addition.AddedFrom != nil)
 }
 
 func (s *LinkService) matchComposer(ctx context.Context, addition *LinkAddition) (string, error) {
@@ -168,7 +171,8 @@ func (s *LinkService) run(ctx context.Context) {
 		}
 		s.mu.Unlock()
 		if send != nil {
-			err = s.deliver(send, next)
+			var addedAtMS int64
+			addedAtMS, err = s.deliver(send, next)
 			s.mu.Lock()
 			s.cancel()
 			close(s.done)
@@ -189,7 +193,11 @@ func (s *LinkService) run(ctx context.Context) {
 				retryAt = time.Now().Add(delay).Unix()
 				slog.WarnContext(ctx, "Playlist track sync deferred", "additionId", next.ID, "errorCode", code)
 			}
-			err = s.repo.FinishPlaylistAddition(ctx, next.ID, code, retryAt)
+			if err == nil && addedAtMS > 0 {
+				err = s.repo.ConfirmPlaylistAddition(ctx, next.ID, next.TrackID, addedAtMS)
+			} else {
+				err = s.repo.FinishPlaylistAddition(ctx, next.ID, code, retryAt)
+			}
 			if err == nil {
 				continue
 			}

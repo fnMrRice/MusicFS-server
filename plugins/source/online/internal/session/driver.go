@@ -51,7 +51,7 @@ type Driver interface {
 	MetadataBatch(context.Context, []string) (online.TrackBatch, error)
 	PlaylistTracks(context.Context, online.PlaylistTracksRequest) (online.PlaylistTracksPage, error)
 	Playlists(context.Context, online.PlaylistsRequest) (online.PlaylistsPage, error)
-	AddPlaylistTrack(context.Context, online.PlaylistTrackAddition) error
+	AddPlaylistTrack(context.Context, online.PlaylistTrackAddition) (bool, error)
 	PublicRecommendations(context.Context, int) (online.RecommendationPage, error)
 	DailySongs(context.Context, int) (online.DailySongsPage, error)
 }

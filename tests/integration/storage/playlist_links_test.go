@@ -23,12 +23,12 @@ func (w playlistWriter) AuthorizePlaylistWrite(_ context.Context, _ string, ref 
 	}
 	return w.binding, nil
 }
-func (w playlistWriter) AddPlaylistTrack(_ context.Context, owner string, ref playlists.RemoteRef, track string) error {
+func (w playlistWriter) AddPlaylistTrack(_ context.Context, owner string, ref playlists.RemoteRef, track string, _ bool) (int64, error) {
 	if ref != w.binding.RemoteRef || owner != "admin" {
-		return domain.Fail("ACCESS_DENIED", "Account mismatch")
+		return 0, domain.Fail("ACCESS_DENIED", "Account mismatch")
 	}
 	w.sent <- track
-	return nil
+	return 0, nil
 }
 
 func (w playlistWriter) PlaylistTrackComposers(ctx context.Context, owner string, ref playlists.RemoteRef, track string) ([]string, error) {
@@ -223,11 +223,11 @@ type blockedPlaylistWriter struct {
 	finished chan struct{}
 }
 
-func (w blockedPlaylistWriter) AddPlaylistTrack(ctx context.Context, _ string, _ playlists.RemoteRef, _ string) error {
+func (w blockedPlaylistWriter) AddPlaylistTrack(ctx context.Context, _ string, _ playlists.RemoteRef, _ string, _ bool) (int64, error) {
 	close(w.started)
 	<-ctx.Done()
 	close(w.finished)
-	return ctx.Err()
+	return 0, ctx.Err()
 }
 
 func TestPlaylistUnlinkWaitsForInFlightAddition(t *testing.T) {

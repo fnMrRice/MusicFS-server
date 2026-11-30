@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -78,7 +79,7 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 	post("/library/favorites/batch", favorite, "", 200, "FavoritesSelectionResult")
 	post("/library/favorites/batch", map[string]any{"selection": selection}, "", 400, "Error")
 	post("/library/favorites/batch", map[string]any{"favorite": false}, "", 400, "Error")
-	create := playlists.CreateSelectionRequest{Name: "全选", Selection: selection}
+	create := playlists.CreateSelectionRequest{Name: "全选", Selection: selection, AddedFrom: &playlists.AddedFrom{Kind: "artist", ID: "artist-id", Name: "歌手"}}
 	post("/playlists/selection", create, "", 400, "Error")
 	raw := post("/playlists/selection", create, "selection-create", 201, "PlaylistSelectionResult")
 	var receipt playlists.SelectionResult
@@ -88,9 +89,22 @@ func TestSelectionActionsHTTPContractsAndValidation(t *testing.T) {
 	if strings.Contains(string(raw), "bindings") {
 		t.Fatal("selection response returned full bindings")
 	}
-	appendRequest := playlists.AppendSelectionRequest{ExpectedRevision: 1, Selection: library.TrackSelection{SourceTrackIDs: []string{page.Items[0].ID}}}
+	appendRequest := playlists.AppendSelectionRequest{ExpectedRevision: 1, Selection: library.TrackSelection{SourceTrackIDs: []string{page.Items[0].ID}}, AddedFrom: &playlists.AddedFrom{Kind: "playlist", ID: "playlist-id", Name: "歌单"}}
 	post("/playlists/"+receipt.PlaylistID+"/selection", appendRequest, "selection-append", 200, "PlaylistSelectionResult")
 	post("/playlists/"+receipt.PlaylistID+"/selection", appendRequest, "selection-stale", 409, "Error")
+	rules, err := store.Playlist(ctx, "admin", receipt.PlaylistID)
+	if err != nil || len(rules.Bindings) != 2 || len(rules.Bindings[0].Entries) != 2 || len(rules.Bindings[1].Entries) != 1 {
+		t.Fatalf("unexpected selection bindings %+v, err %v", rules.Bindings, err)
+	}
+	for i, binding := range rules.Bindings {
+		for _, entry := range binding.Entries {
+			if entry.Source.TrackID == nil || entry.Source.ForcedSourceID != nil || !reflect.DeepEqual(entry.AddedFrom, []*playlists.AddedFrom{create.AddedFrom, appendRequest.AddedFrom}[i]) {
+				t.Fatalf("unexpected selection entry: %+v", entry)
+			}
+		}
+	}
+	create.AddedFrom = &playlists.AddedFrom{Kind: "unrecognized"}
+	post("/playlists/selection", create, "selection-unknown-origin", 400, "Error")
 	link := matching.LinkRequest{Selection: &selection}
 	post("/matching/links", link, "selection-link", 200, "MatchingMutation")
 	link.SourceTrackIDs = []string{page.Items[0].ID}

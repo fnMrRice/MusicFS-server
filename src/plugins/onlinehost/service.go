@@ -45,6 +45,7 @@ type Service struct {
 	playlistLogins       map[string][2]string
 	audioAccounts        map[string]chan struct{}
 	playlistCache        *dailyPlaylistCache
+	playlistOrigins      PlaylistOriginReader
 	audioLibrary         *library.Service
 	mu                   sync.RWMutex
 	runtimes             []Runtime

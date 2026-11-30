@@ -22,16 +22,19 @@ func (w *OnlineWorker) MetadataBatch(ctx context.Context, ids []string) (online.
 	return result, nil
 }
 
-func (w *OnlineWorker) AddPlaylistTrack(ctx context.Context, r online.PlaylistTrackAddition) error {
+func (w *OnlineWorker) AddPlaylistTrack(ctx context.Context, r online.PlaylistTrackAddition) (bool, error) {
 	scope, err := w.newScope(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
-	ack, err := onlineCall[bool](ctx, w, "provider.online.addPlaylistTrack", scope, pluginproto.OnlinePlaylistTrackAddition{Context: scope, PlaylistTrackAddition: r})
-	if err == nil && !ack {
-		return domain.Fail("PROTOCOL_MISMATCH", "Missing playlist update confirmation")
+	ack, err := onlineCall[*bool](ctx, w, "provider.online.addPlaylistTrack", scope, pluginproto.OnlinePlaylistTrackAddition{Context: scope, PlaylistTrackAddition: r})
+	if err != nil {
+		return false, err
 	}
-	return err
+	if ack == nil {
+		return false, domain.Fail("PROTOCOL_MISMATCH", "Missing playlist update confirmation")
+	}
+	return *ack, nil
 }
 
 func (w *OnlineWorker) PlaylistTrackComposers(ctx context.Context, r online.PlaylistTrackAddition) (online.TrackComposerCredits, error) {

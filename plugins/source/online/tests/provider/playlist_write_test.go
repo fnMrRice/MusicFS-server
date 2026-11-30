@@ -53,7 +53,7 @@ func TestOwnedPrivatePlaylistWriteUsesCurrentAccountAndRetriesSafely(t *testing.
 	req.AccountID = "12345"
 	for i := 0; i < 2; i++ {
 		var result pluginproto.OnlineResult[bool]
-		if err := peer.Call(ctx, method, req, &result); err != nil || !result.Value || result.Context != req.Context {
+		if err := peer.Call(ctx, method, req, &result); err != nil || result.Value != (i == 0) || result.Context != req.Context {
 			t.Fatalf("playlist addition %d failed: %v %+v", i, err, result)
 		}
 	}

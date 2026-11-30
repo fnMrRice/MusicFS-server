@@ -17,7 +17,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 )
 
-func configureOnline(ctx context.Context, c config.Config, log *slog.Logger) (*onlinehost.Service, []onlinehost.Runtime, func(), error) {
+func configureOnline(ctx context.Context, c config.Config, log *slog.Logger, origins onlinehost.PlaylistOriginReader) (*onlinehost.Service, []onlinehost.Runtime, func(), error) {
 	runtimes := []onlinehost.Runtime{}
 	workers := []*pluginhost.OnlineWorker{}
 	closeAll := func() {
@@ -59,7 +59,7 @@ func configureOnline(ctx context.Context, c config.Config, log *slog.Logger) (*o
 			runtimes = append(runtimes, r)
 		}
 	}
-	service, err := onlinehost.New(runtimes, onlinehost.WithPlaylistCache(filepath.Join(c.CacheRoot, "online-playlists")))
+	service, err := onlinehost.New(runtimes, onlinehost.WithPlaylistCache(filepath.Join(c.CacheRoot, "online-playlists")), onlinehost.WithPlaylistOrigins(origins))
 	if err != nil {
 		closeAll()
 		return nil, nil, nil, err

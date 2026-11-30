@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 )
 
@@ -19,9 +20,12 @@ type SourceRef struct {
 	RemoteSourceID *string `json:"remoteSourceId"`
 }
 type LocalEntry struct {
-	ID     string    `json:"entryId"`
-	Source SourceRef `json:"source"`
+	ID        string     `json:"entryId"`
+	Source    SourceRef  `json:"source"`
+	AddedFrom *AddedFrom `json:"addedFrom,omitempty"`
 }
+
+type AddedFrom = online.PlaylistAddedFrom
 type PlaylistBinding struct {
 	ID       string       `json:"bindingId"`
 	Kind     string       `json:"kind"`
@@ -46,11 +50,13 @@ type CreatePlaylistRequest struct {
 }
 
 type CreateSelectionRequest struct {
+	AddedFrom *AddedFrom             `json:"addedFrom,omitempty"`
 	Name      string                 `json:"name"`
 	Selection library.TrackSelection `json:"selection"`
 }
 
 type AppendSelectionRequest struct {
+	AddedFrom        *AddedFrom             `json:"addedFrom,omitempty"`
 	ExpectedRevision int64                  `json:"expectedRevision"`
 	Selection        library.TrackSelection `json:"selection"`
 }
@@ -69,14 +75,16 @@ type RebuildRequest struct {
 	ExpectedRuleRevision int64 `json:"expectedRuleRevision"`
 }
 type Provenance struct {
-	BindingPath      []string  `json:"bindingPath"`
-	OriginPlaylistID string    `json:"originPlaylistId"`
-	EntryID          string    `json:"entryId"`
-	Source           SourceRef `json:"source"`
-	State            string    `json:"state"`
-	Hidden           bool      `json:"hidden"`
+	AddedFrom        *AddedFrom `json:"addedFrom,omitempty"`
+	BindingPath      []string   `json:"bindingPath"`
+	OriginPlaylistID string     `json:"originPlaylistId"`
+	EntryID          string     `json:"entryId"`
+	Source           SourceRef  `json:"source"`
+	State            string     `json:"state"`
+	Hidden           bool       `json:"hidden"`
 }
 type AggregateEntry struct {
+	AddedFrom   *AddedFrom   `json:"addedFrom,omitempty"`
 	ID          string       `json:"entryId"`
 	Position    int          `json:"position"`
 	AddedAt     time.Time    `json:"addedAt,omitzero"`

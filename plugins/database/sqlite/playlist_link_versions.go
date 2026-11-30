@@ -21,6 +21,7 @@ type playlistSyncTarget struct {
 
 type playlistVersion struct {
 	instance, plugin, external, track string
+	addedFrom                         *playlists.AddedFrom
 	Title                             string   `json:"title"`
 	Composers                         []string `json:"composers,omitempty"`
 	Album                             string   `json:"album,omitempty"`
@@ -168,7 +169,7 @@ func enqueuePlaylistVersions(ctx context.Context, tx *sql.Tx, owner string, link
 				id, evidence = fmt.Sprintf("#match-%x", sha256.Sum256(raw)), strptr(string(raw))
 			}
 			if id != "" {
-				rows = append(rows, []any{link.id, id, evidence})
+				rows = append(rows, []any{link.id, id, evidence, input.addedFrom})
 			}
 		}
 	}
@@ -179,8 +180,8 @@ func enqueuePlaylistVersions(ctx context.Context, tx *sql.Tx, owner string, link
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO playlist_link_additions(link_id,track_id,composer_match)
-		SELECT CAST(json_extract(value,'$[0]') AS BIGINT),json_extract(value,'$[1]'),json_extract(value,'$[2]')
+	_, err = tx.ExecContext(ctx, `INSERT INTO playlist_link_additions(link_id,track_id,composer_match,added_from)
+		SELECT CAST(json_extract(value,'$[0]') AS BIGINT),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]')
 		FROM json_each(?) WHERE true ORDER BY key ON CONFLICT(link_id,track_id) DO NOTHING`, string(raw))
 	return err
 }

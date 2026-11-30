@@ -77,7 +77,7 @@ func ValidateBindings(bindings []PlaylistBinding) error {
 					}
 					entries[e.ID] = true
 				}
-				if e.Source.ForcedSourceID != nil {
+				if e.Source.ForcedSourceID != nil || !e.AddedFrom.Valid() {
 					return Invalid()
 				}
 				if err := e.Source.Validate(); err != nil {
