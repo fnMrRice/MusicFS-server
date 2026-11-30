@@ -14,6 +14,18 @@ import (
 
 const neteaseMediaMD5 = "a5ca0b5894324f8bb54bb9fffad29d1e"
 
+func TestMediaReadRequiresHostGrant(t *testing.T) {
+	peer := workerWithGrant(t, transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/api/song/enhance/player/url/v1" {
+			t.Error("media request reached the CDN after the host denied it")
+		}
+		return audioJSON(fmt.Sprintf(`{"code":200,"data":[{"id":42,"code":200,"level":"standard","md5":"%s","type":"mp3","size":5,"br":128000,"url":"https://m8.music.126.net/song?token=private"}]}`, neteaseMediaMD5)), nil
+	}), false)
+	hello(t, peer)
+	authenticate(t, peer)
+	assertCode(t, peer.Call(t.Context(), "provider.online.audioOpen", pluginproto.OnlineAudioReference{Context: scope(), ExternalID: "42"}, nil), "ACCESS_DENIED")
+}
+
 func audioJSON(body string) *http.Response {
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body))}
 }

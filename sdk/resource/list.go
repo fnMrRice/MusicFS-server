@@ -104,7 +104,9 @@ func List(ctx context.Context, root fs.FS, dir, kind string, offset, limit int) 
 				continue
 			}
 			size := info.Size()
-			entry.SizeBytes = &size
+			if size >= 0 {
+				entry.SizeBytes = &size
+			}
 		}
 		page.Entries = append(page.Entries, entry)
 	}

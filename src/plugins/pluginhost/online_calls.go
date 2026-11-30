@@ -55,6 +55,10 @@ func onlineCall[T any](parent context.Context, w *OnlineWorker, method string, s
 		}
 		return empty, err
 	}
+	if method == "provider.online.audioOpen" {
+		w.audioGrants.Store(scope, ctx)
+		defer w.audioGrants.Delete(scope)
+	}
 	var raw json.RawMessage
 	if err := w.peer.Call(ctx, method, request, &raw); err != nil {
 		failure := onlineError(ctx, err)

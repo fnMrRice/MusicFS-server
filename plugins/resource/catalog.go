@@ -4,13 +4,16 @@ package resourceplugins
 import (
 	"slices"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/ftp"
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/nas"
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/webdav"
 	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 )
 
 func Builtins() []resource.Plugin {
-	return []resource.Plugin{local.Plugin{}, nas.Plugin{}}
+	return []resource.Plugin{local.Plugin{}, nas.Plugin{}, httpfile.Plugin{}, ftp.Plugin{}, webdav.Plugin{}}
 }
 
 func ForProtocol(protocol string) (resource.Plugin, bool) {

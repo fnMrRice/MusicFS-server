@@ -8,10 +8,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile"
 	"github.com/fnMrRice/MusicFS-server/plugins/source/online/internal/policies"
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -40,12 +40,7 @@ func (c *Client) audioResource(ctx context.Context, id string) (audioResource, e
 }
 
 func audioURL(address string) (string, error) {
-	u, err := url.Parse(address)
-	if err != nil || len(address) > 8192 || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Host != u.Hostname() || u.Fragment != "" || !policies.NeteaseAudioHost(strings.ToLower(u.Host)) {
-		return "", fault.Fail("ACCESS_DENIED", "Online audio destination is not allowed")
-	}
-	u.Scheme = "https"
-	return u.String(), nil
+	return policies.AudioURL(Netease, address)
 }
 
 func (c *Client) DescribeAudio(ctx context.Context, id string) (pluginproto.OnlineAudio, error) {
@@ -76,9 +71,9 @@ func (m *mediaLifetime) bind(parent context.Context) (context.Context, func()) {
 	if m.ctx == nil {
 		m.ctx, m.cancel = context.WithCancel(context.Background())
 	}
-	ctx, cancel := context.WithCancel(m.ctx)
-	stop := context.AfterFunc(parent, cancel)
-	if parent.Err() != nil {
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(m.ctx, cancel)
+	if m.ctx.Err() != nil {
 		cancel()
 	}
 	return ctx, func() { stop(); cancel() }
@@ -142,49 +137,23 @@ func (c *Client) OpenAudio(ctx context.Context, id string) (pluginproto.OnlineAu
 }
 
 func (c *Client) openMedia(ctx context.Context, resource audioResource) (io.ReadCloser, error) {
-	// CDN 只接收播放 URL，不继承账号接口的 Cookie、请求头或超时。
-	client := *c.http
-	client.Timeout = 0
-	address := resource.url
-	for range 4 {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-		if err != nil {
-			return nil, upstreamInvalid()
-		}
-		req.Header.Set("Accept-Encoding", "identity")
-		res, err := client.Do(req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, fault.Fail("TEMPORARY_FAILURE", "Online audio download failed")
-		}
-		if res.StatusCode == http.StatusOK {
-			if res.Header.Get("Content-Encoding") != "" || res.Header.Get("Content-Range") != "" || (res.ContentLength >= 0 && res.ContentLength != resource.description.SizeBytes) {
-				res.Body.Close()
-				return nil, fault.Fail("RESOURCE_CHANGED", "Online audio length or encoding changed")
-			}
-			contentType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-			if strings.HasPrefix(contentType, "text/") || contentType == "application/json" || contentType == "application/xml" {
-				res.Body.Close()
-				return nil, fault.Fail("RESOURCE_CHANGED", "CDN returned a document instead of audio")
-			}
-			return res.Body, nil
-		}
-		res.Body.Close()
-		switch res.StatusCode {
-		case 301, 302, 303, 307, 308:
-			location, err := res.Location()
-			if err != nil {
-				return nil, upstreamInvalid()
-			}
-			address, err = audioURL(location.String())
-			if err != nil {
-				return nil, err
-			}
-		default:
-			return nil, c.statusError(res)
-		}
+	reader := httpfile.Reader{Transport: c.options.Transport, Authorize: policies.MediaGrant(c.platform)}
+	res, err := reader.Open(ctx, resource.url)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fault.Fail("ACCESS_DENIED", "Online audio redirect limit exceeded")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, c.statusError(res)
+	}
+	if res.Header.Get("Content-Encoding") != "" || res.Header.Get("Content-Range") != "" || (res.ContentLength >= 0 && res.ContentLength != resource.description.SizeBytes) {
+		res.Body.Close()
+		return nil, fault.Fail("RESOURCE_CHANGED", "Online audio length or encoding changed")
+	}
+	contentType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if strings.HasPrefix(contentType, "text/") || contentType == "application/json" || contentType == "application/xml" {
+		res.Body.Close()
+		return nil, fault.Fail("RESOURCE_CHANGED", "CDN returned a document instead of audio")
+	}
+	return res.Body, nil
 }

@@ -16,6 +16,14 @@ func (Plugin) Descriptor() resource.Descriptor {
 	return resource.Descriptor{ID: "musicfs.resource.local", Name: "本地文件读取", Protocols: []string{"file"}}
 }
 
+func (Plugin) ValidateLocation(loc resource.Location) error {
+	if loc.Protocol != "file" || !filepath.IsAbs(loc.Root) || loc.Host != "" || loc.Port != 0 || loc.Username != "" ||
+		loc.PasswordEnv != "" || loc.Domain != "" || loc.UID != 0 || loc.GID != 0 {
+		return fs.ErrInvalid
+	}
+	return nil
+}
+
 type rootFS struct {
 	fs.FS
 	root *os.Root
@@ -57,11 +65,11 @@ func OpenWithin(location, boundary, path string) (*os.Root, error) {
 	return descend(root, boundary, path)
 }
 
-func (Plugin) OpenRoot(ctx context.Context, loc resource.Location, subdir string) (resource.Root, error) {
+func (p Plugin) OpenRoot(ctx context.Context, loc resource.Location, subdir string) (resource.Root, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if loc.Protocol != "file" || !resource.ValidPath(subdir) {
+	if p.ValidateLocation(loc) != nil || !resource.ValidPath(subdir) {
 		return nil, fs.ErrInvalid
 	}
 	relative, err := filepath.Localize(subdir)

@@ -16,6 +16,7 @@ import (
 
 type worker struct {
 	ctx          context.Context
+	peer         *pluginproto.Peer
 	audioMu      sync.Mutex
 	audio        map[string]*audioStream
 	mu           sync.Mutex
@@ -34,7 +35,10 @@ func Run(ctx context.Context, plugin Plugin, input io.ReadCloser, output io.Writ
 	}
 	w := &worker{ctx: ctx, audio: make(map[string]*audioStream), plugin: plugin, slots: make(chan struct{}, 2), accountSlots: make(chan struct{}, 1)}
 	defer w.closeAudio()
+	w.mu.Lock()
 	peer := pluginproto.NewPeer(ctx, input, output, "w-", w.handle)
+	w.peer = peer
+	w.mu.Unlock()
 	peer.Wait()
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -100,7 +104,9 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 			return nil, err
 		}
 		scope = r.Context
-		run = func(ctx context.Context) (any, error) { return w.openAudio(ctx, client, r.ExternalID, r.Quality) }
+		run = func(ctx context.Context) (any, error) {
+			return w.openAudio(ctx, client, r.ExternalID, r.Quality, scope)
+		}
 	case "provider.online.audioRead", "provider.online.audioClose":
 		var r pluginproto.OnlineAudioRead
 		if err = pluginproto.DecodeOnline(raw, &r); err != nil {

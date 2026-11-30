@@ -14,7 +14,7 @@
 
 三个在线源统一要求登录：实例发现、能力说明与账号控制面可以在平台未登录时使用；所有业务查询与导入/同步必须有 signedIn 账号，重启恢复的 unverified 状态也不可查询。不会退回匿名接口。网易云所有已实现业务请求改用 PC EAPI 和账号 Cookie；QQ 曲目搜索改用带 musicKey/uin 的桌面 RPC，参考原始客户端抓包说明 [QQMusicApi issue 160](https://github.com/jsososo/QQMusicApi/issues/160)，不再调用 client_search_cp。Apple Music 及 QQ 尚未实现的业务能力在登录后仍明确返回 UNSUPPORTED；不因登录成功虚构查询或完整音频能力。独立 Scraper 不获得 Provider 登录态。
 
-当前协议修订为 `online-declared-v4`。插件声明 `authentication` 为 `platformAccountRequired` 或 `anonymous`，并提供资料规则和可选登录声明；本页三个账号插件均要求平台登录，Bilibili 不声明交互登录。Server 和对应 Worker 必须同时升级，旧修订不兼容。平台 ID、默认名与译名见 [插件身份与名称](../plugins/plugin-identity.md)。Web 提供 loginRequired 来源状态及 PLATFORM_AUTH_REQUIRED（HTTP 403）提示；该错误不触发 MusicFS 会话退出。
+当前协议修订为 `online-resource-v5`。插件声明 `authentication` 为 `platformAccountRequired` 或 `anonymous`，并提供资料规则和可选登录声明；本页三个账号插件均要求平台登录，Bilibili 不声明交互登录。Server 和对应 Worker 必须同时升级，旧修订不兼容。平台 ID、默认名与译名见 [插件身份与名称](../plugins/plugin-identity.md)。Web 提供 loginRequired 来源状态及 PLATFORM_AUTH_REQUIRED（HTTP 403）提示；该错误不触发 MusicFS 会话退出。
 
 ## 使用
 

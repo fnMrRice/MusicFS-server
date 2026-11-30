@@ -1,12 +1,13 @@
 # 开发与检查
 
-在 Server 根目录使用 [go.mod](../../go.mod) 指定的 Go 工具链。仓库包含三个 Go 模块，通过本地 `replace` 关联。
+在 Server 根目录使用 [go.mod](../../go.mod) 指定的 Go 工具链。仓库包含四个 Go 模块，通过本地 `replace` 关联。
 
 | 模块 | 职责 |
 | --- | --- |
 | [Server](../../src/README.md) | 服务入口、HTTP API、曲库、音频交付、存储接口及编译内插件 |
 | [SDK](../../sdk/README.md) | 公共协议、数据模型、Worker 与插件接口 |
-| [在线音乐来源](../../plugins/source/online/README.md) | 平台驱动及测试，仅依赖 SDK |
+| [HTTP 文件读取](../../plugins/resource/httpfile/go.mod) | HTTP(S) 资源获取插件，供 Server 的固定文件位置与在线来源的媒体读取共同使用 |
+| [在线音乐来源](../../plugins/source/online/README.md) | 平台驱动及测试，依赖 SDK 与 HTTP 文件读取模块 |
 
 ## 构建与测试
 
@@ -24,7 +25,7 @@ sh scripts/build.sh
 sh scripts/check.sh
 ```
 
-构建默认生成 `musicfs` 与显式外部插件模式使用的 `musicfs-plugins`。需要独立插件程序时，可添加 `-SplitPlugins` 或 `--split-plugins`。检查脚本以 `GOWORK=off` 覆盖三个模块；单独执行 `go test ./...` 只覆盖当前模块。[部署与制品](../operations/deployment.md)
+构建默认生成 `musicfs` 与显式外部插件模式使用的 `musicfs-plugins`。需要独立插件程序时，可添加 `-SplitPlugins` 或 `--split-plugins`。检查脚本以 `GOWORK=off` 覆盖四个模块。在单个模块中运行 `go test ./...` 仅覆盖当前模块。[部署与制品](../operations/deployment.md)
 
 官方插件在[版本声明](../../sdk/bundledplugin/releases.json)中登记初始版本和实现文件，实际发布版本由 Server 独立计算。首个[发布基点](../../scripts/internal/pluginversions/release-baseline.json)是提交 `2d5656e5`，包含当时已发布的全部 31 个插件版本。新插件首次发布采用声明的初始版本。
 
@@ -35,6 +36,8 @@ Server 第一父历史中，标题严格符合 `chore(release): publish v0.<mino
 构建检出须包含首个基点至 HEAD 的第一父历史，以及推断默认合并类型所需的侧支历史。Server 和各 Worker 的构建脚本将同一组插件版本注入程序。直接用 Go 调试时，在 Server 根目录运行 `go run ./scripts/pluginversions` 取得链接参数，再通过 `go run -ldflags="<输出的链接参数>" ./src/app/musicfs` 启动。安装包的 `release.json` 记录各官方插件的实际发行版本。
 
 宿主测试在 [tests](../../tests/) 下按 `unit`、`contract`、`integration`、`e2e` 划分，辅助程序与数据在 `testkit`、`testapps`、`testdata`。SDK 与在线来源在各自模块内测试。实音频测试按需配置 `MUSICFS_FFMPEG`、`MUSICFS_FFPROBE`，指纹测试另需 `MUSICFS_FPCALC`。真实账号开关和测试素材见[复验方法](../validation/verification.md)与[夹具说明](../validation/fixtures.md)。
+
+远程文件端到端测试覆盖授权目录的类型筛选、拒绝越界、扫描入库和音频字节比对。从 Server 根目录运行 `go test -run '^TestInternetResourceScanAndPlayback$' ./tests/e2e`。HTTP 与 WebDAV 使用 Go 回环服务。要同时运行 FTP 用例，将 `MUSICFS_TEST_FTP_PYTHON` 指向已安装 pyftpdlib 的 Python 解释器。
 
 构建后可生成宿主测试覆盖率。竞争检查需支持的平台及本机 C 编译器。
 

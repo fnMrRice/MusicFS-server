@@ -135,8 +135,7 @@ func (b builder) compiledModules() (map[string]bool, error) {
 	return result, nil
 }
 
-// Only the SDK and online modules in this checkout are approved replacements.
-// Arbitrary directory replacements could bypass dependency/license accounting.
+// 仅接受此仓库在发行清单中登记的第一方模块，以保留依赖与许可归属。
 func (b builder) reviewedReplacement(mod module) (string, error) {
 	if mod.Replace == nil {
 		return "", nil

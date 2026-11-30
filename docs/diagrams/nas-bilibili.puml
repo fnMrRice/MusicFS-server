@@ -1,5 +1,5 @@
 @startuml
-title 目录来源的资源获取与 Bilibili 迁移目标
+title 授权目录、远程文件与在线音频的资源获取
 left to right direction
 skinparam componentStyle rectangle
 skinparam shadowing false
@@ -12,37 +12,47 @@ package "Server" {
   component "受保护凭据\n按读取位置或平台账号限定用途" as Secrets
   package "音乐来源插件" {
     component "目录来源\n扫描与曲目识别" as Directory
-    component "Bilibili 来源\n平台授权流程、歌单与音频定位" as Bili
+    component "Bilibili / 网易云来源\n平台查询与音频定位" as Bili
   }
   package "资源获取插件" {
     component "本地文件读取\nfile" as LocalReader
     component "NAS文件读取\nsmb / nfs" as NASReader
-    component "HTTP(S) 读取（规划）" as HTTP
+    component "HTTP文件读取\nhttp / https，共享 Go 模块" as HTTP
+    component "FTP文件读取 / WebDAV文件读取\nftp / webdav" as Remote
   }
 }
 folder "本地授权目录" as Disk
 cloud "NAS\nSMB 2/3 或 NFSv3/TCP" as NAS
-cloud "B 站 API / 音频 CDN" as BSite
+cloud "FTP 服务 / WebDAV 集合" as FileServer
+cloud "部署指定的 HTTP(S) 文件" as Fixed
+cloud "在线平台 API" as Platform
+cloud "平台媒体 CDN" as CDN
 
 UI --> Core : 配置 / 预览 / 导入或绑定
 UI --> Stream : 仅 Server 鉴权播放地址
 Core --> Host : 扫描 / 查询 / 解析
 Core --> Stream : 创建会话 / 定位 / 恢复
 Directory --> Host : 枚举位置与相对路径
-Bili ..> Host : 迁移后申请远端资源
+Bili --> Platform : 查询平台资料、账号及播放地址
+Bili --> HTTP : 按需打开媒体文件
 Host --> Secrets : 按授权取得凭据
 Host --> LocalReader : 在授权位置内打开
 Host --> NASReader : 在授权子目录内枚举或读取
-Host ..> HTTP : 规划的受控 HTTP(S) 请求
+Host --> Remote : 在授权子目录内枚举或读取
+Host --> HTTP : 按部署位置打开单文件
+HTTP --> Host : 在线媒体首跳及重定向逐次核验任务、源站
 LocalReader --> Disk : 目录句柄
 NASReader --> NAS : 共享或导出目录
-HTTP ..> BSite : 规划的 API / CDN 读取
+Remote --> FileServer : 枚举目录、读取普通文件
+HTTP --> Fixed : 读取固定 URL
+HTTP --> CDN : 请求已授权音频
 Host --> Stream : 受控字节流 / 版本与定位能力
 
 note bottom of Host
   控制面不传音频正文。
-  位置未授权或读取插件不可用时向来源返回错误。
-  来源插件不得自行连接目标或回退到内置协议实现。
+  目录来源受部署位置及实例授权限制。
+  在线媒体受活动任务及宿主可信平台源站规则限制。
+  来源声明不能扩大这些授权。
   停用、取消和旧代次回收遵守宿主生命周期。
 end note
 note bottom of Core

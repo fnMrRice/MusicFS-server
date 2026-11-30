@@ -10,7 +10,8 @@ SDK 和在线插件由私有 Server 仓库维护，具有独立 `go.mod`、构�
 | --- | --- | --- |
 | 根 Server 模块 | Server 宿主、编译内置插件与 `plugins/unified` 可选外部入口 | 组装层依赖 SDK 和已知内置实现，包括在线模块 |
 | `sdk` | JSON-RPC 帧与取消、协议 DTO、通用错误、实例 ID、在线结果校验、Provider Worker | 标准库及 SDK 明确列出的基础库 |
-| `plugins/source/online` | 网易云、QQ 音乐、Apple Music、Bilibili 适配、四个独立程序与统一在线入口 | SDK 和插件自身代码 |
+| `plugins/resource/httpfile` | 固定 HTTP(S) 文件读取及在线媒体读取，供 Server 和在线插件共享 | SDK、Go 标准库 |
+| `plugins/source/online` | 网易云、QQ 音乐、Apple Music、Bilibili 适配、四个独立程序与统一在线入口 | SDK、共享 HTTP 文件读取模块和插件自身代码 |
 
 Server 的受信任组装层直接链接官方在线平台适配器，以便在主进程运行；业务代码通过 SDK DTO 和宿主接口使用结果。SDK 和独立在线模块仍不能反向导入 `src/`。`plugins/unified` 保留外部进程兼容入口。公共 DTO 与上游请求实现分开，`Track`、`AccountView` 等类型仍由 SDK 拥有。
 
@@ -18,6 +19,7 @@ Server 的受信任组装层直接链接官方在线平台适配器，以便在�
 
 SDK 包入口：
 
+- `sdk/resource` 提供资源获取插件、协议声明、位置验证、只读根及分页列表。目录来源的 Worker 可通过 `Peer.ListResources` 在有效扫描授权内列出直接子项。
 - `sdk/pluginsettings`：声明式设置页字段、按钮与可选本地化文案，宿主路由及持久化见[插件设置](settings.md)。
 - `sdk/audioformat`：插件提供格式探测、识别优先级、解码能力与独立有界容器附件，宿主组合多层解码链并保留各层附件及生命周期；输出格式、终止和资源限制见[音频编解码插件](audio-codecs.md)。
 - `sdk/pluginproto`：现有 Provider 协议、Manifest、双向 RPC、帧处理、取消及配置声明校验。
@@ -51,17 +53,19 @@ GOWORK=off go build -mod=readonly ./cmd/musicfs-plugin-applemusic
 GOWORK=off go build -mod=readonly ./cmd/musicfs-plugin-online
 ```
 
-Windows PowerShell 先执行 `$env:GOWORK = 'off'`，再执行对应 `go build` 命令。SDK 与插件模块分别执行 `go test -mod=readonly ./...`；根模块检查脚本同时包含两个模块，并继续执行宿主契约和真实 Worker 测试。
+Windows PowerShell 先执行 `$env:GOWORK = 'off'`，再执行对应 `go build` 命令。根目录的检查脚本分别测试 Server、SDK、HTTP 文件读取及在线来源四个 Go 模块，包括宿主契约和真实 Worker 测试。也可在各模块目录内执行 `go test -mod=readonly ./...`。
 
 当前 `replace` 只连接仓库内的 SDK 与插件模块，便于一个工作区验收。对外发布前需创建并验证模块标签、固定对应版本、移除消费方的本地替换。SDK 和在线插件的版本可以独立演进；当前 `v0.1.0` 依赖声明不表示远程已存在该标签。所有仓库与制品继续保持私有。
 
 ## 版本与能力兼容
 
-所有插件必须声明发行版本，格式为最多 128 字符的有效语义版本（SemVer）；缺失、空白、无效格式及带前导零的纯数字预发行标识均拒绝。通用 Manifest 的 `pluginVersion` 由 `ValidPluginVersion` 统一校验，适用于 Provider、音频和 Scraper。发行版本独立于 Server 版本、SDK 模块依赖版本和通信协议；在线插件不要求精确等于 `0.1.0`，通信兼容仍由 `protocolVersion=1.0` 和 `schemaRevision=online-declared-v4` 严格判断。版本号变化不会自动获得新方法或权限；FFmpeg 等角色已有的精确版本约束仍保留。
+所有插件必须声明发行版本，格式为最多 128 字符的有效语义版本（SemVer）；缺失、空白、无效格式及带前导零的纯数字预发行标识均拒绝。通用 Manifest 的 `pluginVersion` 由 `ValidPluginVersion` 统一校验，适用于 Provider、音频和 Scraper。发行版本独立于 Server 版本、SDK 模块依赖版本和通信协议；在线插件不要求精确等于 `0.1.0`，通信兼容仍由 `protocolVersion=1.0` 和 `schemaRevision=online-resource-v5` 严格判断。版本号变化不会自动获得新方法或权限；FFmpeg 等角色已有的精确版本约束仍保留。
 
 官方插件在[版本清单](../../sdk/bundledplugin/releases.json)中声明各自的初始版本和实现文件。构建时按[插件版本规则](../development/README.md)计算发行号，供 Worker、宿主和发行清单共用。插件管理接口 `GET /admin/plugins` 的每项 `version` 必填。已完成握手的实例返回实际运行版本，未启动、待配置、已禁用或启动失败的实例使用随包版本。
 
-在线声明可以提供通用协议能力的子集。宿主分别验证 Manifest 与描述，并核对启用能力集合和显示身份一致；重复能力、未知方法、错误协议或声明不一致均拒绝启动。平台自己的 `resources` 声明 ID 与规范资料 URL 的绑定规则、占位条目和图片主机，`login` 声明交互登录方法与验收状态；SDK 统一检查有界规则、HTTPS、固定主机及结果身份。平台新增既有协议能力或新的 ID/CDN 规则只需更新插件实现与声明，不修改通用校验器。新增协议方法仍须更新 SDK 和契约。运行期间以握手通过的实际声明执行，不以宿主默认能力覆盖插件限制。
+在线声明可以提供通用协议能力的子集。宿主验证 Manifest 与描述，核对启用能力和显示身份，拒绝重复能力、未知方法、错误协议及不一致的声明。平台自己的 `resources` 描述 ID 与规范资料 URL 的绑定规则、占位条目和图片主机。`login` 声明交互登录方法与验收状态。SDK 统一检查有界规则、HTTPS、固定主机及结果身份。新增协议方法仍须更新 SDK 和契约。
+
+Bilibili、网易云的 Worker 调用平台 API 解析播放地址，随后通过共享 HTTP 文件读取模块打开媒体流。首次请求和每次重定向都经 `host.resource.authorizeHTTP` 校验活动音频任务与 HTTPS 源站。宿主只接受随包平台可信规则允许的目标。来源新增声明或返回 CDN URL 不会获得额外的读取权限。
 
 账号与实例身份保持不变。Web 与 Client 继续读取 Server 返回的能力和必填发行版本；旧 Server 缺失版本时的界面兼容提示不替代服务端校验。独立 DSP 和持久化 Worker 的 ready 响应也必须携带有效 `pluginVersion`；旧 Worker 缺少该字段会被新宿主拒绝。Server、`musicfs-plugins` 及使用的独立入口须配套升级并更新固定摘要，不能只依据未变化的帧协议号或接口合同号判断可混用。专用协议和升级边界见 [DSP 插件](dsp-plugins.md)与[存储插件](storage-plugins.md)。
 

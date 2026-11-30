@@ -29,7 +29,7 @@ go test -mod=readonly -count=1 -v "-timeout=$TestTimeout" '-coverpkg=./src/...,.
 if ($LASTEXITCODE) { throw 'go test failed' }
 go test -mod=readonly -count=1 "-timeout=$TestTimeout" ./src/... ./plugins/... ./scripts/release ./scripts/internal/pluginversions
 if ($LASTEXITCODE) { throw 'package tests failed' }
-foreach ($module in @('sdk', 'plugins/source/online')) {
+foreach ($module in @('sdk', 'plugins/resource/httpfile', 'plugins/source/online')) {
     Push-Location $module
     try {
         go vet -mod=readonly ./...

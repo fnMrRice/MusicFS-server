@@ -42,11 +42,12 @@ func New(platform string, scope Scope, opts Options, factory session.Factory) (*
 	if opts.Timeout < time.Second || opts.Timeout > 30*time.Second {
 		return nil, domain.Fail("INVALID_ARGUMENT", "Online request timeout must be between 1 and 30 seconds")
 	}
-	if opts.Transport == nil {
-		opts.Transport = publicTransport()
+	apiTransport := opts.Transport
+	if apiTransport == nil {
+		apiTransport = publicTransport()
 	}
 	c := &Client{options: opts, platform: platform, scope: scope, http: &http.Client{
-		Transport: opts.Transport, Timeout: opts.Timeout,
+		Transport: apiTransport, Timeout: opts.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 	if _, err := rand.Read(c.key[:]); err != nil {

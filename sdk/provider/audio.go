@@ -25,7 +25,7 @@ type audioStream struct {
 	expires      time.Time
 }
 
-func (w *worker) openAudio(ctx context.Context, client Client, id, quality string) (pluginproto.OnlineAudioOpened, error) {
+func (w *worker) openAudio(ctx context.Context, client Client, id, quality string, scope pluginproto.Context) (pluginproto.OnlineAudioOpened, error) {
 	var empty pluginproto.OnlineAudioOpened
 	provider, ok := client.(AudioClient)
 	if !ok {
@@ -45,9 +45,18 @@ func (w *worker) openAudio(ctx context.Context, client Client, id, quality strin
 	}
 	// 音频响应生命周期独立于短控制请求，仍由工作进程和播放会话上限约束。
 	lifetime, cancel := context.WithTimeout(w.ctx, 35*time.Minute)
+	lifetime = WithMediaOriginGrant(lifetime, func(ctx context.Context, origin string) error {
+		return w.peer.Call(ctx, "host.resource.authorizeHTTP", pluginproto.OnlineResourceOrigin{Context: scope, Origin: origin}, nil)
+	})
 	stop := context.AfterFunc(ctx, cancel)
 	audio, body, err := provider.OpenAudio(WithPlaybackQuality(lifetime, quality), id)
 	stop()
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
+		err = lifetime.Err()
+	}
 	if err == nil {
 		err = audio.Validate()
 	}

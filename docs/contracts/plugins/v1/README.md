@@ -26,7 +26,7 @@
 | `sourceType` | 来源插件须声明 `local` 或 `network`，宿主据此选择播放路径 |
 | `taskId` | FFmpeg/NCM 的 `DecoderHello` 必填，与请求及 nonce 一起绑定任务通道；本地与在线来源握手省略 |
 
-在线来源的描述修订为 `online-declared-v4`。`provider.online.describe` 须返回与握手一致的身份，清单中启用的能力须与描述中 `supported=true` 的集合一致。必需的 `resources` 提供资源规则，可选的 `login` 描述登录方式；宿主检查规则和结果。[身份与名称](../../../plugins/plugin-identity.md) · [Go SDK](../../../plugins/plugin-sdk.md)
+在线来源的描述修订为 `online-resource-v5`。`provider.online.describe` 须返回与握手一致的身份，清单中启用的能力须与描述中 `supported=true` 的集合一致。必需的 `resources` 提供资源规则，可选的 `login` 描述登录方式；宿主检查规则和结果。[身份与名称](../../../plugins/plugin-identity.md) · [Go SDK](../../../plugins/plugin-sdk.md)
 
 可选展示统计为 `{value,unit,localizedUnits}`。`value` 的整数范围为 0–9007199254740991，单位及每项译名限 1–128 个 Unicode 字符，`localizedUnits` 必填且可为空。在线插件通过[账号响应](account.md)提供统计，管理查询使用缓存。本地音乐由宿主统计允许访问的目录数，包含零值；已添加的音乐目录另行保存。兼容接口 `plugin.displayCount` 仅接受当前选中根的 `{instanceId,rootIds}`。管理摘要不调用它，也不向 Worker 公开尚未选中的授权路径。
 
@@ -64,9 +64,11 @@ Host 的 `host.entries` 返回固定根身份的 Entry 页；`host.state.get/com
 
 来源插件可在 `provider.scan` 调用期间通过 SDK 的 `Peer.ListResources` 调用 `host.resource.list`。传入本次调用的 `grantId`、`rootId` 和目标目录的相对 `path`，根本身用 `.`。宿主从该授权根枚举直接子项，执行深度、排除、隐藏和 `.nomedia` 规则，跳过链接。范围内的歌词、封面、文本等普通文件也可列出。调用结束或任务取消后授权立即失效，跨实例、跨根请求被拒绝。
 
-`kind` 可省略或取 `all`、`file`、`directory`。`limit` 取 1–200，`offset` 从 0 起，最多 100 万。返回 `entries` 包含名称、类型及普通文件的字节数。翻页时复用相同目录及筛选条件并使用 `nextOffset`，省略表示结束。分页按底层直接条目计数，筛选后为空的页仍可能有下一页。列表调用仅授予枚举权限；完整扫描仍需 `host.entries` 生成发布凭据。
+`kind` 可省略或取 `all`、`file`、`directory`。`limit` 取 1–200，`offset` 从 0 起，最多 100 万。返回 `entries` 包含名称、类型及已知的文件字节数。HTTP 响应未声明长度时省略 `sizeBytes`。翻页时复用相同目录及筛选条件并使用 `nextOffset`，省略表示结束。分页按底层直接条目计数，筛选后为空的页仍可能有下一页。列表调用仅授予枚举权限，完整扫描仍需 `host.entries` 生成发布凭据。
 
 ## 音频处理
+
+在线来源在 `provider.online.audioOpen` 内通过 `host.resource.authorizeHTTP` 申请读取媒体。请求包含相同的 `context` 和 HTTPS `origin`。宿主按活动任务、实例及平台登记的 CDN 复核，成功返回空对象。HTTP 文件读取插件对首次请求和每次重定向都执行此检查，媒体签名路径、查询参数与凭据保留在读取方。新旧在线 Worker 通过 `online-resource-v5` 修订区分。
 
 音频 Worker 的 hello 额外接收已由 Host 探测的 capabilities。`audio.describe` 返回实际工具摘要、profile 和 PCM；`audio.prepare/start` 接收固定计划与 loopback input/output 任务通道。音频二进制由任务限定的 loopback HTTP 传输，不写入控制面。宿主注入的 FFmpeg 绝对路径和可执行文件摘要仅在受信任配置边界使用，不发送给 Web。取消仍使用统一取消通知。
 

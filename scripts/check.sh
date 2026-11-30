@@ -17,7 +17,7 @@ if [ -d scripts/release ]; then set -- "$@" ./scripts/release; fi
 go vet -mod=readonly "$@"
 go test -mod=readonly -count=1 -v -timeout="${TEST_TIMEOUT:-20m}" -coverpkg=./src/...,./plugins/... -coverprofile=build/coverage.out ./tests/...
 go test -mod=readonly -count=1 -timeout="${TEST_TIMEOUT:-20m}" ./src/... ./plugins/... ./scripts/release ./scripts/internal/pluginversions
-for module in sdk plugins/source/online; do
+for module in sdk plugins/resource/httpfile plugins/source/online; do
     (
         cd "$module"
         go vet -mod=readonly ./...

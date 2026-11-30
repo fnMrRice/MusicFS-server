@@ -16,6 +16,9 @@ cacheRoot: '../cache'
 #   - {id: collection, protocol: file, root: '../music'}
 #   - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
 #   - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
+#   - {id: concert, protocol: https, root: 'https://media.example.net/live/concert.flac'}
+#   - {id: incoming, protocol: ftp, host: ftp.example.net, root: /music, username: reader, passwordEnv: MUSICFS_FTP_PASSWORD}
+#   - {id: library, protocol: webdav, root: 'https://dav.example.net/music/', username: reader, passwordEnv: MUSICFS_DAV_PASSWORD}
 logging:
   # 省略 directory 时使用 dataRoot 下的 logs；显式相对路径以本文件目录为基准。
   level: info

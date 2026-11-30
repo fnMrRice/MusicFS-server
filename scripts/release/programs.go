@@ -12,6 +12,7 @@ type sourceModule struct {
 var sourceModules = []sourceModule{
 	{Path: "github.com/fnMrRice/MusicFS-server", Directory: "."},
 	{Path: "github.com/fnMrRice/MusicFS-server/sdk", Directory: "sdk"},
+	{Path: "github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile", Directory: "plugins/resource/httpfile"},
 	{Path: "github.com/fnMrRice/MusicFS-server/plugins/source/online", Directory: "plugins/source/online"},
 }
 

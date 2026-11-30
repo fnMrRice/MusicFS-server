@@ -14,7 +14,7 @@ for name in [
 ]:
     path = ROOT/name
     text = path.read_text(encoding='utf-8')
-    path.write_text(text.replace('online-authenticated-v3', 'online-declared-v4'), encoding='utf-8', newline='\n')
+    path.write_text(text.replace('online-authenticated-v3', 'online-resource-v5'), encoding='utf-8', newline='\n')
 IDENTITY = r'^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$'
 PLATFORM = r'^[a-z][a-z0-9-]{0,63}$'
 URL = r'^https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}/[^#\s]*$'
@@ -121,7 +121,7 @@ for name in ['tests/testdata/contracts/api/samples.json','tests/testdata/contrac
     value=json.loads(path.read_text(encoding='utf-8'))
     def visit(item):
         if isinstance(item,dict):
-            if item.get('schemaRevision')=='online-declared-v4':
+            if item.get('schemaRevision')=='online-resource-v5':
                 item['resources']={key:None for key in resources['properties']}
             for child in item.values(): visit(child)
         elif isinstance(item,list):

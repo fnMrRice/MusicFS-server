@@ -1,12 +1,12 @@
 # NAS 与 Bilibili 插件增量实施计划
 
-本文记录原生 NAS 与 Bilibili 的读取架构和后续验收。当前本地文件读取与 NAS文件读取均已实现，SMB 2/3 和 NFSv3/TCP 已通过回环协议测试，实机待验。Bilibili 已接入部分公开内容，迁移到 HTTP(S) 资源获取属于后续工作。[NAS 文件读取](nas-providers.md) · [Bilibili 来源](../providers/bilibili.md) · [共同架构](../../../docs/architecture.md)
+本文记录远程文件和 Bilibili 音频的读取架构与后续验收。SMB 2/3 和 NFSv3/TCP 已通过回环协议测试，实机待验。HTTP(S)、FTP 和 WebDAV 已接入目录来源。Bilibili、网易云的在线音频由共享 HTTP 文件读取模块按需打开，平台资料与播放地址解析仍由各来源实现。[资源获取范围](nas-providers.md) · [Bilibili 来源](../providers/bilibili.md) · [共同架构](../../../docs/architecture.md)
 
 ## 1. 顺序与可独立交付范围
 
 [增量协作图](../diagrams/nas-bilibili.puml)展示来源请求、宿主授权和各协议读取插件之间的调用关系。
 
-「本地文件读取」和「NAS文件读取」是两个独立的资源获取插件。下表的 SMB、NFS 工作项分别验收同一个 NAS 插件的两条协议路径。Bilibili 的现有网络读取将在 HTTP(S) 资源获取可用后迁移。
+下表的 SMB、NFS 工作项分别验收同一个 NAS 插件的两条协议路径。目录来源读取固定的 HTTP 文件时，授权范围来自部署配置。在线来源使用同一 HTTP 插件模块读取平台媒体时，宿主在当前音频任务内逐次校验 CDN 源站和重定向目标。
 
 | 任务 | 依赖 | 交付及完成门槛 |
 | --- | --- | --- |
@@ -28,13 +28,13 @@
 | 仓库 / 模块 | 拟修改职责 |
 | --- | --- |
 | Server 来源插件 | 解释目录内容、平台资源标识及响应，声明来源能力，并向宿主申请读取 |
-| Server 资源获取插件 | 本地文件读取声明 `file`，NAS文件读取声明 `smb`、`nfs`。FTP、HTTP(S) 尚待实现 |
+| Server 资源获取插件 | 本地声明 `file`，NAS 声明 `smb`、`nfs`，FTP 和 WebDAV 各声明对应协议。独立 HTTP 模块声明 `http`、`https`，供 Server 与在线来源共同使用 |
 | Server `sdk/resource`、`src/plugins/pluginhost`、`src/plugins/sourceaccess` | 声明协议与只读根。宿主校验位置、子路径和任务授权，选择读取插件，管理取消、内容版本与快照 |
 | Server `src/library`、`src/plugins/onlinehost`、`src/playback` | 扫描发布、在线来源/资产建档、代理与处理输入、版本固定和恢复 |
 | Server `src/library/playlists`、`src/storage` | 集合命名空间、展开策略、provenance、保守同步及迁移 |
 | Server `src/core/config`、`src/plugins/pluginconfig`、`src/plugins/plugincontrol`、`src/app/bootstrap` | 服务端可读位置、凭据引用、来源实例的子目录授权、能力与生命周期 |
 | Server `plugins/unified`、`src/app/musicfs-plugins`、`scripts` | 注册统一程序角色与发现；各实例独立 Worker，不提前计入已交付能力 |
-| Server `docs/contracts` | 精确 OpenAPI/事件/SDK 由 Server 维护；此次只写计划，实施时同步冻结 |
+| Server `docs/contracts` | 维护精确的 OpenAPI、事件和 SDK 契约，同步资源位置、列表和宿主授权方法 |
 | Web | NAS 配置与状态、B 站链接导入、收藏夹/音频歌单类型、多 P 预览、可选账号与权限错误；复用已有播放会话 |
 | Client / 主仓库 | 主仓库维护共同语义和图示；桌面 Client 评估新增来源类型、能力与错误兼容，不承诺桌面实现完成 |
 
@@ -58,6 +58,9 @@
 | --- | --- | --- |
 | SMB | [go-smb](https://github.com/jfjallid/go-smb) | NAS 插件使用客户端进行 SMB 2/3 会话、目录和文件读取，测试使用该库的回环服务端 |
 | NFS | [Buildbarn go-xdr](https://github.com/buildbarn/go-xdr)、[go-nfs](https://github.com/willscott/go-nfs) | 插件使用 go-xdr 的 NFSv3、MOUNT 和 ONC RPCv2 协议类型，go-nfs 仅用于测试服务端 |
+| HTTP(S) | Go 标准库 `net/http` | 共享 HTTP 插件负责固定文件和在线媒体读取。宿主授权后才向 CDN 请求正文 |
+| FTP | [jlaffaye/ftp](https://github.com/jlaffaye/ftp) | 目录列表与只读数据连接 |
+| WebDAV | [go-webdav](https://github.com/emersion/go-webdav) | 通过 PROPFIND 获取属性和直接子项，按需打开文件正文 |
 | Bilibili | [yt-dlp 提取器](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/bilibili.py) | 分别核验视频、收藏夹、au/am 与完整分页；优先独立 Go 适配，不默认引入 Python/yt-dlp 运行依赖 |
 
 已采用的 Go 模块版本以 [go.mod](../../go.mod) 和 [go.sum](../../go.sum) 为准。Bilibili 提取规则仍为参考，实际线上能力见来源文档。

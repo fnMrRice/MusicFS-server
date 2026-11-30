@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile"
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -28,7 +29,7 @@ type Service struct {
 	tracks   Tracks
 	online   Metadata
 	media    *mediastore.ContentService
-	client   http.Client
+	reader   httpfile.Reader
 	batch    coverBatches
 	mu       sync.Mutex
 	requests map[[2]string]*pendingArtwork
@@ -38,11 +39,11 @@ type Service struct {
 
 func New(tracks Tracks, provider Metadata, media *mediastore.ContentService, transport http.RoundTripper) *Service {
 	s := &Service{tracks: tracks, online: provider, media: media, gate: make(chan struct{}, 6), requests: map[[2]string]*pendingArtwork{}, changed: make(chan struct{})}
-	s.client = http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) > 4 || library.NetEaseArtworkURL(req.URL.String()) == "" {
-			return domain.Fail("UNSUPPORTED", "Invalid artwork redirect")
+	s.reader = httpfile.Reader{Transport: transport, Accept: "image/jpeg, image/png", Authorize: func(ctx context.Context, raw string) (string, error) {
+		if library.NetEaseArtworkURL(raw) == "" {
+			return "", domain.Fail("ACCESS_DENIED", "Invalid artwork destination")
 		}
-		return nil
+		return raw, nil
 	}}
 	s.batch = coverBatches{provider: provider, pending: make(map[scope][]*coverQuery), slots: make(chan struct{}, 2)}
 	return s
@@ -131,25 +132,14 @@ func (s *Service) objectID(ctx context.Context, owner string, t library.Track) (
 			return binding.ObjectID, nil
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	body, _, err := s.openArtwork(ctx, raw)
 	if err != nil {
-		return "", missing()
+		return "", err
 	}
-	req.Header.Set("Accept", "image/jpeg, image/png")
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return "", domain.Fail("SOURCE_UNAVAILABLE", "Artwork request failed")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return "", missing()
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", domain.Fail("SOURCE_UNAVAILABLE", "Artwork is unavailable")
-	}
+	defer body.Close()
 	meta := mediastore.ContentMetadata{Target: selection.Target, Field: "artwork", Origin: mediastore.Origin{Kind: "import", InstanceID: t.ProviderID, CandidateID: t.ExternalID}}
 	// 网易云部分 .jpg 地址实际提供 PNG。媒体库按完整解码结果确定格式，并限制字节数和像素数。
-	object, err := s.media.UploadBackground(ctx, owner, meta, "", domain.NewID(), resp.Body)
+	object, err := s.media.UploadBackground(ctx, owner, meta, "", domain.NewID(), body)
 	if err != nil {
 		return "", err
 	}
@@ -167,3 +157,37 @@ func (s *Service) objectID(ctx context.Context, owner string, t library.Track) (
 	}
 	return "", missing()
 }
+
+// OpenRemoteArtwork 为专辑封面缓存打开授权曲目的封面。
+func (s *Service) OpenRemoteArtwork(ctx context.Context, owner, id string, refresh bool) (io.ReadCloser, string, error) {
+	raw, err := s.RemoteURL(ctx, owner, id, refresh)
+	if err != nil {
+		return nil, "", err
+	}
+	return s.openArtwork(ctx, raw)
+}
+
+func (s *Service) openArtwork(ctx context.Context, raw string) (io.ReadCloser, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	resp, err := s.reader.Open(ctx, raw)
+	if err != nil {
+		cancel()
+		return nil, "", domain.Fail("SOURCE_UNAVAILABLE", "Artwork request failed")
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		cancel()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, "", missing()
+		}
+		return nil, "", domain.Fail("SOURCE_UNAVAILABLE", "Artwork is unavailable")
+	}
+	return &artworkBody{resp.Body, cancel}, resp.Header.Get("Content-Type"), nil
+}
+
+type artworkBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *artworkBody) Close() error { b.cancel(); return b.ReadCloser.Close() }

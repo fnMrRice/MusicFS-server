@@ -70,7 +70,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 ## 资源与失败边界
 
-当前在线协议修订为 `online-declared-v4`，要求插件明确提供 `resources`，可选 `login`；旧修订 Worker 被拒绝。平台 ID 使用有界的小写标识，外部资源 ID 使用有界、不含路径或 URL 的不透明标识。资料规则把锚定正则捕获与固定 HTTPS 主机模板绑定，Host 核对每条结果的 ID、资料 URL、图像主机、摘要和数量；歌单占位条目只按声明保留，不能成为可播放曲目。JSON Schema 约束通用结构，跨字段与插件规则由 SDK 校验。新增已知协议能力、平台 ID 或 CDN 不需要修改通用校验代码。
+当前在线协议修订为 `online-resource-v5`，要求插件明确提供 `resources`，可选 `login`；旧修订 Worker 被拒绝。平台 ID 使用有界的小写标识，外部资源 ID 使用有界、不含路径或 URL 的不透明标识。资料规则把锚定正则捕获与固定 HTTPS 主机模板绑定，Host 核对每条结果的 ID、资料 URL、图像主机、摘要和数量；歌单占位条目只按声明保留，不能成为可播放曲目。JSON Schema 约束通用结构，跨字段与插件规则由 SDK 校验。新增已知协议能力、平台 ID 或 CDN 不需要修改通用校验代码。
 
 `login` 为空时账号选项返回 `method: none`、`configured: false`、`validation: notSupported`，Bilibili 不再显示二维码登录。其余选项通过有实例作用域的 `provider.online.accountOptions` 从插件取得，并与登录声明核对；HTTP 仍只允许实例所有者读取。界面需要实现相应登录方法才能提供交互，声明新方法不代表现有 Web 已支持该流程。
 

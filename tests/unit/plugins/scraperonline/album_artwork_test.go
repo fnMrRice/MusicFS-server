@@ -85,17 +85,18 @@ func TestAlbumArtworkPersistsUntilExplicitRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			var sourceCalls atomic.Int32
-			resolve := func(_ context.Context, owner, source string, refresh bool) (string, error) {
+			openSource := func(_ context.Context, owner, source string, refresh bool) (io.ReadCloser, string, error) {
 				if owner != "alice" || source != "one" {
-					return "", errors.New("wrong source")
+					return nil, "", errors.New("wrong source")
 				}
 				if n := sourceCalls.Add(1); (n > 1) != refresh {
 					t.Errorf("unexpected refresh flag on lookup %d", n)
 				}
-				return "https://p1.music.126.net/one.png", nil
+				return io.NopCloser(bytes.NewReader(plugin.bytes)), "image/png", nil
 			}
+			downloads := func() int32 { return sourceCalls.Load() + plugin.calls.Load() }
 			dir := t.TempDir()
-			cache := onlinescrape.NewAlbumArtwork(dir, service, repo, resolve)
+			cache := onlinescrape.NewAlbumArtwork(dir, service, repo, openSource)
 			var wg sync.WaitGroup
 			for range 6 {
 				wg.Go(func() {
@@ -106,8 +107,8 @@ func TestAlbumArtworkPersistsUntilExplicitRefresh(t *testing.T) {
 				})
 			}
 			wg.Wait()
-			if plugin.calls.Load() != 1 {
-				t.Fatalf("unexpected image download count: %d", plugin.calls.Load())
+			if downloads() != 1 {
+				t.Fatalf("unexpected image download count: %d", downloads())
 			}
 			if _, _, err := cache.Load(ctx, "bob", "album", false); err == nil {
 				t.Fatal("another user could read the cached album")
@@ -115,10 +116,10 @@ func TestAlbumArtworkPersistsUntilExplicitRefresh(t *testing.T) {
 			if ref[0] != '/' {
 				repo.ref = "https://p1.music.126.net/revised.png"
 			}
-			cache = onlinescrape.NewAlbumArtwork(dir, service, repo, resolve)
+			cache = onlinescrape.NewAlbumArtwork(dir, service, repo, openSource)
 			plugin.bytes = []byte("invalid image")
 			b, _, err := cache.Load(ctx, "alice", "album", false)
-			if err != nil || !bytes.Equal(b, first) || plugin.calls.Load() != 1 {
+			if err != nil || !bytes.Equal(b, first) || downloads() != 1 {
 				t.Fatal("reopening the library contacted the plugin", err)
 			}
 			if _, _, err = cache.Load(ctx, "alice", "album", true); err == nil {
@@ -134,7 +135,7 @@ func TestAlbumArtworkPersistsUntilExplicitRefresh(t *testing.T) {
 				t.Fatal("explicit update did not publish new image", err)
 			}
 			b, _, err = cache.Load(ctx, "alice", "album", false)
-			if err != nil || !bytes.Equal(b, second) || plugin.calls.Load() != 3 {
+			if err != nil || !bytes.Equal(b, second) || downloads() != 3 {
 				t.Fatal("updated cache was not reused", err)
 			}
 			if ref[0] != '/' && plugin.lookups.Load() != 2 {

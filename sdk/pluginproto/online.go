@@ -16,7 +16,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 )
 
-const OnlineRevision = "online-declared-v4"
+const OnlineRevision = "online-resource-v5"
 
 type OnlineHello struct {
 	Hello

@@ -10,7 +10,7 @@ import (
 
 func TestReleaseReplacementPolicy(t *testing.T) {
 	root := t.TempDir()
-	for _, dir := range []string{"sdk", "plugins/source/online", "unreviewed"} {
+	for _, dir := range []string{"sdk", "plugins/source/online", "plugins/resource/httpfile", "unreviewed"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestDependenciesIncludeAllModuleGraphsAndLicenses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundSDK, foundOnline, foundThirdParty := false, false, false
+	foundSDK, foundOnline, foundHTTP, foundThirdParty := false, false, false, false
 	for _, dep := range deps {
 		switch dep.Path {
 		case "github.com/fnMrRice/MusicFS-server/sdk":
@@ -55,6 +55,11 @@ func TestDependenciesIncludeAllModuleGraphsAndLicenses(t *testing.T) {
 			foundOnline = true
 			if !dep.FirstParty || !dep.Compiled || dep.Source != "plugins/source/online" {
 				t.Fatalf("online module was not tracked: %+v", dep)
+			}
+		case "github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile":
+			foundHTTP = true
+			if !dep.FirstParty || !dep.Compiled || dep.Source != "plugins/resource/httpfile" {
+				t.Fatalf("HTTP reader module was not tracked: %+v", dep)
 			}
 		default:
 			if !dep.Compiled {
@@ -71,7 +76,7 @@ func TestDependenciesIncludeAllModuleGraphsAndLicenses(t *testing.T) {
 			}
 		}
 	}
-	if !foundSDK || !foundOnline || !foundThirdParty {
-		t.Fatalf("incomplete dependency accounting: sdk=%v online=%v external=%v", foundSDK, foundOnline, foundThirdParty)
+	if !foundSDK || !foundOnline || !foundHTTP || !foundThirdParty {
+		t.Fatalf("incomplete dependency accounting: sdk=%v online=%v http=%v external=%v", foundSDK, foundOnline, foundHTTP, foundThirdParty)
 	}
 }

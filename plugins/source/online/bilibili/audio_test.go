@@ -2,6 +2,7 @@ package bilibili
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/testkit"
 	"io"
 	"net/http"
 	"strings"
@@ -42,7 +43,7 @@ func TestOpenAudioDoesNotReadBodyBeforePlayback(t *testing.T) {
 			return &http.Response{StatusCode: 200, Header: http.Header{"Etag": {`"audio-v1"`}}, ContentLength: -1, Body: body}, nil
 		}
 	})
-	audio, stream, err := c.OpenAudio(context.Background(), "video:BV13x41117TL:101")
+	audio, stream, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "bilibili"), "video:BV13x41117TL:101")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +118,23 @@ func TestAudioRedirectRequiresAllowedHTTPSDestination(t *testing.T) {
 				calls++
 				return &http.Response{StatusCode: 302, Header: http.Header{"Location": {target}}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 			})
-			_, err := c.openCDN(context.Background(), "https://upos.bilivideo.com/file")
+			_, err := c.openCDN(testkit.MediaGrant(t.Context(), "bilibili"), "https://upos.bilivideo.com/file")
 			errorCode(t, err, "ACCESS_DENIED")
 			if calls != 1 {
 				t.Fatal("unsafe redirect was fetched")
 			}
 		})
+	}
+}
+
+func TestCDNReadRequiresPlaybackContext(t *testing.T) {
+	c := newTestClient(t, func(*http.Request) (*http.Response, error) {
+		t.Fatal("CDN received a request without a playback grant")
+		return nil, nil
+	})
+	_, err := c.openCDN(t.Context(), "https://upos.bilivideo.com/audio.m4s")
+	if err == nil {
+		t.Fatal("opened audio outside a playback task")
 	}
 }
 
@@ -146,7 +158,7 @@ func TestAudioPreviewMixedAndUnsafeStreamsAreRejected(t *testing.T) {
 				}
 				return response(t, tc.data), nil
 			})
-			_, _, err := c.OpenAudio(context.Background(), "video:BV13x41117TL:101")
+			_, _, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "bilibili"), "video:BV13x41117TL:101")
 			errorCode(t, err, tc.code)
 		})
 	}
@@ -169,7 +181,7 @@ func TestAudioOversizeAndPartialBodyAreClosed(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 200, Header: tc.headers, ContentLength: tc.size, Body: body}, nil
 			})
-			_, _, err := c.OpenAudio(context.Background(), "video:BV13x41117TL:101")
+			_, _, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "bilibili"), "video:BV13x41117TL:101")
 			errorCode(t, err, "UNSUPPORTED")
 			if !body.closed || body.reads != 0 {
 				t.Fatal("rejected audio body was read or left open")
@@ -189,7 +201,7 @@ func TestAudioAreaUsesMetadataAndDoesNotExposeURL(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{}, ContentLength: 5, Body: body}, nil
 	})
-	audio, stream, err := c.OpenAudio(context.Background(), "audio:10")
+	audio, stream, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "bilibili"), "audio:10")
 	if err != nil {
 		t.Fatal(err)
 	}

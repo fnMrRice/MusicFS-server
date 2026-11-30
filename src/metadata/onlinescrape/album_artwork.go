@@ -22,15 +22,15 @@ import (
 
 // AlbumArtwork 持久保存每个用户的专辑封面。普通读取不按时间重新验证上游。
 type AlbumArtwork struct {
-	root      string
-	catalog   *Service
-	repo      music.Repository
-	sourceURL func(context.Context, string, string, bool) (string, error)
-	slots     [8]chan struct{}
+	root       string
+	catalog    *Service
+	repo       music.Repository
+	openSource func(context.Context, string, string, bool) (io.ReadCloser, string, error)
+	slots      [8]chan struct{}
 }
 
-func NewAlbumArtwork(root string, catalog *Service, repo music.Repository, sourceURL func(context.Context, string, string, bool) (string, error)) *AlbumArtwork {
-	a := &AlbumArtwork{root: root, catalog: catalog, repo: repo, sourceURL: sourceURL}
+func NewAlbumArtwork(root string, catalog *Service, repo music.Repository, openSource func(context.Context, string, string, bool) (io.ReadCloser, string, error)) *AlbumArtwork {
+	a := &AlbumArtwork{root: root, catalog: catalog, repo: repo, openSource: openSource}
 	for i := range a.slots {
 		a.slots[i] = make(chan struct{}, 1)
 	}
@@ -81,11 +81,7 @@ func (a *AlbumArtwork) Load(ctx context.Context, owner, id string, refresh bool)
 
 	fetch, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	field, err := a.field(fetch, owner, album, source, refresh)
-	if err != nil {
-		return nil, "", err
-	}
-	body, _, err := a.catalog.OpenMedia(fetch, owner, field, nil)
+	body, _, err := a.open(fetch, owner, album, source, refresh)
 	if err != nil {
 		return nil, "", err
 	}
@@ -109,18 +105,23 @@ func (a *AlbumArtwork) Load(ctx context.Context, owner, id string, refresh bool)
 
 func noAlbumArt() error { return domain.Fail("NOT_FOUND", "No remote album artwork is available") }
 
-func (a *AlbumArtwork) field(ctx context.Context, owner string, album music.Album, source string, refresh bool) (works.ScrapedField, error) {
+func (a *AlbumArtwork) open(ctx context.Context, owner string, album music.Album, source string, refresh bool) (io.ReadCloser, string, error) {
+	if source != "" {
+		if a.openSource == nil {
+			return nil, "", noAlbumArt()
+		}
+		return a.openSource(ctx, owner, source, refresh)
+	}
+	field, err := a.field(ctx, owner, album, refresh)
+	if err != nil {
+		return nil, "", err
+	}
+	return a.catalog.OpenMedia(ctx, owner, field, nil)
+}
+
+func (a *AlbumArtwork) field(ctx context.Context, owner string, album music.Album, refresh bool) (works.ScrapedField, error) {
 	var field works.ScrapedField
 	field.Field = "artwork"
-	if source != "" {
-		if a.sourceURL == nil {
-			return field, noAlbumArt()
-		}
-		raw, err := a.sourceURL(ctx, owner, source, refresh)
-		field.PluginID = "musicfs.scraper.netease"
-		field.Item.ImageURL = raw
-		return field, err
-	}
 	fields, err := a.repo.MusicAlbumScrapedFields(ctx, owner, album.ID)
 	if err != nil {
 		return field, err

@@ -219,7 +219,7 @@ func TestDestinationFiltering(t *testing.T) {
 			t.Errorf("unsafe destination accepted: %s", value)
 		}
 	}
-	if !publicAddress(netip.MustParseAddr("1.1.1.1")) || allowedHost("api.bilibili.com.evil") || !allowedHost("upos.bilivideo.com") {
+	if !publicAddress(netip.MustParseAddr("1.1.1.1")) || allowedHost("api.bilibili.com.evil") || allowedHost("upos.bilivideo.com") || !safeCDN("https://upos.bilivideo.com/audio") {
 		t.Fatal("destination policy mismatch")
 	}
 	if _, err := publicDial(context.Background(), "tcp", "127.0.0.1:443"); err == nil {

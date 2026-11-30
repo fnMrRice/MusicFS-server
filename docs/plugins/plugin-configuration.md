@@ -8,13 +8,24 @@ Local Files 的目录列表、名称、扫描默认值和监听设置由管理�
 
 ### 服务端可读位置
 
-在部署 YAML 的顶层配置 `resourceLocations`。**本地文件读取**声明 `file`，**NAS文件读取**同时声明 `smb`、`nfs`，两者的插件类型均为“资源获取”。
+在部署 YAML 的顶层配置 `resourceLocations`。每个位置有独立 ID，由声明对应协议的「资源获取」插件打开。
+
+| 插件 | protocol | root 的含义 |
+| --- | --- | --- |
+| 本地文件读取 | `file` | 服务端本机目录 |
+| NAS文件读取 | `smb`、`nfs` | SMB 共享名或 NFS 导出目录 |
+| HTTP文件读取 | `http`、`https` | 一个文件的完整 URL，目录选择器将该文件显示为位置的唯一子项 |
+| FTP文件读取 | `ftp` | FTP 账号可见的绝对目录 |
+| WebDAV文件读取 | `webdav` | WebDAV 集合的完整 HTTP(S) URL |
 
 ```yaml
 resourceLocations:
   - {id: collection, protocol: file, root: /srv/music}
   - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
   - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
+  - {id: concert, protocol: https, root: 'https://media.example.net/live/concert.flac'}
+  - {id: incoming, protocol: ftp, host: ftp.example.net, root: /music, username: reader, passwordEnv: MUSICFS_FTP_PASSWORD}
+  - {id: library, protocol: webdav, root: 'https://dav.example.net/music/', username: reader, passwordEnv: MUSICFS_DAV_PASSWORD}
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     enabled: true
@@ -22,11 +33,17 @@ plugins:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
         enabled: true
         permissions:
-          readDirectories: ['resource://collection', 'resource://albums/Concerts', 'resource://archive']
+          readDirectories: ['resource://collection', 'resource://albums/Concerts', 'resource://archive', 'resource://concert', 'resource://incoming/Concerts', 'resource://library']
         config:
           musicRoots:
             - {id: live, name: 现场录音, path: 'resource://albums/Concerts'}
 ```
+
+FTP 默认为被动模式、TCP 21，省略账号时使用匿名登录。FTP 和 WebDAV 都支持读取普通文件、逐层列目录和按类型分页筛选。将 `resource://incoming/Concerts` 授予来源实例后，它只能从该 FTP 子目录向下浏览。FTP 的权限边界还依赖服务端导出和账号可见范围，部署时使用限定到导出目录的只读账号。
+
+WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordEnv` 配置 Basic 认证。固定 HTTP(S) 文件的位置直接指向最终 URL，文件名取自路径末段；此模式拒绝重定向，Basic 认证仅用于 HTTPS。管理接口返回位置引用，列表中的文件大小仅在远端提供时显示。
+
+在线来源使用平台解析的临时 CDN 地址。音频打开时，宿主按实例、任务和平台核准每一跳的目标，HTTP 读取插件传输文件。部署的固定文件位置与平台内置的 CDN 授权分别管理。
 
 `file.root` 是服务端路径，相对路径以 YAML 所在目录为基准。`smb.root` 是共享名，子目录在来源授权中指定。SMB 2/3 默认使用 TCP 445，支持通过 `passwordEnv` 引用环境变量和通过 `domain` 指定域。NFSv3/TCP 的 `root` 是导出路径，`port` 指 rpcbind 端口，默认 111。mountd 和 NFS 服务端口由同一主机的 rpcbind 返回，AUTH_SYS 使用配置的 UID/GID。 省略 UID 或 GID 时，对应值为 65534。
 
@@ -60,7 +77,7 @@ Windows 上，使用默认权限的实例首次启用并启动 Server 时，宿�
 
 ## 管理接口
 
-管理员可在目录浏览接口显式传入 `kind=all` 列出文件和目录，`kind=file` 只列普通文件，`kind=directory` 只列目录。每项返回 `kind`，普通文件还返回 `sizeBytes`。列表仅包含直接子项，涵盖非音频文件，分页时须继续传相同的 `path` 和 `kind`。例如浏览上述 NAS 目录可请求 `GET /api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories?path=resource%3A%2F%2Falbums%2FConcerts&kind=all`。省略 `kind` 时沿用下述目录选择器响应。
+管理员可在目录浏览接口显式传入 `kind=all` 列出文件和目录，`kind=file` 只列普通文件，`kind=directory` 只列目录。每项返回 `kind`，文件长度已知时附带 `sizeBytes`。列表仅包含直接子项，涵盖非音频文件，分页时须继续传相同的 `path` 和 `kind`。例如浏览上述 NAS 目录可请求 `GET /api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories?path=resource%3A%2F%2Falbums%2FConcerts&kind=all`。省略 `kind` 时沿用下述目录选择器响应。
 
 先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`。每项包含名称、路径及可用状态。已配置位置的路径使用 `resource://位置ID/子目录`，旧式本地授权使用服务端绝对路径。离线或不可读的授权根仍显示为 `available: false`。实例处于 `pending_configuration` 时也可浏览。
 

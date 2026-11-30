@@ -2,6 +2,7 @@ package bilibili
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/testkit"
 	"io"
 	"os"
 	"testing"
@@ -89,7 +90,7 @@ func TestLiveAnonymousAudioFirstChunk(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	const id = "video:BV13x41117TL:14694589"
-	audio, body, err := c.OpenAudio(ctx, id)
+	audio, body, err := c.OpenAudio(testkit.MediaGrant(ctx, "bilibili"), id)
 	if err != nil {
 		t.Fatal(err)
 	}

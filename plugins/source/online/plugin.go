@@ -5,9 +5,11 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/source/online/applemusic"
 	"github.com/fnMrRice/MusicFS-server/plugins/source/online/internal/adapter"
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/internal/policies"
 	"github.com/fnMrRice/MusicFS-server/plugins/source/online/netease"
 	"github.com/fnMrRice/MusicFS-server/plugins/source/online/qqmusic"
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
@@ -18,6 +20,16 @@ import (
 
 type Client = adapter.Client
 type Options = adapter.Options
+
+// AllowsAudioOrigin 供宿主校验受信任装配的平台源站，RPC 不接收播放地址或自定义规则。
+func AllowsAudioOrigin(platform, origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || len(origin) > 261 || u.Scheme != "https" || u.Hostname() == "" || origin != "https://"+u.Host {
+		return false
+	}
+	target, err := policies.AudioURL(platform, origin)
+	return err == nil && target == origin
+}
 
 // New is a trusted composition helper, primarily for adapter integration tests.
 func New(platform string, scope online.Scope, options Options) (*Client, error) {

@@ -33,6 +33,7 @@ type OnlineConfig struct {
 }
 
 type OnlineWorker struct {
+	audioGrants    sync.Map
 	accountMu      sync.Mutex
 	restorePending atomic.Bool
 	accountDisplay accountDisplaySnapshot
@@ -85,7 +86,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 		local := inprocess.Start(ctx, func(ctx context.Context, input io.ReadCloser, output io.WriteCloser) error {
 			return onlineplugins.Run(ctx, config.Platform, input, output)
 		})
-		w.peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", nil)
+		w.peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", w.authorizeResource)
 		go func() { <-w.peer.Done(); cancel() }()
 		go func() {
 			<-local.Done
@@ -143,7 +144,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 			stderr.Close()
 			return nil, domain.Fail("UNSUPPORTED", "Online process containment is unavailable")
 		}
-		w.peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", nil)
+		w.peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", w.authorizeResource)
 		go func() { <-w.peer.Done(); cancel() }()
 		go func() {
 			_ = cmd.Wait()

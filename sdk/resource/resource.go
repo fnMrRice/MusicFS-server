@@ -45,6 +45,8 @@ type IdentifiedRoot interface {
 
 type Plugin interface {
 	Descriptor() Descriptor
+	// ValidateLocation 校验协议字段和凭据引用，加载配置时无需连接远端。
+	ValidateLocation(Location) error
 	OpenRoot(context.Context, Location, string) (Root, error)
 }
 

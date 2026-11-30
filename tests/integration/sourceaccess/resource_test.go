@@ -24,8 +24,9 @@ type fixtureRoot struct {
 	identity string
 }
 
-func (r fixtureRoot) Close() error     { return nil }
-func (r fixtureRoot) Identity() string { return r.identity }
+func (r fixtureRoot) Close() error                                { return nil }
+func (r fixtureRoot) Identity() string                            { return r.identity }
+func (*resourceFixture) ValidateLocation(resource.Location) error { return nil }
 func (*resourceFixture) Descriptor() resource.Descriptor {
 	return resource.Descriptor{ID: "test.reader", Protocols: []string{"smb"}}
 }

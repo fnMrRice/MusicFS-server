@@ -75,7 +75,8 @@ func databaseConfiguredLocalDirectory(t *testing.T, storage config.StorageConfig
 				}
 			}
 		}
-		if declared["本地文件读取"] != "file" || declared["NAS文件读取"] != "smb,nfs" {
+		if declared["本地文件读取"] != "file" || declared["NAS文件读取"] != "smb,nfs" ||
+			declared["FTP文件读取"] != "ftp" || declared["WebDAV文件读取"] != "webdav" || declared["HTTP文件读取"] != "http,https" {
 			t.Fatalf("wrong resource plugins: %v", declared)
 		}
 		status, raw, _ := c.request(t, "GET", "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories", nil, "")

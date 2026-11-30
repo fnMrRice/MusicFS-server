@@ -10,9 +10,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/internal/policies"
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 )
@@ -21,16 +21,12 @@ const apiRoot = "https://api.bilibili.com"
 const audioRoot = "https://www.bilibili.com/audio/music-service-c/web"
 
 func allowedHost(host string) bool {
-	return host == "api.bilibili.com" || host == "www.bilibili.com" || cdnHost(host)
-}
-
-func cdnHost(host string) bool {
-	return strings.HasSuffix(host, ".bilivideo.com") || strings.HasSuffix(host, ".bilivideo.cn") || strings.HasSuffix(host, ".bilivideo.net") || host == "upos-hz-mirrorakam.akamaized.net"
+	return host == "api.bilibili.com" || host == "www.bilibili.com"
 }
 
 func safeCDN(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && len(raw) <= 8192 && u.Scheme == "https" && u.User == nil && u.Port() == "" && u.Fragment == "" && cdnHost(u.Hostname())
+	_, err := policies.AudioURL(online.Bilibili, raw)
+	return err == nil
 }
 
 func publicTransport() *http.Transport {

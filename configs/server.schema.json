@@ -13,15 +13,21 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id","protocol","root"],
         "properties": {
-          "id": {"$ref":"#/$defs/ID"}, "protocol":{"enum":["file","smb","nfs"]}, "root":{"$ref":"#/$defs/NonemptyPath"},
+          "id": {"$ref":"#/$defs/ID"}, "protocol":{"enum":["file","smb","nfs","http","https","ftp","webdav"]}, "root":{"$ref":"#/$defs/NonemptyPath"},
           "host":{"type":"string","minLength":1}, "port":{"type":"integer","minimum":1,"maximum":65535},
           "username":{"type":"string"}, "domain":{"type":"string"}, "passwordEnv":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},
           "uid":{"type":"integer","minimum":0,"maximum":4294967295}, "gid":{"type":"integer","minimum":0,"maximum":4294967295}
         },
         "allOf":[
-          {"if":{"properties":{"protocol":{"enum":["smb","nfs"]}}},"then":{"required":["host"]},"else":{"properties":{"host":false,"port":false}}},
+          {"if":{"properties":{"protocol":{"enum":["smb","nfs","ftp"]}}},"then":{"required":["host"]},"else":{"properties":{"host":false,"port":false}}},
           {"if":{"properties":{"protocol":{"enum":["file","nfs"]}}},"then":{"properties":{"username":false,"domain":false,"passwordEnv":false}}},
-          {"if":{"properties":{"protocol":{"enum":["file","smb"]}}},"then":{"properties":{"uid":false,"gid":false}}}
+          {"if":{"properties":{"protocol":{"const":"nfs"}}},"else":{"properties":{"uid":false,"gid":false}}},
+          {"if":{"properties":{"protocol":{"const":"smb"}}},"else":{"properties":{"domain":false}}},
+          {"if":{"properties":{"protocol":{"const":"http"}}},"then":{"properties":{"root":{"pattern":"^http://"},"username":false,"passwordEnv":false}}},
+          {"if":{"properties":{"protocol":{"const":"https"}}},"then":{"properties":{"root":{"pattern":"^https://"}}}},
+          {"if":{"properties":{"protocol":{"const":"webdav"}}},"then":{"properties":{"root":{"pattern":"^https?://"}}}},
+          {"if":{"properties":{"protocol":{"const":"ftp"}}},"then":{"properties":{"root":{"pattern":"^/"}},"dependentRequired":{"passwordEnv":["username"]}}},
+          {"if":{"properties":{"protocol":{"enum":["https","webdav"]}}},"then":{"dependentRequired":{"username":["passwordEnv"],"passwordEnv":["username"]}}}
         ]
       }
     },

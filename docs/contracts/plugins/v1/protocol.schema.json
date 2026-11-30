@@ -669,7 +669,7 @@
         "entries":{"type":"array","maxItems":200,"items":{
           "type":"object","additionalProperties":false,"required":["name","kind"],
           "properties":{"name":{"type":"string","minLength":1},"kind":{"enum":["directory","file"]},"sizeBytes":{"type":"integer","minimum":0}},
-          "if":{"properties":{"kind":{"const":"file"}}},"then":{"required":["sizeBytes"]},"else":{"not":{"required":["sizeBytes"]}}
+          "if":{"properties":{"kind":{"const":"directory"}}},"then":{"not":{"required":["sizeBytes"]}}
         }},
         "nextOffset":{"type":"integer","minimum":1,"maximum":1000000}
       }

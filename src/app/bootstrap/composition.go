@@ -230,7 +230,7 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 		cleanup()
 		return nil, nil, err
 	}
-	handler.RegisterAlbumArtwork(onlinescrape.NewAlbumArtwork(filepath.Join(c.CacheRoot, "album-artwork"), scrapers, store, onlineArt.RemoteURL))
+	handler.RegisterAlbumArtwork(onlinescrape.NewAlbumArtwork(filepath.Join(c.CacheRoot, "album-artwork"), scrapers, store, onlineArt.OpenRemoteArtwork))
 	handler.RegisterAlbums(albums.New(store, content, lib))
 	closeHistory, err := configureWorks(ctx, c, handler, store, lib)
 	if err != nil {

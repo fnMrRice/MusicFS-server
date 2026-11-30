@@ -80,7 +80,7 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 	if err != nil || !before.Mode().IsRegular() {
 		return entry, fmt.Errorf("SOURCE_OFFLINE: resource file is unavailable")
 	}
-	if before.Size() < 0 || before.Size() > maxRemoteFileBytes {
+	if before.Size() < -1 || before.Size() > maxRemoteFileBytes {
 		return entry, fmt.Errorf("RATE_LIMITED: resource file exceeds the read limit")
 	}
 	hash := sha256.New()
@@ -88,10 +88,15 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 	if snapshot != nil {
 		out = io.MultiWriter(hash, snapshot)
 	}
-	input := io.LimitReader(f, before.Size()+1)
-	header := make([]byte, min(int64(audioformat.MaxHeaderBytes), before.Size()))
-	if _, err := io.ReadFull(input, header); err != nil {
-		return entry, fmt.Errorf("RESOURCE_CHANGED: resource file header is incomplete")
+	// HTTP 响应可省略长度。按同一个上限读取，发布实际收到的字节数。
+	limit := before.Size()
+	if limit == -1 {
+		limit = maxRemoteFileBytes
+	}
+	input := io.LimitReader(f, limit+1)
+	header, err := io.ReadAll(io.LimitReader(input, audioformat.MaxHeaderBytes))
+	if err != nil {
+		return entry, err
 	}
 	if _, err := out.Write(header); err != nil {
 		return entry, err
@@ -104,7 +109,11 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 		return entry, err
 	}
 	after, err := f.Stat()
-	if err != nil || int64(len(header))+n != before.Size() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+	size := int64(len(header)) + n
+	if size > maxRemoteFileBytes {
+		return entry, fmt.Errorf("RATE_LIMITED: resource file exceeds the read limit")
+	}
+	if err != nil || before.Size() >= 0 && size != before.Size() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
 		return entry, fmt.Errorf("RESOURCE_CHANGED: resource file changed during read")
 	}
 	version := hex.EncodeToString(hash.Sum(nil))
@@ -119,8 +128,8 @@ func (a *Access) readRemote(ctx context.Context, root fs.FS, cfg RootConfig, nam
 	}
 	identity := sha256.Sum256([]byte(cfg.ExpectedIdentity + "\x00" + name + "\x00" + objectID))
 	entry = pluginproto.Entry{RootID: cfg.ID, RelativePath: name, ObservedVersion: version,
-		FileIdentity: hex.EncodeToString(identity[:]), LinkCount: 1, SizeBytes: before.Size(), MIME: "application/octet-stream"}
-	m, ok, err := a.formats.Detect(bytes.NewReader(header), before.Size())
+		FileIdentity: hex.EncodeToString(identity[:]), LinkCount: 1, SizeBytes: size, MIME: "application/octet-stream"}
+	m, ok, err := a.formats.Detect(bytes.NewReader(header), size)
 	if err == nil && ok {
 		entry.MIME, entry.DurationMs = m.MIME, m.DurationMs
 	}

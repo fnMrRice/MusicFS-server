@@ -40,6 +40,14 @@ func TestConfigurationSchema(t *testing.T) {
 		valid bool
 	}{
 		"minimal":                     {minimalYAML, true},
+		"FTP export":                  {minimalYAML + "resourceLocations: [{id: a, protocol: ftp, host: archive.test, root: /library}]", true},
+		"WebDAV collection":           {minimalYAML + "resourceLocations: [{id: a, protocol: webdav, root: 'https://dav.test/library/'}]", true},
+		"HTTP file":                   {minimalYAML + "resourceLocations: [{id: a, protocol: http, root: 'http://media.test/track.mp3'}]", true},
+		"HTTPS file":                  {minimalYAML + "resourceLocations: [{id: a, protocol: https, root: 'https://media.test/track.mp3', username: reader, passwordEnv: MUSIC_PASS}]", true},
+		"FTP missing host":            {minimalYAML + "resourceLocations: [{id: a, protocol: ftp, root: /library}]", false},
+		"FTP nonabsolute root":        {minimalYAML + "resourceLocations: [{id: a, protocol: ftp, host: archive.test, root: library}]", false},
+		"HTTP credential":             {minimalYAML + "resourceLocations: [{id: a, protocol: http, root: 'http://media.test/track.mp3', username: reader, passwordEnv: MUSIC_PASS}]", false},
+		"WebDAV missing user":         {minimalYAML + "resourceLocations: [{id: a, protocol: webdav, root: 'https://dav.test/lib', passwordEnv: MUSIC_PASS}]", false},
 		"plugins":                     {minimalYAML + pluginYAML, true},
 		"unlimited recursion":         {strings.Replace(minimalYAML+pluginYAML, "importDefaults: {importLyrics: false}", "importDefaults: {importLyrics: false, recursive: true, maxDepth: 0}", 1), true},
 		"flat recursion":              {strings.Replace(minimalYAML+pluginYAML, "importDefaults: {importLyrics: false}", "importDefaults: {importLyrics: false, recursive: false, maxDepth: 0}", 1), true},

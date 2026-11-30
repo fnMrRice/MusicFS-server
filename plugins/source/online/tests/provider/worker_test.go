@@ -23,6 +23,10 @@ type transport func(*http.Request) (*http.Response, error)
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func worker(t *testing.T, roundTripper http.RoundTripper) *pluginproto.Peer {
+	return workerWithGrant(t, roundTripper, true)
+}
+
+func workerWithGrant(t *testing.T, roundTripper http.RoundTripper, grant bool) *pluginproto.Peer {
 	t.Helper()
 	client, server := net.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -31,7 +35,13 @@ func worker(t *testing.T, roundTripper http.RoundTripper) *pluginproto.Peer {
 		_ = provideronline.Serve(ctx, online.Netease, server, server, testkit.OnlineAccountTransport(roundTripper))
 		close(done)
 	}()
-	peer := pluginproto.NewPeer(ctx, client, client, "h-", nil)
+	peer := pluginproto.NewPeer(ctx, client, client, "h-", func(_ context.Context, method string, data json.RawMessage) (any, error) {
+		var r pluginproto.OnlineResourceOrigin
+		if !grant || method != "host.resource.authorizeHTTP" || pluginproto.DecodeOnline(data, &r) != nil || r.Context != scope() || !provideronline.AllowsAudioOrigin(online.Netease, r.Origin) {
+			return nil, pluginproto.Failure("ACCESS_DENIED", "Invalid playback grant")
+		}
+		return struct{}{}, nil
+	})
 	t.Cleanup(func() {
 		cancel()
 		peer.Close()

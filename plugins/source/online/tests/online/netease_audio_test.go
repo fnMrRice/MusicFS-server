@@ -3,6 +3,7 @@ package online_test
 import (
 	"context"
 	"errors"
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/testkit"
 	"io"
 	"net/http"
 	"strings"
@@ -24,7 +25,7 @@ func TestNeteaseLogoutStopsOpenMedia(t *testing.T) {
 		mediaStarted <- r.Context()
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("flac")), ContentLength: 4}, nil
 	}))
-	description, body, err := c.OpenAudio(context.Background(), "42")
+	description, body, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "netease"), "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestNeteaseRejectsUnavailableOrIncompleteMedia(t *testing.T) {
 				}
 				return response(`{"code":200,"data":[{"id":42,"code":200,"level":"exhigh","type":"mp3","size":128,` + tc.item + `}]}`).RoundTrip(r)
 			}))
-			_, _, err := c.OpenAudio(context.Background(), "42")
+			_, _, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "netease"), "42")
 			expectCode(t, err, tc.code)
 		})
 	}
@@ -91,7 +92,7 @@ func TestNeteaseChecksDownloadedBytesAgainstVersion(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{}, ContentLength: 5, Body: io.NopCloser(strings.NewReader("wrong"))}, nil
 	}))
-	audio, body, err := c.OpenAudio(context.Background(), "42")
+	audio, body, err := c.OpenAudio(testkit.MediaGrant(t.Context(), "netease"), "42")
 	if err != nil {
 		t.Fatal(err)
 	}

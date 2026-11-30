@@ -21,9 +21,10 @@ type Options = adapter.Options
 
 type Client struct {
 	provider.UnimplementedClient
-	http      *http.Client
-	mu        sync.Mutex
-	snapshots map[string]snapshot
+	http           *http.Client
+	mediaTransport http.RoundTripper
+	mu             sync.Mutex
+	snapshots      map[string]snapshot
 }
 
 var _ provider.Client = (*Client)(nil)
@@ -62,10 +63,11 @@ func New(scope online.Scope, options Options) (*Client, error) {
 	if options.Timeout < time.Second || options.Timeout > 30*time.Second {
 		return nil, fault.Fail("INVALID_ARGUMENT", "Online request timeout must be between 1 and 30 seconds")
 	}
+	mediaTransport := options.Transport
 	if options.Transport == nil {
 		options.Transport = publicTransport()
 	}
-	return &Client{http: &http.Client{Transport: options.Transport, Timeout: options.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, snapshots: map[string]snapshot{}}, nil
+	return &Client{http: &http.Client{Transport: options.Transport, Timeout: options.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, mediaTransport: mediaTransport, snapshots: map[string]snapshot{}}, nil
 }
 
 func (c *Client) Close() { c.http.CloseIdleConnections() }

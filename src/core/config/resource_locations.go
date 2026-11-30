@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"net"
-	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 
@@ -65,8 +62,6 @@ func (l ResourceLocations) MarshalYAML() (any, error) {
 	}
 	return &node, nil
 }
-
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func IsResourcePath(path string) bool { return strings.HasPrefix(path, resourcePrefix) }
 
@@ -189,12 +184,16 @@ func (c Config) validateLocations(writable []string) error {
 	}
 	seen := map[string]bool{}
 	for _, loc := range c.ResourceLocations {
-		if _, ok := resourceplugins.ForProtocol(loc.Protocol); !ok || !validConfigID(loc.ID) || seen[loc.ID] || loc.Root == "" || len(loc.Root) > 4096 || strings.IndexFunc(loc.Root, unicode.IsControl) >= 0 {
+		reader, ok := resourceplugins.ForProtocol(loc.Protocol)
+		if !ok || !validConfigID(loc.ID) || seen[loc.ID] || loc.Root == "" || len(loc.Root) > 4096 || strings.IndexFunc(loc.Root, unicode.IsControl) >= 0 {
 			return errors.New("invalid or duplicate resource location")
 		}
 		seen[loc.ID] = true
+		if err := reader.ValidateLocation(loc); err != nil {
+			return err
+		}
 		if loc.Protocol == "file" {
-			if ValidateDirectoryPath(loc.Root) != nil || IsResourcePath(loc.Root) || loc.Host != "" || loc.Port != 0 || loc.Username != "" || loc.PasswordEnv != "" || loc.Domain != "" || loc.UID != 0 || loc.GID != 0 {
+			if ValidateDirectoryPath(loc.Root) != nil || IsResourcePath(loc.Root) {
 				return errors.New("invalid local resource location")
 			}
 			for _, dir := range writable {
@@ -202,16 +201,6 @@ func (c Config) validateLocations(writable []string) error {
 					return errors.New("resource location overlaps writable storage")
 				}
 			}
-			continue
-		}
-		if loc.Host == "" || len(loc.Host) > 253 || strings.ContainsAny(loc.Host, "/\\@?#") || strings.IndexFunc(loc.Host, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) >= 0 || strings.Contains(loc.Host, ":") && net.ParseIP(loc.Host) == nil || loc.Port < 0 || loc.Port > 65535 {
-			return errors.New("invalid NAS endpoint")
-		}
-		if loc.Protocol == "smb" && (!resource.ValidPath(loc.Root) || strings.Contains(loc.Root, "/") || loc.Root == "." || loc.PasswordEnv != "" && !envName.MatchString(loc.PasswordEnv) || loc.UID != 0 || loc.GID != 0) {
-			return errors.New("invalid SMB share or credentials")
-		}
-		if loc.Protocol == "nfs" && (!strings.HasPrefix(loc.Root, "/") || len(loc.Root) > 1024 || path.Clean(loc.Root) != loc.Root || loc.Root != "/" && !resource.ValidPath(strings.TrimPrefix(loc.Root, "/")) || loc.Username != "" || loc.PasswordEnv != "" || loc.Domain != "") {
-			return errors.New("invalid NFS export or credentials")
 		}
 	}
 	for _, p := range c.Plugins {

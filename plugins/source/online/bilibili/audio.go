@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/httpfile"
+	"github.com/fnMrRice/MusicFS-server/plugins/source/online/internal/policies"
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -199,41 +201,14 @@ func (c *Client) OpenAudio(ctx context.Context, id string) (pluginproto.OnlineAu
 }
 
 func (c *Client) openCDN(ctx context.Context, raw string) (*http.Response, error) {
-	streamClient := *c.http
-	streamClient.Timeout = 0
-	for hop := 0; hop < 4; hop++ {
-		if !safeCDN(raw) {
-			return nil, fault.Fail("ACCESS_DENIED", "Bilibili audio destination is not allowed")
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-		if err != nil {
-			return nil, online.UpstreamInvalid()
-		}
-		req.Header.Set("Referer", "https://www.bilibili.com/")
-		req.Header.Set("User-Agent", "Mozilla/5.0 MusicFS/0.1")
-		req.Header.Set("Accept-Encoding", "identity")
-		res, err := streamClient.Do(req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, fault.Fail("TEMPORARY_FAILURE", "Bilibili audio request failed")
-		}
-		if res.StatusCode == http.StatusOK {
-			if res.Request == nil {
-				res.Request = req
-			}
-			return res, nil
-		}
-		res.Body.Close()
-		if res.StatusCode != 301 && res.StatusCode != 302 && res.StatusCode != 303 && res.StatusCode != 307 && res.StatusCode != 308 {
-			return nil, statusError(res)
-		}
-		next, err := res.Location()
-		if err != nil {
-			return nil, online.UpstreamInvalid()
-		}
-		raw = next.String()
+	reader := httpfile.Reader{Transport: c.mediaTransport, Authorize: policies.MediaGrant(online.Bilibili), Referer: "https://www.bilibili.com/", UserAgent: "Mozilla/5.0 MusicFS/0.1"}
+	res, err := reader.Open(ctx, raw)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fault.Fail("ACCESS_DENIED", "Bilibili audio redirect limit exceeded")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, statusError(res)
+	}
+	return res, nil
 }

@@ -48,6 +48,23 @@ type onlineResponse func(*http.Request) (*http.Response, error)
 
 func (f onlineResponse) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestOnlineResourceOriginContract(t *testing.T) {
+	scope := pluginproto.Context{InstanceID: "1463118e-e2d1-564a-ab70-05a357c1b9bf", UserID: "owner", TaskID: strings.Repeat("a", 48), TimeoutMs: 10000}
+	origin := pluginproto.OnlineResourceOrigin{Context: scope, Origin: "https://m8.music.126.net"}
+	onlineContract(t, "", map[string]any{"jsonrpc": "2.0", "id": "w-1", "method": "host.resource.authorizeHTTP", "params": origin})
+	onlineContract(t, "", map[string]any{"jsonrpc": "2.0", "id": "w-1", "result": struct{}{}})
+	for _, bad := range []string{"http://m8.music.126.net", "https://m8.music.126.net/song?token=test", "https://user@m8.music.126.net"} {
+		origin.Origin = bad
+		b, err := json.Marshal(origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if onlineSchema(t, "ResourceOrigin").Validate(testkit.DecodeJSON(t, b)) == nil {
+			t.Fatalf("accepted invalid origin %q", bad)
+		}
+	}
+}
+
 func TestOnlineWireContractActualDTOs(t *testing.T) {
 	scope := pluginproto.Context{InstanceID: "1463118e-e2d1-564a-ab70-05a357c1b9bf", UserID: "owner", TaskID: strings.Repeat("a", 48), TimeoutMs: 10000}
 	hello := pluginproto.OnlineHello{Hello: pluginproto.Hello{ProtocolVersion: "1.0", InstanceID: scope.InstanceID, Nonce: strings.Repeat("b", 48), ConfigRevision: pluginproto.OnlineRevision}, UserID: scope.UserID, TimeoutMs: 10000}
