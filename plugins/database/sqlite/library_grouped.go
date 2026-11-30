@@ -138,7 +138,8 @@ func (s *Store) ListGroupedTracks(ctx context.Context, owner, provider, cursor s
 }
 
 func groupedLibraryItems(ctx context.Context, tx *sql.Tx, owner, provider string) ([]library.Track, error) {
-	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+`SELECT t.document,COALESCE(l.recording_id,''),d.source_id FROM tracks t
+	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+`SELECT t.document,COALESCE(l.recording_id,''),coalesce(d.source_id,CASE WHEN s.single_manual_default=1 THEN s.id END) FROM tracks t
+ JOIN music_sources s ON s.id=t.id AND s.owner=t.owner
  LEFT JOIN recording_source_links l ON l.owner=t.owner AND l.source_id=t.id
  LEFT JOIN recording_default_sources d ON d.owner=l.owner AND d.recording_id=l.recording_id
  WHERE t.owner=? AND `+ordinaryMusicTrack+` ORDER BY t.id`, owner, owner)

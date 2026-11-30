@@ -50,7 +50,7 @@ func TestPublishedPlaylistAddedOrderSurvivesReorderAndMigration(t *testing.T) {
 			if newest && entry.Position != offset+i {
 				t.Fatalf("unexpected rank: %d", entry.Position)
 			}
-			id := *entry.Source.SourceTrackID
+			id := *entry.Source.TrackID
 			added := first.CreatedAt
 			switch {
 			case revision == fifth.Revision && (id == a || id == d):

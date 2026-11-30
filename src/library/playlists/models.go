@@ -125,9 +125,16 @@ type Remote interface {
 	ObservePlaylist(context.Context, string, Binding) (Observation, error)
 }
 
+// RegisteredTrack 返回单次登记后的规范曲目和该平台来源。
+type RegisteredTrack struct {
+	ID            string `json:"remoteSourceId"`
+	TrackID       string `json:"trackId"`
+	SourceTrackID string `json:"sourceTrackId"`
+}
+
 type Repository interface {
 	PreparePlaylistCatalog(context.Context, string, string, string, string, string) error
-	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]RemoteSource, error)
+	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]RegisteredTrack, error)
 	ImportRemotePlaylist(context.Context, string, Binding, string) (RemotePlaylist, bool, error)
 	RemotePlaylist(context.Context, string, string) (RemotePlaylist, error)
 	RemotePlaylists(context.Context, string, string, int) ([]RemotePlaylist, error)

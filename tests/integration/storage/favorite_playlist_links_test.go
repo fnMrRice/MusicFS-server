@@ -36,7 +36,7 @@ func TestFavoritePlaylistLinkQueuesOnlyNewFavorites(t *testing.T) {
 	matchingError(t, err, "CONFLICT")
 	_, err = s.LinkPlaylist(ctx, "admin", b, personal.Recent)
 	matchingError(t, err, "NOT_FOUND")
-	if _, err := s.SetFavoriteSource(ctx, "admin", ids[1], &ids[1]); err != nil {
+	if _, err := s.PutFavorite(ctx, "admin", ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	first, err := s.NextPlaylistAddition(ctx)
@@ -46,7 +46,7 @@ func TestFavoritePlaylistLinkQueuesOnlyNewFavorites(t *testing.T) {
 	if err := s.FinishPlaylistAddition(ctx, first.ID, "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetFavoriteSource(ctx, "admin", ids[1], nil); err != nil {
+	if _, err := s.PutFavorite(ctx, "admin", ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

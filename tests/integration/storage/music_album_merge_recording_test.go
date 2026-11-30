@@ -143,7 +143,7 @@ func TestManualAlbumTrackMergeWritesEditedMetadataToNewRecording(t *testing.T) {
 		result.Artists[0].ID != artist.ID || result.Artists[1].Name != "New artist" {
 		t.Fatal("stored metadata differs from the edited values", result)
 	}
-	if _, err = s.SetFavoriteSource(ctx, "admin", result.ID, &second.ID); err != nil {
+	if _, err = s.PutFavorite(ctx, "admin", result.ID); err != nil {
 		t.Fatal(err)
 	}
 	favorites, err := s.PersonalCollection(ctx, "admin", personal.Favorites, "", 10)
@@ -151,8 +151,8 @@ func TestManualAlbumTrackMergeWritesEditedMetadataToNewRecording(t *testing.T) {
 		t.Fatalf("could not read favorited recording: %+v %v", favorites, err)
 	}
 	entry := favorites.Items[0]
-	if entry.Track == nil || entry.Track.ID != second.ID || entry.MusicTrack.Title != result.Title || !slices.Equal(entry.MusicTrack.LocalizedTitles, localized) {
-		t.Fatal("favorite lost edited metadata or the pinned source", entry)
+	if entry.Track == nil || entry.Track.ID != result.SelectedSource.ID || entry.ForcedSourceID != nil || entry.MusicTrack.Title != result.Title || !slices.Equal(entry.MusicTrack.LocalizedTitles, localized) {
+		t.Fatal("favorite lost edited metadata or the current default", entry)
 	}
 }
 

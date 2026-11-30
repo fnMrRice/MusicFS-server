@@ -64,7 +64,7 @@ func TestFavoriteRegroupMigrationUpgradesExistingCollections(t *testing.T) {
 		t.Fatalf("upgraded favorites were not merged: %+v %v", page, err)
 	}
 	entry := page.Items[0]
-	if entry.ForcedSourceID == nil || *entry.ForcedSourceID != "source-a" || entry.RecordedAt.Format("2006-01-02") != "2020-04-01" || len(entry.MusicTrack.Sources) != 2 {
+	if entry.ForcedSourceID != nil || entry.RecordedAt.Format("2006-01-02") != "2020-04-01" || len(entry.MusicTrack.Sources) != 2 {
 		t.Fatalf("existing favorite details were not preserved: %+v", entry)
 	}
 }

@@ -8,43 +8,20 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
 
-// 曲目与强制来源是不同的身份；修改一个歌单中的版本选择只更新该次出现。
+// 本地成员仅保存规范曲目。远程绑定的原始平台曲目由快照维护。
 func saveMusicPlaylistEntries(ctx context.Context, tx *sql.Tx, owner string, p playlists.Playlist) error {
 	keep := [][2]string{}
 	for _, binding := range p.Bindings {
 		for pos, entry := range binding.Entries {
 			ref := entry.Source
-			if ref.RemoteSourceID != nil {
-				continue
+			if ref.TrackID == nil {
+				return playlists.Invalid()
 			}
-			track, forced := ref.TrackID, ref.ForcedSourceID
-			if ref.SourceTrackID != nil {
-				// 聚合来源贡献也记录其规范曲目，以便匹配调整后仍可追踪原出处。
-				var id string
-				err := tx.QueryRowContext(ctx, "SELECT track_id FROM music_sources WHERE owner=? AND id=?", owner, *ref.SourceTrackID).Scan(&id)
-				if err != nil {
-					return remoteNotFound(err)
-				}
-				track, forced = &id, ref.SourceTrackID
-			} else if forced != nil {
-				var allowed bool
-				err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM music_sources
-					WHERE owner=? AND id=? AND track_id=?) OR EXISTS(SELECT 1 FROM music_playlist_entries
-					WHERE owner=? AND playlist_id=? AND binding_id=? AND entry_id=? AND track_id=? AND forced_source_id=?)`,
-					owner, *forced, *track, owner, p.ID, binding.ID, entry.ID, *track, *forced).Scan(&allowed)
-				if err != nil {
-					return err
-				}
-				if !allowed {
-					return playlists.Invalid()
-				}
-			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,forced_source_id,source_contribution,position)
-				VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET
-				track_id=excluded.track_id,forced_source_id=excluded.forced_source_id,source_contribution=excluded.source_contribution,
-				position=excluded.position,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-				WHERE music_playlist_entries.track_id<>excluded.track_id OR music_playlist_entries.forced_source_id IS DISTINCT FROM excluded.forced_source_id OR music_playlist_entries.source_contribution<>excluded.source_contribution OR music_playlist_entries.position<>excluded.position`,
-				owner, p.ID, binding.ID, entry.ID, *track, forced, ref.SourceTrackID != nil, pos)
+			_, err := tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,position)
+				VALUES(?,?,?,?,?,?) ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO UPDATE SET
+				track_id=excluded.track_id,position=excluded.position,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+				WHERE music_playlist_entries.track_id<>excluded.track_id OR music_playlist_entries.position<>excluded.position`,
+				owner, p.ID, binding.ID, entry.ID, *ref.TrackID, pos)
 			if err != nil {
 				return err
 			}
@@ -60,9 +37,9 @@ func saveMusicPlaylistEntries(ctx context.Context, tx *sql.Tx, owner string, p p
 	return err
 }
 
-// 绑定与远程出处由现有快照管理；本地曲目的目标和版本选择从条目表读取。
+// 绑定与远程出处由现有快照管理；本地曲目从条目表读取。
 func readMusicPlaylistEntries(ctx context.Context, tx *sql.Tx, owner string, p *playlists.Playlist) error {
-	rows, err := tx.QueryContext(ctx, `SELECT binding_id,entry_id,track_id,forced_source_id,source_contribution FROM music_playlist_entries
+	rows, err := tx.QueryContext(ctx, `SELECT binding_id,entry_id,track_id FROM music_playlist_entries
 		WHERE owner=? AND playlist_id=? AND binding_id<>''`, owner, p.ID)
 	if err != nil {
 		return err
@@ -71,16 +48,10 @@ func readMusicPlaylistEntries(ctx context.Context, tx *sql.Tx, owner string, p *
 	refs := map[[2]string]playlists.SourceRef{}
 	for rows.Next() {
 		var binding, entry, track string
-		var forced *string
-		var contribution bool
-		if err = rows.Scan(&binding, &entry, &track, &forced, &contribution); err != nil {
+		if err = rows.Scan(&binding, &entry, &track); err != nil {
 			return err
 		}
-		ref := playlists.SourceRef{TrackID: &track, ForcedSourceID: forced}
-		if contribution {
-			ref = playlists.SourceRef{SourceTrackID: forced}
-		}
-		refs[[2]string{binding, entry}] = ref
+		refs[[2]string{binding, entry}] = playlists.SourceRef{TrackID: &track}
 	}
 	if err = rows.Err(); err != nil {
 		return err

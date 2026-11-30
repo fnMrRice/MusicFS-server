@@ -93,12 +93,12 @@ func TestAddingAccountTrackToLinkedPlaylist(t *testing.T) {
 	time.Sleep(1010 * time.Millisecond)
 	raw := request("POST", base+sources, map[string]any{"accountId": "12345", "externalIds": []string{"42", "42"}}, 200, "OnlinePlaylistTrackSources")
 	var result struct {
-		Items []struct{ RemoteSourceID string }
+		Items []playlists.RegisteredTrack
 	}
-	if err := json.Unmarshal(raw, &result); err != nil || len(result.Items) != 2 || result.Items[0] != result.Items[1] {
+	if err := json.Unmarshal(raw, &result); err != nil || len(result.Items) != 2 || result.Items[0] != result.Items[1] || result.Items[0].TrackID == "" || result.Items[0].SourceTrackID == "" {
 		t.Fatalf("unexpected track references: %s", raw)
 	}
-	binding := playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{{Source: playlists.SourceRef{RemoteSourceID: &result.Items[0].RemoteSourceID}}}}
+	binding := playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{{Source: playlists.SourceRef{TrackID: &result.Items[0].TrackID}}}}
 	request("PUT", "/playlists/"+playlist.ID, playlists.EditPlaylistRequest{ExpectedRevision: playlist.RuleRevision, Name: playlist.Name, Bindings: []playlists.PlaylistBinding{binding}}, 200, "Playlist")
 	raw = request("GET", "/playlist-links", nil, 200, "OnlinePlaylistLinks")
 	var queued struct{ Items []playlists.PlaylistLink }

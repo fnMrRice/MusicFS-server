@@ -100,7 +100,7 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 	}
 	childInput := playlists.CreatePlaylistRequest{Name: "Child", Bindings: []playlists.PlaylistBinding{local("a", "b", "a")}}
 	child := decodePlaylist(expect("POST", "/playlists", childInput, "create-child", 201, "Playlist"))
-	if child.RuleRevision != 1 || child.HideRevision != 0 || child.SnapshotRevision != 0 || *child.Bindings[0].Entries[1].Source.SourceTrackID != tracks["b"].ID {
+	if child.RuleRevision != 1 || child.HideRevision != 0 || child.SnapshotRevision != 0 || *child.Bindings[0].Entries[1].Source.TrackID != tracks["b"].ID {
 		t.Fatal("initial rule state or order incorrect")
 	}
 	if replay := decodePlaylist(expect("POST", "/playlists", childInput, "create-child", 201, "Playlist")); replay.ID != child.ID {
@@ -177,7 +177,7 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 		t.Fatal(err)
 	}
 	visible := read(build("build-expanded", 1))
-	if visible.Total != 2 || len(visible.NeedsConfirmation) != 1 || *visible.Items[0].Source.SourceTrackID != tracks["b"].ID {
+	if visible.Total != 1 || len(visible.NeedsConfirmation) != 0 || *visible.Items[0].Source.TrackID != tracks["c"].ID {
 		t.Fatal("association silently expanded hidden intent")
 	}
 	rulePath := path + "/hidden-rules/" + hidden.Items[0].ID
@@ -189,7 +189,7 @@ func TestPlaylistsHTTPProvenanceHiddenConfirmationPrivacyAndRevisions(t *testing
 	if _, err = store.Unlink(ctx, "admin", matching.UnlinkRequest{ExpectedRevision: linked.Revision, SourceTrackID: tracks["a"].ID}, "unlink-hidden-anchor"); err != nil {
 		t.Fatal(err)
 	}
-	if read(build("build-unlinked", 1)).Total != 2 {
+	if read(build("build-unlinked", 1)).Total != 1 {
 		t.Fatal("unlink extended hidden intent to every result")
 	}
 	edited := decodePlaylist(expect("PUT", path, playlists.EditPlaylistRequest{ExpectedRevision: 1, Name: parent.Name, Bindings: parent.Bindings[1:]}, "remove-child-binding", 200, "Playlist"))

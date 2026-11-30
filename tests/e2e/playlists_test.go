@@ -84,7 +84,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 			return albumRequest[playlists.AggregatePage](t, c, "GET", path+"/snapshots/"+strconv.FormatInt(receipt.Revision, 10), nil, "", 200, "PlaylistSnapshotPage")
 		}
 		first = build("aggregate-first", 1)
-		if first.Total != 5 || len(first.Items[0].Provenance) != 2 || first.Items[3].Source.ForcedSourceID == nil || len(first.Items[3].Provenance) != 2 || first.Items[3].Provenance[0].Source.RemoteSourceID == nil {
+		if first.Total != 5 || len(first.Items[0].Provenance) != 2 || first.Items[3].Source.ForcedSourceID != nil || len(first.Items[3].Provenance) != 2 || first.Items[3].Provenance[0].Source.RemoteSourceID == nil {
 			t.Fatal("local and remote provenance were not retained")
 		}
 		hidden := albumRequest[playlists.HiddenRules](t, c, "POST", path+"/hidden-rules", map[string]any{"expectedRevision": 0, "source": playlists.SourceRef{SourceTrackID: &sourceIDs[0]}}, "aggregate-hide-anchor", 200, "PlaylistHiddenRules")
@@ -94,7 +94,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 		}
 		linked := albumRequest[matching.Mutation](t, c, "POST", "/matching/links", matching.LinkRequest{SourceTrackIDs: sourceIDs[:2]}, "aggregate-link", 200, "MatchingMutation")
 		expanded := build("aggregate-expanded", 1)
-		if expanded.Total != 4 || len(expanded.NeedsConfirmation) != 1 || *expanded.Items[0].Source.SourceTrackID != sourceIDs[1] {
+		if expanded.Total != 3 || len(expanded.NeedsConfirmation) != 0 || *expanded.Items[0].Source.TrackID != sourceIDs[2] {
 			t.Fatal("match expanded hidden intent without confirmation")
 		}
 		albumRequest[playlists.HiddenRules](t, c, "PUT", path+"/hidden-rules/"+ruleID, playlists.ChangeHiddenRequest{ExpectedRevision: 1, Active: true, Confirm: true}, "aggregate-confirm", 200, "PlaylistHiddenRules")
@@ -102,11 +102,11 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 			t.Fatal("explicit confirmation did not expand hide")
 		}
 		albumRequest[matching.Mutation](t, c, "POST", "/matching/unlinks", matching.UnlinkRequest{ExpectedRevision: linked.Revision, SourceTrackID: sourceIDs[0]}, "aggregate-unlink", 200, "MatchingMutation")
-		if build("aggregate-split", 1).Total != 4 {
+		if build("aggregate-split", 1).Total != 3 {
 			t.Fatal("split propagated hide to another source")
 		}
 		parent = albumRequest[playlists.Playlist](t, c, "PUT", path, playlists.EditPlaylistRequest{ExpectedRevision: 1, Name: parent.Name, Bindings: parent.Bindings[1:]}, "aggregate-remove-child", 200, "Playlist")
-		if final := build("aggregate-final", 2); final.Total != 3 || len(final.Items[0].Provenance) != 1 || final.Items[1].Source.ForcedSourceID == nil {
+		if final := build("aggregate-final", 2); final.Total != 3 || len(final.Items[0].Provenance) != 1 || final.Items[1].Source.ForcedSourceID != nil {
 			t.Fatal("removed binding erased another contribution")
 		}
 		old := albumRequest[playlists.AggregatePage](t, c, "GET", path+"/snapshots/"+strconv.FormatInt(first.Revision, 10), nil, "", 200, "PlaylistSnapshotPage")
@@ -132,7 +132,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 			t.Fatal("hidden intention lost on restart")
 		}
 		old := albumRequest[playlists.AggregatePage](t, c, "GET", path+"/snapshots/"+strconv.FormatInt(first.Revision, 10), nil, "", 200, "PlaylistSnapshotPage")
-		if old.Total != 5 || old.Items[3].Source.ForcedSourceID == nil || old.Items[3].Provenance[0].Source.RemoteSourceID == nil {
+		if old.Total != 5 || old.Items[3].Source.ForcedSourceID != nil || old.Items[3].Provenance[0].Source.RemoteSourceID == nil {
 			t.Fatal("disabled remote erased aggregate history")
 		}
 		description := albumRequest[playback.Description](t, c, "POST", "/playback/sessions", playback.CreateRequest{SourceTrackID: sourceIDs[0], Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}}}}, "aggregate-playback", 201, "Playback")

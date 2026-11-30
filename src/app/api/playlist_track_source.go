@@ -11,7 +11,7 @@ import (
 )
 
 type playlistTrackSources interface {
-	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]playlists.RemoteSource, error)
+	EnsurePlaylistTrackSources(context.Context, string, string, string, []online.TrackLookup) ([]playlists.RegisteredTrack, error)
 }
 
 func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store playlistTrackSources) {
@@ -27,7 +27,7 @@ func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store pl
 			return err
 		}
 		instance := r.PathValue("id")
-		if !playlists.ValidID(input.AccountID) || len(input.ExternalIDs) < 1 || len(input.ExternalIDs) > online.MaxPageItems {
+		if (input.AccountID != "" && !playlists.ValidID(input.AccountID)) || len(input.ExternalIDs) < 1 || len(input.ExternalIDs) > online.MaxPageItems {
 			return playlists.Invalid()
 		}
 		for _, id := range input.ExternalIDs {
@@ -54,15 +54,8 @@ func (s *Server) RegisterPlaylistTrackSources(host *onlinehost.Service, store pl
 		if err != nil {
 			return err
 		}
-		type reference struct {
-			RemoteSourceID string `json:"remoteSourceId"`
-		}
-		items := make([]reference, len(sources))
-		for i, source := range sources {
-			items[i] = reference{source.ID}
-		}
 		return WriteJSON(w, http.StatusOK, struct {
-			Items []reference `json:"items"`
-		}{items})
+			Items []playlists.RegisteredTrack `json:"items"`
+		}{sources})
 	})
 }

@@ -20,11 +20,19 @@ func playlistSelectionBinding(ctx context.Context, tx *sql.Tx, owner string, sel
 	if len(tracks) == 0 {
 		return binding, domain.Fail("INVALID_ARGUMENT", "Track selection is empty")
 	}
-	if len(tracks) > playlists.MaxEntries {
-		return binding, domain.Fail("RATE_LIMITED", "Playlist entry limit exceeded")
-	}
+	seen := map[string]bool{}
 	for _, track := range tracks {
-		binding.Entries = append(binding.Entries, playlists.LocalEntry{Source: playlists.SourceRef{SourceTrackID: strptr(track.ID)}})
+		id, err := personalTrackID(ctx, tx, owner, track.ID)
+		if err != nil {
+			return binding, err
+		}
+		if !seen[id] {
+			seen[id] = true
+			binding.Entries = append(binding.Entries, playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &id}})
+		}
+	}
+	if len(binding.Entries) > playlists.MaxEntries {
+		return binding, domain.Fail("RATE_LIMITED", "Playlist entry limit exceeded")
 	}
 	return binding, nil
 }
@@ -48,11 +56,14 @@ func (s *Store) CreatePlaylistSelection(ctx context.Context, owner string, reque
 	if err != nil {
 		return result, err
 	}
-	p := playlists.Playlist{ID: domain.NewID(), Name: request.Name, RuleRevision: 1, Stale: true, Bindings: []playlists.PlaylistBinding{binding}, CreatedAt: time.Now().UTC()}
+	p := playlists.Playlist{Kind: "user", ID: domain.NewID(), Name: request.Name, RuleRevision: 1, Stale: true, Bindings: []playlists.PlaylistBinding{binding}, CreatedAt: time.Now().UTC()}
 	if err = assignPlaylistBindings(nil, p.Bindings); err != nil {
 		return result, err
 	}
 	if err = savePersonalPlaylist(ctx, m.tx, owner, &p, true); err != nil {
+		return result, err
+	}
+	if err = saveMusicPlaylistEntries(ctx, m.tx, owner, p); err != nil {
 		return result, err
 	}
 	if err = playlistAudit(ctx, m.tx, owner, p, "create", nil); err != nil {
@@ -103,6 +114,9 @@ func (s *Store) AppendPlaylistSelection(ctx context.Context, owner, id string, r
 		return result, err
 	}
 	if err = validatePlaylistGraph(ctx, m.tx, owner, id); err != nil {
+		return result, err
+	}
+	if err = saveMusicPlaylistEntries(ctx, m.tx, owner, p); err != nil {
 		return result, err
 	}
 	if err = playlistAudit(ctx, m.tx, owner, p, "edit", nil); err != nil {

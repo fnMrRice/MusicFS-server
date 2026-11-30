@@ -175,11 +175,11 @@ func TestNewNeteaseSourcePreservesExistingFavoriteAndPlaylistChoice(t *testing.T
 	if _, err := s.PutFavorite(ctx, "admin", file.ID); err != nil {
 		t.Fatal(err)
 	}
-	before, err := s.SetFavoriteSource(ctx, "admin", file.ID, &file.ID)
+	before, err := s.PutFavorite(ctx, "admin", file.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := playlistCreate(t, s, "admin", "Local", playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{{Source: playlists.SourceRef{TrackID: &file.ID, ForcedSourceID: &file.ID}}}})
+	p := playlistCreate(t, s, "admin", "Local", playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{{Source: playlists.SourceRef{TrackID: &file.ID}}}})
 	b := remoteBinding()
 	b.AccountID = "account"
 	if _, err := s.LinkPlaylist(ctx, "admin", b, p.ID); err != nil {
@@ -205,7 +205,7 @@ func TestNewNeteaseSourcePreservesExistingFavoriteAndPlaylistChoice(t *testing.T
 		t.Fatal(favorites, err)
 	}
 	fav := favorites.Items[0]
-	if fav.MusicTrack.ID != id || fav.Track == nil || fav.Track.ID != file.ID || !fav.RecordedAt.Equal(before.RecordedAt) {
+	if fav.MusicTrack.ID != id || fav.Track == nil || fav.Track.ID != fav.MusicTrack.SelectedSource.ID || fav.ForcedSourceID != nil || !fav.RecordedAt.Equal(before.RecordedAt) {
 		t.Fatal("favorite lost its choice or timestamp", fav)
 	}
 	playlist, err := s.Playlist(ctx, "admin", p.ID)
@@ -214,7 +214,7 @@ func TestNewNeteaseSourcePreservesExistingFavoriteAndPlaylistChoice(t *testing.T
 	}
 	snapshot, err := s.PlaylistSnapshot(ctx, "admin", p.ID, playlist.SnapshotRevision)
 	if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].Source.TrackID == nil || *snapshot.Entries[0].Source.TrackID != id ||
-		snapshot.Entries[0].Source.ForcedSourceID == nil || *snapshot.Entries[0].Source.ForcedSourceID != file.ID {
+		snapshot.Entries[0].Source.ForcedSourceID != nil {
 		t.Fatalf("linked playlist duplicated or lost its file: %+v %v", snapshot, err)
 	}
 }

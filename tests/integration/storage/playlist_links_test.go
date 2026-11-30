@@ -109,13 +109,13 @@ func TestPlaylistLinkOnlySendsNewNeteaseSources(t *testing.T) {
 	if _, err := s.LinkPlaylist(ctx, "admin", b, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	remoteSources, err := s.EnsurePlaylistTrackSources(ctx, "admin", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "500"}})
+	remoteSources, err := s.EnsurePlaylistTrackSources(ctx, "admin", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "500", Track: &online.Track{ExternalID: "500", Title: "500"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	newEntries := localBinding(source, locals[0].ID)
 	for _, ref := range []playlists.SourceRef{
-		{TrackID: &automatic}, {TrackID: &forced, ForcedSourceID: &forced},
+		{TrackID: &automatic}, {TrackID: &forced},
 		{RemoteSourceID: &remoteSources[0].ID}, {SourceTrackID: &source},
 	} {
 		newEntries.Entries = append(newEntries.Entries, playlists.LocalEntry{Source: ref})

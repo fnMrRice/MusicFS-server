@@ -7,6 +7,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
 
@@ -71,16 +72,23 @@ func TestPlaylistHiddenChildAndImmutableSnapshotSurviveRestart(t *testing.T) {
 }
 
 func TestPlaylistSnapshotRechecksAllContributionOwners(t *testing.T) {
-	s, _, tracks := matchingFixture(t, 1)
-	ctx := context.Background()
-	p := playlistCreate(t, s, "admin", "Owner scope", localBinding(tracks[0].ID))
+	s := evidenceStore(t)
+	ctx := t.Context()
+	song, err := s.SaveMusicTrack(ctx, "admin", "", 0, music.TrackInput{TrackFields: music.TrackFields{Title: "Pending"}}, domain.NewID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := playlistCreate(t, s, "admin", "Owner scope", playlists.PlaylistBinding{Kind: "local", Entries: []playlists.LocalEntry{{Source: playlists.SourceRef{TrackID: &song.ID}}}})
 	request := playlists.RebuildRequest{ExpectedRuleRevision: p.RuleRevision}
 	snapshot, err := s.RebuildPlaylist(ctx, "admin", p.ID, request, "guarded-snapshot")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Simulate future ownership removal independently of the immutable snapshot.
-	if _, err = s.DB.Exec("UPDATE tracks SET owner=? WHERE id=?", "other", tracks[0].ID); err != nil {
+	// 撤销曲目归属，保留原歌单文档和已发布快照中的引用。
+	if _, err = s.DB.Exec("DELETE FROM music_playlist_entries WHERE playlist_id=?", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DB.Exec("UPDATE music_tracks SET owner=? WHERE id=?", "other", song.ID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.PlaylistSnapshot(ctx, "admin", p.ID, snapshot.Revision)

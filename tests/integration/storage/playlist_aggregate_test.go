@@ -55,7 +55,7 @@ func TestPlaylistAggregateRetainsAllProvenanceAndIndependentContributions(t *tes
 	child := playlistCreate(t, s, "admin", "Child", localBinding(tracks[0].ID, tracks[1].ID, tracks[0].ID))
 	parent := playlistCreate(t, s, "admin", "Parent", playlists.PlaylistBinding{Kind: "playlist", TargetID: &child.ID}, localBinding(tracks[2].ID))
 	snapshot := playlistBuild(t, s, "admin", parent)
-	if len(snapshot.Entries) != 2 || len(snapshot.Entries[0].Provenance) != 3 || snapshot.Entries[0].RecordingID == nil || *snapshot.Entries[0].RecordingID != *linked.RecordingID || *snapshot.Entries[1].Source.SourceTrackID != tracks[1].ID {
+	if len(snapshot.Entries) != 2 || len(snapshot.Entries[0].Provenance) != 3 || snapshot.Entries[0].Source.TrackID == nil || *snapshot.Entries[0].Source.TrackID != *linked.RecordingID || *snapshot.Entries[1].Source.TrackID != tracks[1].ID {
 		t.Fatal("recording dedup lost source contributions")
 	}
 	if len(snapshot.Entries[0].Provenance[0].BindingPath) != 2 || snapshot.Entries[0].Provenance[0].OriginPlaylistID != child.ID {
@@ -74,7 +74,7 @@ func TestPlaylistAggregateRetainsAllProvenanceAndIndependentContributions(t *tes
 		t.Fatal(err)
 	}
 	after := playlistBuild(t, s, "admin", updated)
-	if len(after.Entries) != 1 || *after.Entries[0].Source.SourceTrackID != tracks[2].ID || len(after.Entries[0].Provenance) != 1 {
+	if len(after.Entries) != 1 || *after.Entries[0].Source.TrackID != *linked.RecordingID || len(after.Entries[0].Provenance) != 1 {
 		t.Fatal("removing one binding removed another contribution")
 	}
 	old, err := s.PlaylistSnapshot(ctx, "admin", parent.ID, snapshot.Revision)
@@ -93,7 +93,7 @@ func TestPlaylistAggregateRemoteReferencesAndChildRevisionBinding(t *testing.T) 
 	child := playlistCreate(t, s, "admin", "Remote child", playlists.PlaylistBinding{Kind: "remote", TargetID: &remote.ID})
 	parent := playlistCreate(t, s, "admin", "Local and remote", localBinding(tracks[0].ID), playlists.PlaylistBinding{Kind: "playlist", TargetID: &child.ID})
 	first := playlistBuild(t, s, "admin", parent)
-	if len(first.Entries) != 2 || len(first.Entries[1].Provenance) != 2 || first.Entries[1].Source.TrackID == nil || first.Entries[1].Source.ForcedSourceID == nil || first.Entries[1].RecordingID != nil || *first.Entries[1].Provenance[0].Source.RemoteSourceID != observed.Entries[0].Source.ID {
+	if len(first.Entries) != 2 || len(first.Entries[1].Provenance) != 2 || first.Entries[1].Source.TrackID == nil || first.Entries[1].Source.ForcedSourceID != nil || first.Entries[1].RecordingID != nil || *first.Entries[1].Provenance[0].Source.RemoteSourceID != observed.Entries[0].Source.ID {
 		t.Fatal("remote occurrences were lost or falsely matched")
 	}
 	remotePublish(t, s, remote, remoteObservation(1001, "song", "next"))
@@ -124,7 +124,7 @@ func TestPlaylistRulesRejectCyclesRetargetingAndConcurrentLostUpdates(t *testing
 		t.Fatal("cycle left partial rule edit", err)
 	}
 	retarget := a.Bindings
-	retarget[0].Entries[0].Source.SourceTrackID = playlistString(tracks[1].ID)
+	retarget[0].Entries[0].Source.TrackID = playlistString(tracks[1].ID)
 	_, err = s.EditPlaylist(ctx, "admin", a.ID, playlists.EditPlaylistRequest{ExpectedRevision: 1, Name: a.Name, Bindings: retarget}, domain.NewID())
 	matchingError(t, err, "CONFLICT")
 	var wg sync.WaitGroup

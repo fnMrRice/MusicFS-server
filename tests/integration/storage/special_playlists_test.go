@@ -69,12 +69,11 @@ func TestSpecialPlaylistCanonicalFavoriteSourcesAndPlaybackMember(t *testing.T) 
 		t.Fatal(err)
 	}
 	chosen := sources[1].ID
-	favorite, err = s.SetFavoriteSource(ctx, "admin", track.ID, &chosen)
-	if err != nil || favorite.Track == nil || favorite.Track.ID != chosen {
-		t.Fatal(favorite, err)
+	if _, err = s.SetDefaultSource(ctx, "admin", matching.DefaultSourceRequest{ExpectedRevision: 1, RecordingID: track.ID, SourceTrackID: &chosen}, "favorite-default-choice"); err != nil {
+		t.Fatal(err)
 	}
 	duplicate, err := s.PutFavorite(ctx, "admin", sources[0].ID)
-	if err != nil || duplicate.ForcedSourceID == nil || *duplicate.ForcedSourceID != chosen || duplicate.RecordedAt != favorite.RecordedAt {
+	if err != nil || duplicate.ForcedSourceID != nil || duplicate.Track.ID != chosen || duplicate.RecordedAt != favorite.RecordedAt {
 		t.Fatal(duplicate, err)
 	}
 	p, err := s.Playlist(ctx, "admin", personal.Favorites)
@@ -82,16 +81,13 @@ func TestSpecialPlaylistCanonicalFavoriteSourcesAndPlaybackMember(t *testing.T) 
 		t.Fatal(p, err)
 	}
 	snapshot, err := s.PlaylistSnapshot(ctx, "admin", p.ID, p.SnapshotRevision)
-	if err != nil || len(snapshot.Entries) != 1 || *snapshot.Entries[0].Source.TrackID != track.ID || *snapshot.Entries[0].Source.ForcedSourceID != chosen {
+	if err != nil || len(snapshot.Entries) != 1 || *snapshot.Entries[0].Source.TrackID != track.ID || snapshot.Entries[0].Source.ForcedSourceID != nil {
 		t.Fatal(snapshot, err)
-	}
-	if _, err = s.SetFavoriteSource(ctx, "admin", track.ID, &sources[2].ID); err == nil {
-		t.Fatal("unrelated favorite source accepted")
 	}
 	if err = s.CommitPlayback(ctx, "playback", []byte("{}"), time.Now().Add(time.Minute), "test", "member-bound-playback", "digest", track.ID, sources[2].ID); err == nil {
 		t.Fatal("unrelated playback source accepted")
 	}
-	if _, err = s.SetFavoriteSource(ctx, "admin", track.ID, nil); err != nil {
+	if err = s.DeletePersonalCollection(ctx, "admin", personal.Favorites, track.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.PlaylistSnapshot(ctx, "admin", p.ID, p.SnapshotRevision); err == nil {

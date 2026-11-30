@@ -134,14 +134,6 @@ func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor stri
 }
 
 func (s *Store) PutFavorite(ctx context.Context, owner, id string) (personal.Entry, error) {
-	return s.setFavorite(ctx, owner, id, nil, false)
-}
-
-func (s *Store) SetFavoriteSource(ctx context.Context, owner, id string, source *string) (personal.Entry, error) {
-	return s.setFavorite(ctx, owner, id, source, true)
-}
-
-func (s *Store) setFavorite(ctx context.Context, owner, id string, source *string, changeSource bool) (personal.Entry, error) {
 	var entry personal.Entry
 	if !personal.ValidID(id) {
 		return entry, personal.Invalid()
@@ -161,7 +153,7 @@ func (s *Store) setFavorite(ctx context.Context, owner, id string, source *strin
 	}
 	entry.Track = entry.MusicTrack.SelectedSource
 	var stamp string
-	err = tx.QueryRowContext(ctx, "SELECT created_at,forced_source_id FROM music_playlist_entries WHERE owner=? AND playlist_id='favorites' AND binding_id='' AND entry_id=?", owner, id).Scan(&stamp, &entry.ForcedSourceID)
+	err = tx.QueryRowContext(ctx, "SELECT created_at FROM music_playlist_entries WHERE owner=? AND playlist_id='favorites' AND binding_id='' AND entry_id=?", owner, id).Scan(&stamp)
 	added := errors.Is(err, sql.ErrNoRows)
 	if added {
 		var count int
@@ -181,29 +173,8 @@ func (s *Store) setFavorite(ctx context.Context, owner, id string, source *strin
 	if err != nil {
 		return entry, err
 	}
-	if changeSource && !sameSource(source, entry.ForcedSourceID) {
-		if source != nil {
-			var member bool
-			if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM music_sources WHERE owner=? AND track_id=? AND id=?)", owner, id, *source).Scan(&member); err != nil {
-				return entry, err
-			}
-			if !member {
-				return entry, domain.Fail("CONFLICT", "Selected source is not a member of the track")
-			}
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE music_playlist_entries SET forced_source_id=? WHERE owner=? AND playlist_id='favorites' AND binding_id='' AND entry_id=?", source, owner, id); err != nil {
-			return entry, err
-		}
-		entry.ForcedSourceID = source
-		if err = bumpPersonalRevision(ctx, tx, owner, personal.Favorites); err != nil {
-			return entry, err
-		}
-	}
-	if entry.ForcedSourceID != nil {
-		entry.Track = exactMusicSource(entry.MusicTrack, *entry.ForcedSourceID)
-	}
 	if added {
-		ref := playlists.SourceRef{TrackID: &id, ForcedSourceID: entry.ForcedSourceID}
+		ref := playlists.SourceRef{TrackID: &id}
 		if err = queuePlaylistSources(ctx, tx, owner, personal.Favorites, []playlists.SourceRef{ref}); err != nil {
 			return entry, err
 		}
@@ -258,13 +229,6 @@ func personalTrackID(ctx context.Context, tx *sql.Tx, owner, id string) (string,
 	var resolved string
 	err := tx.QueryRowContext(ctx, "SELECT coalesce((SELECT track_id FROM music_sources WHERE owner=? AND id=?),?)", owner, id, id).Scan(&resolved)
 	return resolved, err
-}
-
-func sameSource(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 func exactMusicSource(track music.Track, id string) *library.Track {

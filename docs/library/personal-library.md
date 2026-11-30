@@ -2,9 +2,9 @@
 
 Server 保存整个曲库的收藏与历史。持有相同部署令牌的设备可读写同一份数据。路径均以 `/api/v1` 开头，协议定义见 [OpenAPI](../contracts/openapi.yaml) 与 [HTTP Schema](../contracts/http.schema.json)。
 
-收藏和最近播放使用普通歌单的条目表。通过 `GET /playlists/favorites`、`GET /playlists/recently-played` 取得曲库内的固定身份、类型和当前修订，再用 `GET /playlists/{id}/snapshots/{revision}` 读取曲目及强制来源。普通歌单的类型为 `user`。特殊歌单只提供当前修订，过期返回 410。
+收藏和最近播放使用普通歌单的条目表。通过 `GET /playlists/favorites`、`GET /playlists/recently-played` 取得曲库内的固定身份、类型和当前修订，再用 `GET /playlists/{id}/snapshots/{revision}` 读取曲目及最近播放的实际来源。普通歌单的类型为 `user`。特殊歌单只提供当前修订，过期返回 410。
 
-收藏的身份是曲目。无来源曲目也可收藏。同曲目的多个来源共用一条收藏；不带请求体的 PUT 保留现有选择，也可显式提交 `{"forcedSourceTrackId":"..."}` 固定版本，提交 null 恢复默认。最近播放保存实际来源；开启独立历史的内容类型交给对应插件写入历史。
+收藏的身份是曲目。无来源曲目也可收藏。收藏请求只需曲目编号，同曲目的多个来源共用一条收藏，播放时跟随当前默认。最近播放保存实际来源；开启独立历史的内容类型交给对应插件写入历史。
 
 ## 收藏
 

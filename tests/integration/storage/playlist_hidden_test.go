@@ -9,7 +9,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 )
 
-func TestPlaylistHiddenAnchorRequiresConfirmationBeforeExpanding(t *testing.T) {
+func TestHiddenPlaylistTrackFollowsItsCanonicalIdentity(t *testing.T) {
 	s, _, tracks := matchingFixture(t, 3)
 	ctx := context.Background()
 	p := playlistCreate(t, s, "admin", "Hidden intention", localBinding(tracks[0].ID, tracks[1].ID, tracks[2].ID))
@@ -26,35 +26,28 @@ func TestPlaylistHiddenAnchorRequiresConfirmationBeforeExpanding(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules, err := s.HiddenRules(ctx, "admin", p.ID)
-	if err != nil || !rules.Items[0].NeedsConfirmation {
-		t.Fatal("first association silently expanded hidden group", err)
+	if err != nil || len(rules.Items) != 1 || rules.Items[0].Source.TrackID == nil || *rules.Items[0].Source.TrackID != *link.RecordingID {
+		t.Fatal("Hidden rule did not follow the canonical track", rules, err)
 	}
-	next := playlistPage(t, playlistBuild(t, s, "admin", p))
-	if len(next.Items) != 2 || len(next.NeedsConfirmation) != 1 || *next.Items[0].Source.SourceTrackID != tracks[1].ID {
-		t.Fatal("new recording member was hidden without confirmation")
-	}
-	confirmed, err := s.ChangePlaylistHidden(ctx, "admin", p.ID, hidden.Items[0].ID, playlists.ChangeHiddenRequest{ExpectedRevision: 1, Active: true, Confirm: true}, "confirm-expanded-group")
-	if err != nil || confirmed.Items[0].NeedsConfirmation {
-		t.Fatal(err)
-	}
-	all := playlistPage(t, playlistBuild(t, s, "admin", p))
-	if len(all.Items) != 1 || *all.Items[0].Source.SourceTrackID != tracks[2].ID {
-		t.Fatal("explicit confirmation did not apply")
+	after := playlistPage(t, playlistBuild(t, s, "admin", p))
+	if after.Total != 1 || *after.Items[0].Source.TrackID != tracks[2].ID {
+		t.Fatal("Hidden track reappeared under a different source", after)
 	}
 	if _, err = s.Unlink(ctx, "admin", matching.UnlinkRequest{ExpectedRevision: link.Revision, SourceTrackID: tracks[0].ID}, domain.NewID()); err != nil {
 		t.Fatal(err)
 	}
 	split := playlistPage(t, playlistBuild(t, s, "admin", p))
-	if len(split.Items) != 2 {
-		t.Fatal("split propagated hidden intent to every result")
+	if split.Total != 1 {
+		t.Fatal("Splitting a source changed playlist membership", split)
 	}
-	for _, entry := range split.Items {
-		if *entry.Source.SourceTrackID == tracks[0].ID {
-			t.Fatal("split lost original hidden anchor")
-		}
+	if _, err = s.ChangePlaylistHidden(ctx, "admin", p.ID, hidden.Items[0].ID, playlists.ChangeHiddenRequest{ExpectedRevision: 1, Active: false}, domain.NewID()); err != nil {
+		t.Fatal(err)
 	}
-	_, err = s.ChangePlaylistHidden(ctx, "admin", p.ID, hidden.Items[0].ID, playlists.ChangeHiddenRequest{ExpectedRevision: 1, Active: false}, domain.NewID())
-	matchingError(t, err, "CONFLICT")
+	visible := playlistPage(t, playlistBuild(t, s, "admin", p))
+	if visible.Total != 2 {
+		t.Fatal("Unhiding lost a track", visible)
+	}
+
 }
 
 func TestPlaylistHiddenSingleOccurrenceAndBindingSurviveRebuild(t *testing.T) {

@@ -62,11 +62,6 @@ func (c *Client) SetExclusion(a0 context.Context, a1 string, a2 matching.Exclusi
 	return r0, err
 }
 
-func (c *Client) SetFavoriteSource(a0 context.Context, a1 string, a2 string, a3 *string) (r0 personal.Entry, err error) {
-	err = c.Invoke(a0, "SetFavoriteSource", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
 func (c *Client) SetFavoritesSelection(a0 context.Context, a1 string, a2 library.TrackSelection, a3 bool) (r0 personal.SelectionResult, err error) {
 	err = c.Invoke(a0, "SetFavoritesSelection", []any{a1, a2, a3}, []any{&r0})
 	return r0, err

@@ -128,7 +128,7 @@ func (c *Client) EnrichmentCandidate(a0 context.Context, a1 string, a2 string) (
 	return r0, err
 }
 
-func (c *Client) EnsurePlaylistTrackSources(a0 context.Context, a1 string, a2 string, a3 string, a4 []online.TrackLookup) (r0 []playlists.RemoteSource, err error) {
+func (c *Client) EnsurePlaylistTrackSources(a0 context.Context, a1 string, a2 string, a3 string, a4 []online.TrackLookup) (r0 []playlists.RegisteredTrack, err error) {
 	err = c.Invoke(a0, "EnsurePlaylistTrackSources", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }

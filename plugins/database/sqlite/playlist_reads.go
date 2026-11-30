@@ -21,6 +21,9 @@ func authorizePlaylistSnapshot(ctx context.Context, tx *sql.Tx, owner string, sn
 	sources := playlistSourceIDs{}
 	count := 0
 	for _, entry := range snapshot.Entries {
+		if err := sources.add(entry.Source); err != nil {
+			return err
+		}
 		for _, p := range entry.Provenance {
 			count++
 			if count > playlists.MaxContributions {

@@ -45,7 +45,7 @@ Content-Type: application/json
 | 排除/撤销排除 | `/matching/exclusions` | `expectedRevision`、`leftSourceTrackId`、`rightSourceTrackId`、必需布尔值 `excluded` |
 | 指定/取消默认版本 | `/matching/default-source` | `expectedRevision`、`recordingId`、必需的 `sourceTrackId`；null 恢复自动选择 |
 
-分组曲目默认使用可用来源中码率最高的版本；码率相同时选择 `asset.fileSizeBytes` 较大的原文件。未知码率排在已知正码率之后；全部条件相同按名称和来源 ID 稳定排序。`versions` 使用同样顺序，分组顶层 `sourceTrackId` 是实际默认版本。`manualSourceTrackId` 为 null 时采用自动规则；手动指定后优先该成员，即使其暂时不可用也保留选择并显示不可用。取消指定立即恢复自动规则。来源解除关联、拆分或移动到其他录音时，原录音中对应的默认偏好清除，新录音不自动继承；偏好不影响明确指定来源的歌单条目或正在播放的会话。
+分组曲目默认使用可用来源中码率最高的版本；码率相同时选择 `asset.fileSizeBytes` 较大的原文件。未知码率排在已知正码率之后；全部条件相同按名称和来源 ID 稳定排序。`versions` 使用同样顺序，分组顶层 `sourceTrackId` 是实际默认版本。`manualSourceTrackId` 为 null 时采用自动规则；手动指定后优先该成员，即使其暂时不可用也保留选择并显示不可用。取消指定立即恢复自动规则。来源解除关联、拆分或移动到其他录音时，原录音中对应的默认偏好清除，新录音不自动继承；单来源曲目用 trackId 作为 recordingId 设置或取消默认，已有播放会话继续使用启动时的来源。
 
 默认版本修改复用本人匹配修订、幂等键与审计，审计操作名为 `defaultSource`，`sourceTrackId=null` 表示取消指定。旧分组分页快照保持原来的完整成员与默认选择，新查询反映最新修订。
 

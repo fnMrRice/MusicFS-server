@@ -38,7 +38,7 @@ func moveTrackPlaylistEntries(ctx context.Context, tx *sql.Tx, owner, target, do
 		return err
 	}
 	if favorite {
-		// 收藏按规范曲目去重。主曲目已有收藏时保留该条目的时间和指定来源。
+		// 收藏按规范曲目去重。主曲目已有收藏时保留该条目的加入时间。
 		_, err = tx.ExecContext(ctx, `INSERT INTO music_playlist_entries(owner,playlist_id,binding_id,entry_id,track_id,forced_source_id,position,created_at,updated_at,play_count)
  SELECT owner,playlist_id,binding_id,?,?,forced_source_id,position,created_at,updated_at,play_count FROM music_playlist_entries
  WHERE owner=? AND playlist_id='favorites' AND binding_id='' AND track_id=? ON CONFLICT(owner,playlist_id,binding_id,entry_id) DO NOTHING`, target, target, owner, donor)

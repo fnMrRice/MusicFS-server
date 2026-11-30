@@ -58,6 +58,9 @@ func (b *playlistBuilder) hiddenEligibility(r playlistHiddenRecord) (map[string]
 	for _, source := range group.members {
 		if allowed[source.Key()] {
 			eligible[source.Key()] = true
+			if r.Rule.Scope == "allSources" {
+				eligible[group.track.Key()] = true
+			}
 		} else {
 			confirmation = true
 		}
@@ -96,7 +99,11 @@ func (b *playlistBuilder) applyHidden(id string, items []playlists.Provenance) (
 			confirmation = append(confirmation, r.Rule.ID)
 		}
 		for i := range items {
-			if eligible[items[i].Source.Key()] && hiddenPathMatches(r.Rule, items[i]) {
+			group, err := b.group(items[i].Source)
+			if err != nil {
+				return nil, err
+			}
+			if (eligible[items[i].Source.Key()] || eligible[group.track.Key()]) && hiddenPathMatches(r.Rule, items[i]) {
 				items[i].Hidden = true
 			}
 		}
@@ -187,6 +194,13 @@ func (s *Store) HidePlaylistSource(ctx context.Context, owner, id string, r play
 	if err != nil {
 		return empty, err
 	}
+	if r.Source.SourceTrackID != nil {
+		id, err := personalTrackID(ctx, m.tx, owner, *r.Source.SourceTrackID)
+		if err != nil {
+			return empty, err
+		}
+		r.Source = playlists.SourceRef{TrackID: &id}
+	}
 	now := time.Now().UTC()
 	rule := playlists.HiddenRule{ID: domain.NewID(), Scope: r.Scope, Source: r.Source, BindingPath: r.BindingPath, EntryID: r.EntryID, Active: true, CreatedAt: now, UpdatedAt: now}
 	found := false
@@ -273,7 +287,7 @@ func (s *Store) ChangePlaylistHidden(ctx context.Context, owner, id, ruleID stri
 		return empty, domain.Fail("NOT_FOUND", "Playlist hidden rule not found")
 	}
 	if r.Confirm {
-		_, members, e := playlistSourceGroup(ctx, m.tx, owner, record.Rule.Source)
+		members, e := playlistSourceGroup(ctx, m.tx, owner, record.Rule.Source)
 		if e != nil {
 			return empty, e
 		}

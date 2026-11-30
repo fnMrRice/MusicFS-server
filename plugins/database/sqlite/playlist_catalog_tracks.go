@@ -106,7 +106,7 @@ func importPlaylistSource(ctx context.Context, tx *sql.Tx, writeTrack *sql.Stmt,
 }
 
 func importFavoriteTracks(ctx context.Context, tx *sql.Tx, owner string, ids []string) error {
-	// 收藏按时间倒序显示。按远端顺序分配纳秒，保留已有收藏时间与指定来源。
+	// 收藏按时间倒序显示。按远端顺序分配纳秒，保留已有收藏时间。
 	rows := make([][2]string, len(ids))
 	now := time.Now().UTC()
 	for i, id := range ids {

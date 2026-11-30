@@ -23,9 +23,9 @@ func TestPlaylistVisibilityChecksEverySourceKindAndOwner(t *testing.T) {
 	}
 	binding := localBinding(tracks[0].ID, tracks[0].ID)
 	binding.Entries = append(binding.Entries,
-		playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &musicID, ForcedSourceID: &tracks[0].ID}},
-		playlists.LocalEntry{Source: playlists.SourceRef{RemoteSourceID: &remoteID}})
-	p := playlistCreate(t, store, "admin", "Mixed", binding)
+		playlists.LocalEntry{Source: playlists.SourceRef{TrackID: &musicID}},
+	)
+	p := playlistCreate(t, store, "admin", "Mixed", binding, playlists.PlaylistBinding{Kind: "remote", TargetID: &remote.ID})
 	saved := playlistBuild(t, store, "admin", p)
 	got, err := store.PlaylistSnapshot(ctx, "admin", p.ID, saved.Revision)
 	if err != nil || !reflect.DeepEqual(got, saved) {
@@ -36,6 +36,10 @@ func TestPlaylistVisibilityChecksEverySourceKindAndOwner(t *testing.T) {
 	}
 	_, err = store.PlaylistSnapshot(ctx, "admin", p.ID, saved.Revision)
 	matchingError(t, err, "NOT_FOUND")
+	// 规则引用整张远程歌单，单个快照成员的可见性在读取快照时校验。
+	if _, err = store.DB.ExecContext(ctx, "UPDATE remote_playlists SET owner=? WHERE id=?", "other", remote.ID); err != nil {
+		t.Fatal(err)
+	}
 	_, err = store.Playlist(ctx, "admin", p.ID)
 	matchingError(t, err, "NOT_FOUND")
 }

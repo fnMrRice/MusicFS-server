@@ -46,7 +46,6 @@ type Repository interface {
 	ConfirmContentHistory(context.Context, string, string, string) error
 	PersonalCollection(context.Context, string, string, string, int) (Page, error)
 	PutFavorite(context.Context, string, string) (Entry, error)
-	SetFavoriteSource(context.Context, string, string, *string) (Entry, error)
 	SetFavoritesSelection(context.Context, string, library.TrackSelection, bool) (SelectionResult, error)
 	DeletePersonalCollection(context.Context, string, string, string) error
 	RecordPlaybackStarted(context.Context, PlaybackStarted) (Entry, error)

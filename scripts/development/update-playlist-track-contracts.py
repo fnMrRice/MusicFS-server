@@ -1,4 +1,4 @@
-"""维护普通歌单的曲目引用和可选的强制来源。"""
+"""维护歌单曲目引用和最近播放记录的实际来源。"""
 
 import json
 import runpy
@@ -21,6 +21,8 @@ for suffix in ("Ref", "Input"):
         },
         "required": ["trackId", *prior["required"]],
     }
+    if suffix == "Input":
+        del track["properties"]["forcedSourceTrackId"]
     source = {**prior, "additionalProperties": False}
     updates["PlaylistEntry" + suffix] = {"oneOf": [track, source]}
 for model, suffix in (

@@ -14,8 +14,8 @@ import (
 )
 
 type playlistGroup struct {
-	recording *string
-	members   []playlists.SourceRef
+	track   playlists.SourceRef
+	members []playlists.SourceRef
 }
 type playlistBuilder struct {
 	ctx      context.Context
@@ -39,11 +39,15 @@ func (b *playlistBuilder) group(source playlists.SourceRef) (playlistGroup, erro
 	if g, ok := b.groups[source.Key()]; ok {
 		return g, nil
 	}
-	recording, members, err := playlistSourceGroup(b.ctx, b.tx, b.owner, source)
+	members, err := playlistSourceGroup(b.ctx, b.tx, b.owner, source)
 	if err != nil {
 		return playlistGroup{}, err
 	}
-	g := playlistGroup{recording, members}
+	track, err := playlistTrackRef(b.ctx, b.tx, b.owner, source)
+	if err != nil {
+		return playlistGroup{}, err
+	}
+	g := playlistGroup{track, members}
 	for _, member := range members {
 		b.groups[member.Key()] = g
 	}
@@ -83,30 +87,21 @@ func (b *playlistBuilder) build(id string, depth int) (playlists.AggregateSnapsh
 		if e != nil {
 			return empty, e
 		}
-		key := provenance.Source.Key()
-		if group.recording != nil {
-			key = "recording:" + *group.recording
-		}
+		key := group.track.Key()
 		index, exists := indices[key]
 		if !exists {
 			index = len(rows)
 			indices[key] = index
 			sum := sha256.Sum256([]byte(id + "\x00" + key))
-			rows = append(rows, playlists.AggregateEntry{ID: hex.EncodeToString(sum[:24]), Position: index, RecordingID: group.recording, Source: provenance.Source, Hidden: true, Provenance: []playlists.Provenance{}})
+			rows = append(rows, playlists.AggregateEntry{ID: hex.EncodeToString(sum[:24]), Position: index, Source: group.track, Hidden: true, Provenance: []playlists.Provenance{}})
 		}
 		row := &rows[index]
 		if row.Hidden && !provenance.Hidden {
-			row.Source = provenance.Source
+			row.Source = group.track
 		}
 		row.Hidden = row.Hidden && provenance.Hidden
 		row.Provenance = append(row.Provenance, provenance)
 	}
-	for i := range rows {
-		if err = selectPlaylistVersion(b.ctx, b.tx, b.owner, &rows[i]); err != nil {
-			return empty, err
-		}
-	}
-	// 扫描更新码率或大小不推进人工修订；先重算来源，再决定是否复用旧快照。
 	var prior playlists.AggregateSnapshot
 	if p.SnapshotRevision > 0 {
 		prior, err = readPersonalSnapshot(b.ctx, b.tx, b.owner, id, p.SnapshotRevision)
@@ -143,27 +138,39 @@ func (b *playlistBuilder) build(id string, depth int) (playlists.AggregateSnapsh
 
 // 已有成员沿用上次发布的加入顺序；本次新增的成员按其在快照中出现的先后逆序置顶。
 func playlistAdditions(prior playlists.AggregateSnapshot, rows []playlists.AggregateEntry, created time.Time) []int {
-	positions := make(map[string]int, len(rows))
-	for i, row := range rows {
-		positions[row.ID] = i
-	}
-	retained := make([]int, 0, len(rows))
-	for _, i := range prior.AddedOrder {
-		id := prior.Entries[i].ID
-		if position, ok := positions[id]; ok {
-			rows[position].AddedAt = prior.Entries[i].AddedAt
-			retained = append(retained, position)
-			delete(positions, id)
+	// 曲目归并可能改变聚合行的 ID。保留同一成员在上一修订的加入时间与相对顺序。
+	priorIDs := make(map[string]int, len(prior.Entries))
+	priorOrigins := map[[2]string]int{}
+	for rank, index := range prior.AddedOrder {
+		entry := prior.Entries[index]
+		priorIDs[entry.ID] = rank
+		for _, origin := range entry.Provenance {
+			priorOrigins[[2]string{origin.OriginPlaylistID, origin.EntryID}] = rank
 		}
 	}
+	retained := make([][]int, len(prior.Entries))
 	order := make([]int, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
-		if _, added := positions[rows[i].ID]; added {
+		rank, found := priorIDs[rows[i].ID]
+		if !found {
+			for _, origin := range rows[i].Provenance {
+				if r, ok := priorOrigins[[2]string{origin.OriginPlaylistID, origin.EntryID}]; ok && (!found || r > rank) {
+					rank, found = r, true
+				}
+			}
+		}
+		if found {
+			rows[i].AddedAt = prior.Entries[prior.AddedOrder[rank]].AddedAt
+			retained[rank] = append(retained[rank], i)
+		} else {
 			rows[i].AddedAt = created
 			order = append(order, i)
 		}
 	}
-	return append(order, retained...)
+	for _, positions := range retained {
+		order = append(order, positions...)
+	}
+	return order
 }
 func uniquePlaylistStrings(input []string) []string {
 	seen := map[string]bool{}

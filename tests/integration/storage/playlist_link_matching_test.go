@@ -147,9 +147,13 @@ func TestPlaylistLinkSelectionMatchesTitleComposerAndAlbum(t *testing.T) {
 					t.Fatalf("failed to add local selection: %+v %v", result, err)
 				}
 			}
+			song, err := s.MusicTrackForSource(ctx, "admin", local.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
 			p, err = s.Playlist(ctx, "admin", p.ID)
 			if err != nil || len(p.Bindings) != 1 || len(p.Bindings[0].Entries) != 1 ||
-				!reflect.DeepEqual(p.Bindings[0].Entries[0].Source, playlists.SourceRef{SourceTrackID: &local.ID}) {
+				!reflect.DeepEqual(p.Bindings[0].Entries[0].Source, playlists.SourceRef{TrackID: &song.ID}) {
 				t.Fatalf("wrong local playlist membership: %+v %v", p.Bindings, err)
 			}
 			expectPlaylistAddition(t, s, b.RemoteRef, tc.want)
@@ -178,7 +182,7 @@ func TestPlaylistLinkMatchesFromSelectedSourceOfRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	remoteRows, err := s.EnsurePlaylistTrackSources(ctx, "admin", "other-platform", "other-account", []online.TrackLookup{{ExternalID: "99"}})
+	remoteRows, err := s.EnsurePlaylistTrackSources(ctx, "admin", "other-platform", "other-account", []online.TrackLookup{{ExternalID: "99", Track: &online.Track{ExternalID: "99", Title: remote.Title, Composers: remote.Composers, Album: remote.Album}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +202,7 @@ func TestPlaylistLinkMatchesFromSelectedSourceOfRecording(t *testing.T) {
 	}
 	for _, ref := range []playlists.SourceRef{
 		{TrackID: group.RecordingID},
-		{TrackID: group.RecordingID, ForcedSourceID: &local.ID},
+		{SourceTrackID: &local.ID},
 		{RemoteSourceID: &remoteRows[0].ID},
 		{RemoteSourceID: &browsedRows[0].ID},
 	} {
@@ -215,8 +219,8 @@ func TestPlaylistLinkMatchesFromSelectedSourceOfRecording(t *testing.T) {
 	if _, err = s.LinkPlaylist(ctx, "admin", b, personal.Favorites); err != nil {
 		t.Fatal(err)
 	}
-	favorite, err := s.SetFavoriteSource(ctx, "admin", *group.RecordingID, &local.ID)
-	if err != nil || favorite.ForcedSourceID == nil || *favorite.ForcedSourceID != local.ID {
+	favorite, err := s.PutFavorite(ctx, "admin", *group.RecordingID)
+	if err != nil || favorite.ForcedSourceID != nil || favorite.Track.ID != local.ID {
 		t.Fatalf("favorite lost its local playback source: %+v %v", favorite, err)
 	}
 	expectPlaylistAddition(t, s, b.RemoteRef, remote.ExternalID)

@@ -93,7 +93,7 @@ func catalogDirectories(owner, provider, root, filename string, cache map[catalo
 
 func readCatalogData(ctx context.Context, tx *sql.Tx, owner, provider string) (catalogData, error) {
 	data := catalogData{tracks: []catalogTrack{}, albums: []catalog.Album{}, members: map[string][]string{}}
-	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+`SELECT t.document,t.root_id,t.path,EXISTS(SELECT 1 FROM music_playlist_entries f JOIN music_sources s ON s.owner=f.owner AND s.track_id=f.track_id WHERE f.owner=t.owner AND f.playlist_id='favorites' AND f.binding_id='' AND s.id=t.id) FROM tracks t WHERE t.owner=? AND (?='' OR t.provider=?) AND `+ordinaryMusicTrack+` ORDER BY t.id LIMIT ?`, owner, owner, provider, provider, catalog.MaxItems+1)
+	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+`SELECT t.document,t.root_id,t.path,ms.track_id,EXISTS(SELECT 1 FROM music_playlist_entries f JOIN music_sources s ON s.owner=f.owner AND s.track_id=f.track_id WHERE f.owner=t.owner AND f.playlist_id='favorites' AND f.binding_id='' AND s.id=t.id) FROM tracks t JOIN music_sources ms ON ms.id=t.id AND ms.owner=t.owner WHERE t.owner=? AND (?='' OR t.provider=?) AND `+ordinaryMusicTrack+` ORDER BY t.id LIMIT ?`, owner, owner, provider, provider, catalog.MaxItems+1)
 	if err != nil {
 		return data, err
 	}
@@ -101,9 +101,9 @@ func readCatalogData(ctx context.Context, tx *sql.Tx, owner, provider string) (c
 	directoryCache := map[catalogDirectoryKey][]catalog.Directory{}
 	for rows.Next() {
 		var raw []byte
-		var root, filename string
+		var root, filename, trackID string
 		var item catalogTrack
-		if err = rows.Scan(&raw, &root, &filename, &item.Favorite); err != nil {
+		if err = rows.Scan(&raw, &root, &filename, &trackID, &item.Favorite); err != nil {
 			rows.Close()
 			return data, err
 		}
@@ -117,7 +117,7 @@ func readCatalogData(ctx context.Context, tx *sql.Tx, owner, provider string) (c
 			return data, err
 		}
 		item.RootID = root
-		item.Source = playlists.SourceRef{SourceTrackID: &item.ID}
+		item.Source = playlists.SourceRef{TrackID: &trackID}
 		item.directories, err = catalogDirectories(owner, item.ProviderID, root, filename, directoryCache, &bytes)
 		if err != nil {
 			rows.Close()

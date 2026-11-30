@@ -1,12 +1,11 @@
 package api
 
 import (
-	"encoding/json"
-	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"net/http"
 	"net/url"
 	"strconv"
 
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 )
@@ -65,23 +64,10 @@ func (s *Server) RegisterPersonal(service *personal.Service) {
 		}
 	}
 	s.Handle("PUT /api/v1/library/favorites/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
-		var entry personal.Entry
-		var err error
-		if r.ContentLength == 0 {
-			entry, err = service.PutFavorite(r.Context(), domain.LibraryScope, r.PathValue("id"))
-		} else {
-			var input struct {
-				Source json.RawMessage `json:"forcedSourceTrackId"`
-			}
-			if err = DecodeJSON(w, r, &input); err != nil {
-				return err
-			}
-			var source *string
-			if len(input.Source) == 0 || json.Unmarshal(input.Source, &source) != nil || source != nil && !personal.ValidID(*source) {
-				return personal.Invalid()
-			}
-			entry, err = service.SetFavoriteSource(r.Context(), domain.LibraryScope, r.PathValue("id"), source)
+		if r.ContentLength != 0 {
+			return personal.Invalid()
 		}
+		entry, err := service.PutFavorite(r.Context(), domain.LibraryScope, r.PathValue("id"))
 		if err != nil {
 			return err
 		}

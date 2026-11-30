@@ -9,7 +9,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 )
 
-func TestPlaylistMusicTrackKeepsOptionalSourceChoice(t *testing.T) {
+func TestPlaylistKeepsOnlyTheCanonicalTrack(t *testing.T) {
 	s, _, tracks := matchingFixture(t, 2)
 	ctx := t.Context()
 	draft, err := s.SaveMusicTrack(ctx, "admin", "", 0, music.TrackInput{TrackFields: music.TrackFields{Title: "Unreleased"}}, domain.NewID())
@@ -47,28 +47,12 @@ func TestPlaylistMusicTrackKeepsOptionalSourceChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	explicit := playlistCreate(t, s, "admin", "Contributions", localBinding(tracks[0].ID))
-	var contribution int
-	if err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM music_playlist_entries
-		WHERE playlist_id=? AND track_id=? AND forced_source_id=? AND source_contribution=1`,
-		explicit.ID, draft.ID, tracks[0].ID).Scan(&contribution); err != nil || contribution != 1 {
-		t.Fatal("Explicit source contribution has no normalized playlist entry", contribution, err)
+	explicit := playlistCreate(t, s, "admin", "Contributions", localBinding(tracks[0].ID, tracks[1].ID))
+	assertRef(explicit, "")
+	if _, err = edit(&tracks[0].ID); err == nil {
+		t.Fatal("Accepted a version in a playlist entry")
 	}
-	p, err = edit(&tracks[0].ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertRef(p, tracks[0].ID)
 	if _, err = s.Unlink(ctx, "admin", matching.UnlinkRequest{ExpectedRevision: linked.Revision, SourceTrackID: tracks[0].ID}, domain.NewID()); err != nil {
-		t.Fatal(err)
-	}
-	reread, err := s.Playlist(ctx, "admin", p.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertRef(reread, tracks[0].ID)
-	p, err = edit(nil)
-	if err != nil {
 		t.Fatal(err)
 	}
 	assertRef(p, "")

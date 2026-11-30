@@ -73,7 +73,7 @@ func TestCatalogFullQuerySnapshotIdentityFilteringAndCancellation(t *testing.T) 
 	if err = json.Unmarshal(first.Items[0], &track); err != nil || track.ID != tracks[2].ID {
 		t.Fatal(track, err)
 	}
-	if track.Source.SourceTrackID == nil || *track.Source.SourceTrackID != track.ID || track.Source.RemoteSourceID != nil {
+	if track.Source.TrackID == nil || *track.Source.TrackID != track.ID || track.Source.SourceTrackID != nil || track.Source.RemoteSourceID != nil {
 		t.Fatal("missing stable local source reference")
 	}
 	if _, err = s.DB.ExecContext(ctx, "UPDATE tracks SET document=json_set(document,'$.displayName','changed') WHERE owner='admin'"); err != nil {

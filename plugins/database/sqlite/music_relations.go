@@ -110,7 +110,7 @@ func loadMusicRelations(ctx context.Context, tx *sql.Tx, owner string, items []m
 		manual  *string
 	}
 	groups := map[string]*group{}
-	err = musicRows(ctx, tx, prefix+`SELECT s.track_id,s.id,s.provider_instance_id,s.plugin_id,s.external_id,s.created_at,s.updated_at,t.asset_id,t.document,l.recording_id,d.source_id
+	err = musicRows(ctx, tx, prefix+`SELECT s.track_id,s.id,s.provider_instance_id,s.plugin_id,s.external_id,s.created_at,s.updated_at,t.asset_id,t.document,l.recording_id,coalesce(d.source_id,CASE WHEN s.single_manual_default=1 THEN s.id END)
  FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner
  LEFT JOIN recording_source_links l ON l.owner=s.owner AND l.source_id=s.id
  LEFT JOIN recording_default_sources d ON d.owner=l.owner AND d.recording_id=l.recording_id

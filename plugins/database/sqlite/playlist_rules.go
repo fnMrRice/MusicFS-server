@@ -33,6 +33,33 @@ func canonicalPlaylistBindings(in []playlists.PlaylistBinding) ([]playlists.Play
 	}
 	return out, nil
 }
+
+// 将输入中的库内来源解析为曲目。绑定与出处的编号继续用于排序和独立隐藏。
+func playlistTrackBindings(ctx context.Context, tx *sql.Tx, owner string, bindings []playlists.PlaylistBinding) error {
+	for i := range bindings {
+		for j := range bindings[i].Entries {
+			ref := &bindings[i].Entries[j].Source
+			if ref.RemoteSourceID != nil {
+				track, err := playlistTrackRef(ctx, tx, owner, *ref)
+				if err != nil {
+					return err
+				}
+				if track.TrackID == nil {
+					return domain.Fail("NOT_FOUND", "Remote track is not in the library")
+				}
+				*ref = track
+			}
+			if ref.SourceTrackID != nil {
+				var id string
+				if err := tx.QueryRowContext(ctx, "SELECT track_id FROM music_sources WHERE owner=? AND id=?", owner, *ref.SourceTrackID).Scan(&id); err != nil {
+					return remoteNotFound(err)
+				}
+				*ref = playlists.SourceRef{TrackID: &id}
+			}
+		}
+	}
+	return nil
+}
 func assignPlaylistBindings(old, bindings []playlists.PlaylistBinding) error {
 	prior := map[string]playlists.PlaylistBinding{}
 	for _, b := range old {
@@ -58,8 +85,7 @@ func assignPlaylistBindings(old, bindings []playlists.PlaylistBinding) error {
 			e := &b.Entries[j]
 			if e.ID == "" {
 				e.ID = domain.NewID()
-			} else if previous, ok := entries[e.ID]; !ok || previous.Key() != e.Source.Key() &&
-				(previous.TrackID == nil || e.Source.TrackID == nil || *previous.TrackID != *e.Source.TrackID) {
+			} else if previous, ok := entries[e.ID]; !ok || previous.Key() != e.Source.Key() {
 				return domain.Fail("CONFLICT", "A playlist occurrence cannot change its original source")
 			}
 		}
@@ -144,6 +170,9 @@ func (s *Store) CreatePlaylist(ctx context.Context, owner string, r playlists.Cr
 		err = json.Unmarshal(m.prior, &result)
 		return result, err
 	}
+	if err = playlistTrackBindings(ctx, m.tx, owner, r.Bindings); err != nil {
+		return result, err
+	}
 	if err = assignPlaylistBindings(nil, r.Bindings); err != nil {
 		return result, err
 	}
@@ -192,6 +221,9 @@ func (s *Store) EditPlaylist(ctx context.Context, owner, id string, r playlists.
 	}
 	if result.RuleRevision != r.ExpectedRevision {
 		return result, domain.Fail("CONFLICT", "Playlist rules changed")
+	}
+	if err = playlistTrackBindings(ctx, m.tx, owner, r.Bindings); err != nil {
+		return result, err
 	}
 	if err = assignPlaylistBindings(result.Bindings, r.Bindings); err != nil {
 		return result, err

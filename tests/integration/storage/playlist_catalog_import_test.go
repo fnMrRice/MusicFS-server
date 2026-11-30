@@ -34,7 +34,7 @@ func TestPlaylistCatalogLinksMergeMembersOnceWithoutEcho(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				refs, err := store.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "b"}})
+				refs, err := store.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "b", Track: &online.Track{ExternalID: "b", Title: "b"}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -215,11 +215,16 @@ func TestPlaylistCatalogRecoveryAndAtomicFailure(t *testing.T) {
 	if _, err := s.CancelRemoteSync(ctx, "owner", p.JobID); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := s.EnsurePlaylistTrackSources(ctx, "owner", b.InstanceID, b.AccountID, []online.TrackLookup{{ExternalID: "first"}})
+	stored := playlists.RemoteSource{ID: domain.NewID(), RemoteRef: b.RemoteRef, PlaybackAvailability: "unsupported"}
+	stored.ExternalID = "first"
+	doc, err := json.Marshal(stored)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prior, err := playlists.Reconcile(playlists.Snapshot{}, remoteObservation(900, "first"), playlists.Snapshot{PlaylistID: p.ID, Revision: 1, BindingRevision: 1, ObservationID: "previous"}, map[string]playlists.RemoteSource{"first": sources[0]})
+	if _, err = s.DB.ExecContext(ctx, "INSERT INTO remote_sources VALUES(?,?,?,?,?,?)", stored.ID, "owner", b.InstanceID, b.AccountID, "first", doc); err != nil {
+		t.Fatal(err)
+	}
+	prior, err := playlists.Reconcile(playlists.Snapshot{}, remoteObservation(900, "first"), playlists.Snapshot{PlaylistID: p.ID, Revision: 1, BindingRevision: 1, ObservationID: "previous"}, map[string]playlists.RemoteSource{"first": stored})
 	if err != nil {
 		t.Fatal(err)
 	}

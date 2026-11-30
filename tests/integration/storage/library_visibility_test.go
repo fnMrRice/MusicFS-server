@@ -210,7 +210,7 @@ func TestCDAlbumTrackListSettingPreservesSourcesAndPersonalData(t *testing.T) {
 			t.Fatal("favorite was lost", favorites, err)
 		}
 		snapshot, err := s.RebuildPlaylist(t.Context(), "admin", list.ID, playlists.RebuildRequest{ExpectedRuleRevision: list.RuleRevision}, domain.NewID())
-		if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].Source.SourceTrackID == nil || *snapshot.Entries[0].Source.SourceTrackID != track.ID {
+		if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].Source.TrackID == nil || *snapshot.Entries[0].Source.TrackID != track.ID {
 			t.Fatal("playlist source was lost", snapshot, err)
 		}
 		stored, err := s.WorkPackage(t.Context(), "admin", p.WorkID, p.ID)
