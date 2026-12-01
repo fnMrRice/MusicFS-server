@@ -42,9 +42,10 @@ func TestNeteaseImportMatchesNewSourcesOnly(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	netease := onlinePlugin(online.Netease, managedOnlineFixture(t), instance)
 	netease.Args = []string{"catalog-match"}
+	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: directory}}
 	cfg.Plugins = []config.Plugin{
 		{PluginID: "musicfs.plugin.source.localfiles", Executable: build(t, "musicfs-plugin-local"), Enabled: true,
-			Instances: []config.Instance{{InstanceID: localID, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local", Path: directory}}}}}},
+			Instances: []config.Instance{{InstanceID: localID, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local", Path: "resource://local"}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: build(t, "musicfs-plugin-audio-ffmpeg"), Enabled: true,
 			Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 		netease,

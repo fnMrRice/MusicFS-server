@@ -45,7 +45,7 @@ Server 提供插件/实例状态查询、开关与设置管理，要求登录令
 
 `GET /admin/plugins` 的每个插件项必须包含有效 `version`。七种普通随包插件从 [sdk/bundledplugin/releases.go](../../sdk/bundledplugin/releases.go) 读取与 Worker 同源的发行声明；没有实例或尚无有效握手版本时仍返回声明，包括未启动、待配置、已禁用和启动失败的情况。成功握手的有效版本优先，不使用 Server 版本、实例修订或空字符串填充。未知插件 ID 仍由配置及管理层拒绝。版本可展示不等于 Worker 已就绪，客户端仍须读取实例运行状态；旧 Server 缺字段时的界面兼容提示不放宽当前 API 必填约束。
 
-本地音乐 `displayCount` 由宿主统计有效授权根，单位为“个允许访问的目录”，待配置、已禁用或 Worker 未运行时仍展示。添加、编辑和移除音乐目录不改变已确定的授权范围；Worker 不接收未添加路径。目录配置 GET 在 `roots[].importDefaults` 返回各目录的有效值。PUT 可在 `musicRoots[]` 内保存对应目录的覆盖，不改变其他目录。客户端把插件管理中的权限数量与音乐源中的已添加列表分开呈现，字段与继承规则见[目录管理](plugin-configuration.md)。
+本地音乐的 `displayCount` 统计已选的音乐目录，单位为“个音乐目录”。管理员可在资源获取插件详情查看该协议的位置引用，服务端通过 `builtin.locationIds` 提供 ID。目录配置 GET 在 `roots[].importDefaults` 返回各扫描目录的有效值，PUT 可在 `musicRoots[]` 中保存目录设置。[目录管理](plugin-configuration.md)
 
 插件列表展示本曲库的全部实例。在线实例可显示已验证的平台账号名称。
 

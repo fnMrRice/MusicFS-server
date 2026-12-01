@@ -96,21 +96,21 @@ func TestDisplayCountRequiresCompleteConsistentPluginData(t *testing.T) {
 
 func TestDisplayCountIncludesSharedLocalSource(t *testing.T) {
 	const id = "3bdd4699-d687-43f4-a96f-1ff50d5b2cce"
-	manager, err := plugincontrol.New(context.Background(), config.Config{Plugins: []config.Plugin{{
-		PluginID: "musicfs.plugin.source.localfiles", Instances: []config.Instance{{InstanceID: id, Permissions: &config.Permissions{ReadDirectories: []string{"first", "second"}}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "selected", Name: "Selected", Path: "first"}}}}},
+	manager, err := plugincontrol.New(context.Background(), config.Config{ResourceLocations: config.ResourceLocations{{ID: "first", Protocol: "file", Root: t.TempDir()}, {ID: "second", Protocol: "file", Root: t.TempDir()}}, Plugins: []config.Plugin{{
+		PluginID: "musicfs.plugin.source.localfiles", Instances: []config.Instance{{InstanceID: id, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "selected", Name: "Selected", Path: "resource://first"}}}}},
 	}}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer manager.Close()
 	if err := manager.Register(id, plugincontrol.Hooks{DisplayCount: func() *plugindisplay.Count {
-		t.Fatal("permission summary queried worker selected-root statistics")
+		t.Fatal("directory summary queried worker state")
 		return nil
 	}}, false); err != nil {
 		t.Fatal(err)
 	}
 	count := manager.SnapshotFor(context.Background()).Items[0].DisplayCount
-	if count == nil || count.Value != 2 || count.Unit != "allowed directories" || count.LocalizedUnits["zh-Hans"] != "个允许访问的目录" {
+	if count == nil || count.Value != 1 || count.Unit != "music directories" || count.LocalizedUnits["zh-Hans"] != "个音乐目录" {
 		t.Fatal("shared plugin count was incorrectly filtered", count)
 	}
 }

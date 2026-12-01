@@ -34,14 +34,14 @@ func TestSMBResourceScanAndPlayback(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = []resource.Location{smbfixture.Start(t, share)}
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{
-		InstanceID: instance, Enabled: true, Permissions: &config.Permissions{ReadDirectories: []string{allowed}},
+		InstanceID: instance, Enabled: true,
 	}}}}
 	disableLocalLyricsImport(&cfg)
 	stop := startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base)
 	defer stop()
 	c := login(t, base, cfg.AccessToken)
 	prefix := "/api/v1/admin/plugin-instances/" + instance
-	code, raw, _ := c.request(t, "GET", prefix+"/directories?path="+url.QueryEscape("resource://test"), nil, "")
+	code, raw, _ := c.request(t, "GET", prefix+"/directories?path="+url.QueryEscape("resource://unconfigured"), nil, "")
 	if code != 403 {
 		t.Fatalf("unauthorized NAS root: %d %s", code, raw)
 	}

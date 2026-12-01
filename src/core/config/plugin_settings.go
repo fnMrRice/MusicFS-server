@@ -14,7 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 )
 
-// LocalSettings is runtime configuration, never deployment authority.
+// LocalSettings 保存来源选择的扫描设置。
 type LocalSettings struct {
 	Name           string                       `json:"name"`
 	MusicRoots     []MusicRoot                  `json:"musicRoots"`
@@ -30,23 +30,17 @@ func localSettings(i Instance) LocalSettings {
 	return LocalSettings{i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults}
 }
 
-// AllowedDirectories returns the deployment ceiling. Legacy roots provide a
-// restricted compatibility ceiling for configurations not loaded from YAML.
-// The loader supplies home Music and saved discovery defaults when permissions
-// are omitted; explicit permissions always replace those defaults.
+// AllowedDirectories 返回可浏览的边界。本地音乐使用资源位置，其他目录来源还可使用实例授权。
 func AllowedDirectories(i Instance) []string {
 	if i.Permissions != nil {
+		if i.resourceLocationsOnly {
+			return []string{}
+		}
 		return append([]string{}, i.Permissions.ReadDirectories...)
 	}
 	paths := []string{}
-	if i.resourceLocations != nil {
-		for _, location := range i.resourceLocations {
-			paths = append(paths, resourcePrefix+location.ID)
-		}
-		return paths
-	}
-	for _, r := range i.Config.MusicRoots {
-		paths = append(paths, r.Path)
+	for _, location := range i.resourceLocations {
+		paths = append(paths, resourcePrefix+location.ID)
 	}
 	return paths
 }
@@ -61,7 +55,7 @@ func directoryWithin(parent, child string) bool {
 }
 
 func RootBoundary(i Instance, path string) (string, error) {
-	if IsResourcePath(path) || i.resourceLocations != nil {
+	if IsResourcePath(path) || i.usesResourceLocations() {
 		boundary, _, err := DirectoryBoundary(i, path)
 		return boundary, err
 	}
@@ -101,8 +95,6 @@ func loadPluginSettings(ctx context.Context, doc *Document) error {
 			if err := json.Unmarshal(v.Value, &settings); err != nil {
 				return fmt.Errorf("invalid stored plugin configuration")
 			}
-			// Freeze the YAML ceiling before overlaying persisted roots.
-			i.Permissions = &Permissions{ReadDirectories: AllowedDirectories(*i)}
 			i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults = settings.Name, settings.MusicRoots, settings.Watch, settings.ImportDefaults
 			i.PendingConfiguration = len(i.Config.MusicRoots) == 0
 			// Revocation takes effect on restart without deleting stored settings.
@@ -128,7 +120,6 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 				continue
 			}
 			s := change.Settings
-			i.Permissions = &Permissions{ReadDirectories: AllowedDirectories(*i)}
 			if s.FFmpegPath != nil || s.FFprobePath != nil {
 				return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Invalid local provider settings")
 			}
@@ -159,7 +150,7 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 						if input.Path == nil {
 							r.Path = old.Path
 						}
-						if directoryIdentity(r.Path) != directoryIdentity(old.Path) {
+						if i.directoryIdentity(r.Path) != i.directoryIdentity(old.Path) {
 							return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Existing root IDs cannot change directories")
 						}
 					}
@@ -176,7 +167,7 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 						}
 						root.Close()
 					}
-					identity := directoryIdentity(r.Path)
+					identity := i.directoryIdentity(r.Path)
 					if selectedPaths[identity] {
 						return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Music directory is already selected")
 					}

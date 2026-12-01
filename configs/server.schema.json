@@ -180,6 +180,7 @@
     "InstanceID": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "not": {"const": "00000000-0000-0000-0000-000000000000"}},
     "Path": {"type": "string", "not": {"pattern": "\u0000"}},
     "NonemptyPath": {"$ref": "#/$defs/Path", "minLength": 1},
+    "ResourcePath": {"type":"string","maxLength":4096,"pattern":"^resource://[A-Za-z0-9_-]{1,128}(/[^/:\\\\\u0000-\u001F\u007F-\u009F]+)*$","not":{"pattern":"/\\.\\.?(/|$)"},"description":"服务端资源位置及其中的相对子目录。"},
     "Enabled": {"type": "object", "required": ["enabled"], "properties": {"enabled": {"const": true}}},
     "BundledPlugin": {"required": ["args"], "properties": {"args": {"type": "array", "prefixItems": [{"const": "--plugin"}], "minItems": 2}}},
     "Plugin": {"type":"object","additionalProperties":false,"required":["pluginId"],"properties":{"pluginId":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},"executable":{"$ref":"#/$defs/Path"},"args":{"type":"array","maxItems":64,"items":{"type":"string","maxLength":4096,"pattern":"^[^\u0000]*$"}},"sha256":{"type":"string","pattern":"^(?:[a-fA-F0-9]{64})?$"},"enabled":{"type":"boolean","default":false},"instances":{"type":"array"},"execution":{"enum":["builtin","process"],"default":"builtin"}},"if":{"allOf":[{"$ref":"#/$defs/Enabled"},{"required":["execution"],"properties":{"execution":{"const":"process"}}}]},"then":{"required":["executable"],"properties":{"executable":{"$ref":"#/$defs/NonemptyPath"}}}},
@@ -238,7 +239,14 @@
         "pluginId": {"enum": ["musicfs.plugin.source.localfiles", "musicfs.plugin.content.cd_album"]},
         "instances": {"maxItems": 1, "items": {"allOf": [{"$ref": "#/$defs/Instance"}], "properties": {"config": {"$ref": "#/$defs/LocalSettings"}}}}
       },
-      "description": "permissions 限定可浏览和选择的目录范围；未选择 musicRoots 时处于待配置状态，可通过管理员目录接口选择授权根或子目录。"
+      "if": {"properties": {"pluginId": {"const": "musicfs.plugin.source.localfiles"}}},
+      "then": {"properties": {"instances": {"items": {
+        "properties": {
+          "permissions": false,
+          "config": {"properties": {"musicRoots": {"items": {"properties": {"path": {"$ref": "#/$defs/ResourcePath"}}}}}}
+        }
+      }}}},
+      "description": "本地音乐从 resourceLocations 中选择扫描目录。CD 抓轨来源可用实例 permissions 进一步限定范围。未选择 musicRoots 时处于待配置状态。"
     },
     "FFmpegPlugin": {"allOf":[{"$ref":"#/$defs/Plugin"}],"properties":{"pluginId":{"const":"musicfs.plugin.decoder.ffmpeg"},"instances":{"maxItems":1,"items":{"allOf":[{"$ref":"#/$defs/Instance"}],"properties":{"config":{"$ref":"#/$defs/FFmpegSettings"},"importDefaults":false}}}},"if":{"allOf":[{"$ref":"#/$defs/Enabled"},{"not":{"$ref":"#/$defs/BundledPlugin"}},{"required":["execution"],"properties":{"execution":{"const":"process"}}}]},"then":{"properties":{"instances":{"contains":{"$ref":"#/$defs/Enabled"},"minContains":0,"maxContains":1,"items":{"if":{"$ref":"#/$defs/Enabled"},"then":{"properties":{"config":{"required":["ffmpegPath","ffprobePath"],"properties":{"ffmpegPath":{"$ref":"#/$defs/NonemptyPath"},"ffprobePath":{"$ref":"#/$defs/NonemptyPath"}}}}}}}}}},
     "LocalScraperPlugin": {"allOf": [{"$ref": "#/$defs/Plugin"}], "properties": {"pluginId": {"const": "musicfs.scraper.local"}, "instances": {"items": {"allOf": [{"$ref": "#/$defs/Instance"}], "properties": {"config": {"type": "object", "additionalProperties": false}, "importDefaults": false}}, "maxItems": 16}}},

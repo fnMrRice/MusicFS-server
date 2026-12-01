@@ -134,6 +134,7 @@ func configurationManager(t *testing.T) (*plugincontrol.Manager, string) {
 listen: '127.0.0.1:8080'
 allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
+resourceLocations: [{id: music, protocol: file, root: ` + strconv.Quote(private) + `}]
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: './private-provider-worker'
@@ -146,7 +147,7 @@ plugins:
           musicRoots:
             - id: music
               name: Music
-              path: ` + strconv.Quote(private) + `
+              path: 'resource://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
     executable: './private-audio-worker'
     enabled: false

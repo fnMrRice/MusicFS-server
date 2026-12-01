@@ -83,8 +83,8 @@ func TestConfigurationReadLeavesLegacyPluginDatabaseUnchanged(t *testing.T) {
 	}
 	p := doc.Config.Plugins[0]
 	i := p.Instances[0]
-	if p.PluginID != "musicfs.plugin.source.localfiles" || i.InstanceID != instanceid.Canonical("local") || i.Name != settings.Name || !reflect.DeepEqual(i.Config.MusicRoots, settings.MusicRoots) || i.PendingConfiguration {
-		t.Fatalf("legacy settings or permissions were lost: %+v", i)
+	if p.PluginID != "musicfs.plugin.source.localfiles" || i.InstanceID != instanceid.Canonical("local") || i.Name != settings.Name || !reflect.DeepEqual(i.Config.MusicRoots, settings.MusicRoots) || !i.PendingConfiguration || len(config.AllowedDirectories(i)) != 0 {
+		t.Fatalf("legacy selections should be retained without granting access: %+v", i)
 	}
 	after, err := os.ReadFile(database)
 	if err != nil || !bytes.Equal(before, after) {

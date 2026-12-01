@@ -29,7 +29,7 @@ func TestConfiguredDriverOwnsConfigurationPreloadAndState(t *testing.T) {
 		verify(cfg, plugin, instance)
 		reads++
 		if key != plugindb.ConfigurationKey {
-			return pluginproto.StateValue{}, nil
+			t.Fatalf("local source preloaded unexpected state key %q", key)
 		}
 		value, _ := json.Marshal(config.LocalSettings{Name: "Registered state", MusicRoots: []config.MusicRoot{}})
 		return pluginproto.StateValue{Revision: 7, Value: value}, nil
@@ -58,7 +58,7 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reads < 2 || opens != 0 || doc.Config.Plugins[0].Instances[0].Name != "Registered state" {
+	if reads != 1 || opens != 0 || doc.Config.Plugins[0].Instances[0].Name != "Registered state" {
 		t.Fatal("configuration preload bypassed the registered read factory", reads, opens)
 	}
 	if _, err := os.Stat(config.PluginDatabasePath(doc.Config)); !os.IsNotExist(err) {

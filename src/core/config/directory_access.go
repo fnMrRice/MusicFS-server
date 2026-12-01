@@ -54,7 +54,7 @@ func ValidateDirectoryPath(path string) error {
 // DirectoryBoundary checks lexical authority without following untrusted links.
 // OpenAllowedDirectory performs the actual access through a restricted handle.
 func DirectoryBoundary(i Instance, path string) (string, string, error) {
-	if IsResourcePath(path) || i.resourceLocations != nil {
+	if IsResourcePath(path) || i.usesResourceLocations() {
 		return resourceBoundary(i, path)
 	}
 	if err := ValidateDirectoryPath(path); err != nil {
@@ -112,18 +112,24 @@ func OpenAllowedDirectory(i Instance, path string) (*os.Root, error) {
 func ConfiguredDirectoryIDs(i Instance) func(string) *string {
 	ids := map[string]string{}
 	for _, root := range i.Config.MusicRoots {
-		ids[directoryIdentity(root.Path)] = root.ID
+		ids[i.directoryIdentity(root.Path)] = root.ID
 	}
 	return func(path string) *string {
-		if id, ok := ids[directoryIdentity(path)]; ok {
+		if id, ok := ids[i.directoryIdentity(path)]; ok {
 			return &id
 		}
 		return nil
 	}
 }
 
-func directoryIdentity(path string) string {
+func (i Instance) directoryIdentity(path string) string {
 	if IsResourcePath(path) {
+		if runtime.GOOS == "windows" {
+			id, subdir, err := splitResourcePath(path)
+			if loc, ok := i.location(id); err == nil && ok && loc.Protocol == "file" && subdir != "." {
+				return resourcePrefix + id + "/" + strings.ToLower(subdir)
+			}
+		}
 		return path
 	}
 	path = canonicalPath(path)

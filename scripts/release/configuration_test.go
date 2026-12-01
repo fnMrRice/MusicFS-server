@@ -3,8 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
 
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
@@ -66,7 +64,7 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 					}
 				}
 			}
-			if !found || strings.Contains(string(raw), "../tests/testdata/audio") || strings.Contains(string(raw), "../music") {
+			if !found || len(supplied.ResourceLocations) != 0 {
 				t.Fatal("packaged local configuration is missing or contains a sample music directory")
 			}
 			doc, err := config.ParseDocument(raw, path, map[string]string{"ACCESS_TOKEN": "packaged-config-test-credential-only"})
@@ -81,8 +79,8 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 					if len(instance.Config.MusicRoots) != 0 || !instance.PendingConfiguration {
 						t.Fatal("fresh installation unexpectedly selected a music directory")
 					}
-					if got := config.AllowedDirectories(instance); !reflect.DeepEqual(got, []string{filepath.Join(home, "Music")}) {
-						t.Fatalf("packaged configuration did not use default Music access: %v", got)
+					if got := config.AllowedDirectories(instance); len(got) != 0 {
+						t.Fatalf("packaged configuration granted undeclared resource locations: %v", got)
 					}
 				}
 			}

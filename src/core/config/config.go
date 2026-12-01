@@ -38,6 +38,7 @@ type Instance struct {
 	defaultReadDirectories   bool
 	defaultDirectoryRevision int64
 	resourceLocations        []resource.Location
+	resourceLocationsOnly    bool
 }
 
 type Permissions struct {

@@ -93,6 +93,7 @@ func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.S
 			return nil, domain.Fail("INVALID_ARGUMENT", "Plugin release version is required")
 		}
 		for _, i := range p.Instances {
+			i = desired.BindDirectoryInstance(p.PluginID, i)
 			m.runtimes[i.InstanceID] = &runtime{plugin: p, instance: i, gate: NewGate(p.CanStart(i)), state: "disabled", generation: 1}
 		}
 	}

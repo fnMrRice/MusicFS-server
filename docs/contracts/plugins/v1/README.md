@@ -28,7 +28,7 @@
 
 在线来源的描述修订为 `online-resource-v5`。`provider.online.describe` 须返回与握手一致的身份，清单中启用的能力须与描述中 `supported=true` 的集合一致。必需的 `resources` 提供资源规则，可选的 `login` 描述登录方式；宿主检查规则和结果。[身份与名称](../../../plugins/plugin-identity.md) · [Go SDK](../../../plugins/plugin-sdk.md)
 
-可选展示统计为 `{value,unit,localizedUnits}`。`value` 的整数范围为 0–9007199254740991，单位及每项译名限 1–128 个 Unicode 字符，`localizedUnits` 必填且可为空。在线插件通过[账号响应](account.md)提供统计，管理查询使用缓存。本地音乐由宿主统计允许访问的目录数，包含零值；已添加的音乐目录另行保存。兼容接口 `plugin.displayCount` 仅接受当前选中根的 `{instanceId,rootIds}`。管理摘要不调用它，也不向 Worker 公开尚未选中的授权路径。
+可选展示统计为 `{value,unit,localizedUnits}`。`value` 的整数范围为 0–9007199254740991，单位及每项译名限 1–128 个 Unicode 字符，`localizedUnits` 必填且可为空。在线插件通过[账号响应](account.md)提供统计，管理查询使用缓存。宿主根据本地音乐已选择的扫描目录计算数量，初始值为零。Worker 的 `plugin.displayCount` 只接受当前选中根的 `{instanceId,rootIds}`。
 
 ## Local Files 配置与扫描
 
@@ -104,6 +104,6 @@ Schema 校验消息结构，运行时另行检查 nonce、端口、输入输出�
 
 ## 本地插件配置持久化
 
-Local Files 目录与导入/监听设置通过管理 API 持久化到 Server 的插件配置数据库；YAML 的实例 permissions.readDirectories 限定目录访问范围。宿主提供按实例隔离的 host.database.get/compareAndSet，受管目录设置仍经权限检查与排空重建。具体接口、旧配置兼容及客户端影响见[插件配置数据库与目录管理](../../../plugins/plugin-configuration.md)。
+Local Files 目录与导入/监听设置通过管理 API 持久化到 Server 的插件配置数据库。资源获取插件按顶层 `resourceLocations` 提供可读位置，Local Files 的音乐根只能引用其中的位置或子目录。宿主提供按实例隔离的 host.database.get/compareAndSet，受管目录设置仍经权限检查与排空重建。具体接口、旧配置兼容及客户端影响见[插件配置数据库与目录管理](../../../plugins/plugin-configuration.md)。
 
 宿主持久扫描计划 `ScanPlan` 支持可选 `rootOptions` 映射，键限本次所选根 ID，值为该根完整有效导入选项；优先级为插件默认、实例默认、目录覆盖、本次请求覆盖。目录覆盖包含递归、深度、隐藏项、`.nomedia`、排除规则和歌词导入。计划摘要绑定目录选项，扫描枚举、监听目录、发布清理及歌词触发均使用目标目录的有效值。省略映射的旧计划含义及摘要不变；Worker 仍接收现有按根 `ScanScope`，不增加物理路径或权限。新增计划须由更新后的宿主恢复，不能降级为忽略目录选项的旧宿主。任务响应以可选 `effectiveRootOptions` 公开这些目录选项，未列出的目录使用 `effectiveOptions`。

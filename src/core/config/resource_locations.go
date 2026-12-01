@@ -17,6 +17,7 @@ import (
 )
 
 const resourcePrefix = "resource://"
+const localFilesPluginID = "musicfs.plugin.source.localfiles"
 
 // 显式空表表示拒绝全部位置，序列化时必须与省略字段区分。
 type ResourceLocations []resource.Location
@@ -65,6 +66,20 @@ func (l ResourceLocations) MarshalYAML() (any, error) {
 
 func IsResourcePath(path string) bool { return strings.HasPrefix(path, resourcePrefix) }
 
+// BindDirectoryInstance 让管理器与运行时按同一份部署位置核对目录来源的扫描选择。
+func (c Config) BindDirectoryInstance(pluginID string, i Instance) Instance {
+	i.resourceLocations = c.ResourceLocations
+	i.resourceLocationsOnly = pluginID == localFilesPluginID
+	if i.resourceLocationsOnly && (i.Permissions != nil || len(i.Config.MusicRoots) == 0 || validateRootAuthority(i, i.Config.MusicRoots) != nil) {
+		i.PendingConfiguration = true
+	}
+	return i
+}
+
+func (i Instance) usesResourceLocations() bool {
+	return i.resourceLocationsOnly || i.resourceLocations != nil
+}
+
 func splitResourcePath(value string) (string, string, error) {
 	id, subdir, slash := strings.Cut(strings.TrimPrefix(value, resourcePrefix), "/")
 	if !IsResourcePath(value) || !validConfigID(id) || len(value) > 4096 || slash && (!resource.ValidPath(subdir) || subdir == ".") {
@@ -86,11 +101,14 @@ func (i Instance) location(id string) (resource.Location, bool) {
 }
 
 func resourceBoundary(i Instance, target string) (string, string, error) {
-	id, _, err := splitResourcePath(target)
+	id, subdir, err := splitResourcePath(target)
 	if err != nil {
 		return "", "", domain.Fail("ACCESS_DENIED", "A configured resource location is required")
 	}
 	if _, ok := i.location(id); ok {
+		if i.Permissions == nil {
+			return resourcePrefix + id, subdir, nil
+		}
 		boundary := ""
 		for _, allowed := range AllowedDirectories(i) {
 			if (target == allowed || strings.HasPrefix(target, allowed+"/")) && len(allowed) > len(boundary) {
@@ -210,6 +228,9 @@ func (c Config) validateLocations(writable []string) error {
 		for _, i := range p.Instances {
 			if i.Permissions == nil {
 				continue
+			}
+			if p.PluginID == localFilesPluginID {
+				return errors.New("Local Files uses resourceLocations for directory access")
 			}
 			for _, path := range i.Permissions.ReadDirectories {
 				if c.ResourceLocations != nil || IsResourcePath(path) {

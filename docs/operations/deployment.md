@@ -31,7 +31,7 @@ SQLite 是必需基础设施，`release.json` 标记 `required: true`；生成�
 
 本版官方 FFmpeg 实现为 `0.2.0`，Server 仍精确校验握手；内置代码随 Server 升级，显式外部模式须同步升级对应程序和固定摘要。四类新增算法及其他插件各自维护发行版本，不依赖 Server 版本号代替。
 
-配置示例自动改为 `../bin`，Windows 保留 `.exe`；内置插件默认自动发现，本地音乐默认没有选定的导入目录。允许访问的范围采用当前运行用户的 Music 目录及 Windows 首次探测结果，也可通过 `permissions.readDirectories` 显式覆盖；缺配置的插件显示待配置。复制为 `configs/server.yaml`，需要禁用时设置插件或实例 enabled: false，然后创建登录令牌并启动。实际导入目录启动后从 Web 管理页面选择，保存不会自动扫描：
+内置插件默认自动发现。将示例复制为 `configs/server.yaml`，在 `resourceLocations` 声明本地音乐可读取的位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 音乐源 → 本地音乐」中选择导入目录，保存后自动扫描。
 
 ```powershell
 $env:MUSICFS_ACCESS_TOKEN = (& ./bin/musicfs.exe token).Trim()

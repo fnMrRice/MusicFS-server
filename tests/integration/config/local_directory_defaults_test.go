@@ -16,18 +16,20 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 )
 
-func defaultDirectoriesDocument(t *testing.T, permissions string) (*config.Document, map[string]string) {
+const cdDirectorySource = "musicfs.plugin.content.cd_album"
+
+func directoryDocument(t *testing.T, pluginID, permissions string) (*config.Document, map[string]string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
 	path := filepath.Join(t.TempDir(), "server.yaml")
-	// 此夹具只启用被测的本地来源，其他目录来源的默认探测独立。
+	// 仅启用被测目录来源，使启动时的默认目录发现与其他插件隔离。
 	raw := `configVersion: 1
 allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
-  - pluginId: musicfs.plugin.source.localfiles
+  - pluginId: ` + pluginID + `
     executable: './local-worker'
     enabled: true
     instances:
@@ -47,7 +49,7 @@ plugins:
 }
 
 func TestDefaultMusicPermissionDoesNotCreateStateOrSelectRoots(t *testing.T) {
-	doc, _ := defaultDirectoriesDocument(t, "")
+	doc, _ := directoryDocument(t, cdDirectorySource, "")
 	i := doc.Config.Plugins[0].Instances[0]
 	if got := config.AllowedDirectories(i); !reflect.DeepEqual(got, []string{musicdirs.Default()}) {
 		t.Fatalf("unexpected default permissions: %v", got)
@@ -66,7 +68,7 @@ func TestDefaultMusicPermissionDoesNotCreateStateOrSelectRoots(t *testing.T) {
 func TestDirectoryDiscoveryPersistsOnceIncludingEmptyResults(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		t.Run(map[bool]string{false: "found", true: "empty"}[empty], func(t *testing.T) {
-			doc, overrides := defaultDirectoriesDocument(t, "")
+			doc, overrides := directoryDocument(t, cdDirectorySource, "")
 			music := filepath.Join(t.TempDir(), "NeteaseMusic")
 			calls := 0
 			c, err := config.InitializeLocalDirectories(context.Background(), doc.Config, func() []string {
@@ -118,7 +120,7 @@ func TestDirectoryDiscoveryPersistsOnceIncludingEmptyResults(t *testing.T) {
 func TestExplicitDirectoryPermissionsOverrideDefaultsAndDisableDiscovery(t *testing.T) {
 	for _, permissions := range []string{"[]", "['./manual']"} {
 		t.Run(permissions, func(t *testing.T) {
-			doc, _ := defaultDirectoriesDocument(t, "        permissions:\n          readDirectories: "+permissions+"\n")
+			doc, _ := directoryDocument(t, cdDirectorySource, "        permissions:\n          readDirectories: "+permissions+"\n")
 			before := config.AllowedDirectories(doc.Config.Plugins[0].Instances[0])
 			c, err := config.InitializeLocalDirectories(context.Background(), doc.Config, func() []string {
 				t.Fatal("explicit permissions triggered discovery")
@@ -135,12 +137,12 @@ func TestExplicitDirectoryPermissionsOverrideDefaultsAndDisableDiscovery(t *test
 }
 
 func TestSavedDefaultPermissionsDoNotOverrideRevocationOrEmptySettings(t *testing.T) {
-	doc, overrides := defaultDirectoriesDocument(t, "")
+	doc, overrides := directoryDocument(t, cdDirectorySource, "")
 	music := filepath.Join(t.TempDir(), "Music")
 	if _, err := config.InitializeLocalDirectories(context.Background(), doc.Config, func() []string { return []string{music} }); err != nil {
 		t.Fatal(err)
 	}
-	db, err := state.Open(context.Background(), config.PluginDatabasePath(doc.Config), "musicfs.plugin.source.localfiles", doc.Config.Plugins[0].Instances[0].InstanceID)
+	db, err := state.Open(context.Background(), config.PluginDatabasePath(doc.Config), doc.Config.Plugins[0].PluginID, doc.Config.Plugins[0].Instances[0].InstanceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,24 +170,33 @@ func TestSavedDefaultPermissionsDoNotOverrideRevocationOrEmptySettings(t *testin
 	}
 }
 
-func TestLegacyRootsRetainAuthorityAlongsideMusicDefault(t *testing.T) {
-	doc, overrides := defaultDirectoriesDocument(t, "")
-	raw := strings.Replace(string(doc.Raw), "        config: {}", "        config:\n          musicRoots:\n            - id: old\n              name: Existing\n              path: './legacy-music'", 1)
+func TestSelectedDirectoryDoesNotExtendDefaultPermissions(t *testing.T) {
+	doc, overrides := directoryDocument(t, cdDirectorySource, "")
+	raw := strings.Replace(string(doc.Raw), "        config: {}", "        config:\n          musicRoots:\n            - id: chosen\n              name: Selected\n              path: './outside'", 1)
 	parsed, err := config.ParseDocument([]byte(raw), doc.Path, overrides)
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := parsed.Config.Plugins[0].Instances[0]
-	want := []string{filepath.Join(filepath.Dir(doc.Path), "legacy-music"), musicdirs.Default()}
-	if !reflect.DeepEqual(config.AllowedDirectories(i), want) || len(i.Config.MusicRoots) != 1 {
-		t.Fatal("legacy root authority or selection changed")
+	if !reflect.DeepEqual(config.AllowedDirectories(i), []string{musicdirs.Default()}) || len(i.Config.MusicRoots) != 1 || !i.PendingConfiguration {
+		t.Fatalf("directory selection extended default permissions: %+v", i)
+	}
+	if _, err := config.BindDirectory(i, i.Config.MusicRoots[0].Path); err == nil {
+		t.Fatal("selected directory granted itself access")
+	}
+	source := config.Instance{Config: i.Config}
+	if len(config.AllowedDirectories(source)) != 0 {
+		t.Fatal("an instance without directory permissions inherited its selection")
+	}
+	if _, err := config.BindDirectory(source, source.Config.MusicRoots[0].Path); err == nil {
+		t.Fatal("a selection without directory permissions opened a directory")
 	}
 }
 
 func TestDisabledLocalInstancesDoNotDiscoverDirectories(t *testing.T) {
 	for _, disablePlugin := range []bool{false, true} {
 		t.Run(map[bool]string{false: "instance", true: "plugin"}[disablePlugin], func(t *testing.T) {
-			doc, _ := defaultDirectoriesDocument(t, "")
+			doc, _ := directoryDocument(t, cdDirectorySource, "")
 			if disablePlugin {
 				doc.Config.Plugins[0].Enabled = false
 			} else {

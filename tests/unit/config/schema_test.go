@@ -131,10 +131,10 @@ plugins:
         config: {}
 ` + permission
 		doc, err := parse(t, raw)
-		if err != nil {
-			t.Fatal(err)
+		if permission != "" && (err == nil || !strings.Contains(err.Error(), "resourceLocations")) {
+			t.Fatalf("expected a resource location configuration error: %v", err)
 		}
-		if !doc.Config.Plugins[0].Instances[0].PendingConfiguration {
+		if permission == "" && (err != nil || !doc.Config.Plugins[0].Instances[0].PendingConfiguration) {
 			t.Fatal("unselected local instance should remain pending")
 		}
 		var value any
@@ -142,8 +142,34 @@ plugins:
 			t.Fatal(err)
 		}
 		body, _ := json.Marshal(value)
-		if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, body)); err != nil {
-			t.Fatalf("pending local configuration rejected by editor schema: %v", err)
+		if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, body)); (err == nil) != (permission == "") {
+			t.Fatalf("unexpected schema validation for local source permissions %q: %v", permission, err)
 		}
+	}
+}
+
+func TestLocalMusicDeploymentRootSyntax(t *testing.T) {
+	schema := configurationSchema(t)
+	for path, valid := range map[string]bool{
+		"resource://music": true, "resource://music/现场 专辑": true,
+		"./music": false, "/srv/music": false, "resource://music/../outside": false, "resource://music/": false,
+	} {
+		t.Run(path, func(t *testing.T) {
+			raw := strings.Replace(minimalYAML+pluginYAML, "path: 'resource://music'", "path: '"+path+"'", 1)
+			if _, err := parse(t, raw); (err == nil) != valid {
+				t.Fatalf("unexpected loader validation: %v", err)
+			}
+			var value any
+			if err := yaml.Unmarshal([]byte(raw), &value); err != nil {
+				t.Fatal(err)
+			}
+			body, err := json.Marshal(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.Validate(testkit.DecodeJSON(t, body)); (err == nil) != valid {
+				t.Fatalf("unexpected schema validation: %v", err)
+			}
+		})
 	}
 }

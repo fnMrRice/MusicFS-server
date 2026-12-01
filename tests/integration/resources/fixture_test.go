@@ -70,14 +70,15 @@ func startServer(t *testing.T) fixture {
 		"configVersion": 1, "listen": address, "allowLoopbackHttp": true, "allowedOrigins": []string{f.base},
 		"dataRoot": filepath.Join(dir, "data"), "mediaRoot": f.media, "cacheRoot": f.cache,
 		"maxSessions": 8, "maxProcessing": 2, "maxCacheBytes": 128 << 20,
-		"hashing":        map[string]any{"auto": false, "maxConcurrent": 1, "bytesPerSecond": 4 << 20},
-		"fingerprinting": map[string]any{"enabled": true, "fpcalcPath": os.Getenv("MUSICFS_FPCALC"), "fpcalcSha256": fmt.Sprintf("%x", sha256.Sum256(fpbytes)), "maxConcurrent": 1, "timeoutSeconds": 30},
+		"resourceLocations": []any{map[string]any{"id": "local", "protocol": "file", "root": music}},
+		"hashing":           map[string]any{"auto": false, "maxConcurrent": 1, "bytesPerSecond": 4 << 20},
+		"fingerprinting":    map[string]any{"enabled": true, "fpcalcPath": os.Getenv("MUSICFS_FPCALC"), "fpcalcSha256": fmt.Sprintf("%x", sha256.Sum256(fpbytes)), "maxConcurrent": 1, "timeoutSeconds": 30},
 		"plugins": []any{
 			map[string]any{"pluginId": "musicfs.plugin.source.localfiles", "executable": provider, "enabled": true, "instances": []any{
-				map[string]any{"instanceId": "local", "role": "provider", "enabled": true, "config": map[string]any{"musicRoots": []any{map[string]any{"id": "local", "name": "Synthetic audio", "path": music}}}},
+				map[string]any{"instanceId": "b1548e96-3081-5c9c-8376-bf290e369d51", "enabled": true, "importDefaults": map[string]any{"importLyrics": false}, "config": map[string]any{"musicRoots": []any{map[string]any{"id": "local", "name": "Synthetic audio", "path": "resource://local"}}}},
 			}},
 			map[string]any{"pluginId": "musicfs.plugin.decoder.ffmpeg", "executable": audio, "enabled": true, "instances": []any{
-				map[string]any{"instanceId": "audio", "role": "audio", "enabled": true, "config": map[string]any{"ffmpegPath": os.Getenv("MUSICFS_FFMPEG"), "ffprobePath": os.Getenv("MUSICFS_FFPROBE")}},
+				map[string]any{"instanceId": "16b003e5-1bab-52bb-be10-0e83ec1c40ea", "enabled": true, "config": map[string]any{"ffmpegPath": os.Getenv("MUSICFS_FFMPEG"), "ffprobePath": os.Getenv("MUSICFS_FFPROBE")}},
 			}},
 		},
 	}

@@ -32,8 +32,9 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 		}
 	}
 	cfg, base := yamlServiceConfig(t)
+	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}, {ID: "replacement", Protocol: "file", Root: replacement}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: false, Permissions: &config.Permissions{ReadDirectories: []string{music, replacement}}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: music}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: false, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: false, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	cfg.WriteBack = config.WriteBackConfig{Enabled: true, MaxFileBytes: 8 << 30, Roots: []config.WriteBackRoot{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", RootID: "local", Fields: []string{"lyrics"}}}}
@@ -96,7 +97,7 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 		t.Fatal("restarted probe did not restore writeback availability")
 	}
 
-	change := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/configuration", map[string]any{"musicRoots": []config.MusicRoot{{ID: "local", Name: "Music", Path: music}, {ID: "replacement", Name: "Replacement music", Path: replacement}}})
+	change := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/configuration", map[string]any{"musicRoots": []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}, {ID: "replacement", Name: "Replacement music", Path: "resource://replacement"}}})
 	waitLibraryOperation(t, c, change.ID)
 	code, raw, _ = c.request(t, "GET", "/api/v1/provider-instances", nil, "")
 	var providers struct {

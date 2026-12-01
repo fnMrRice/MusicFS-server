@@ -74,7 +74,7 @@ export MUSICFS_ACCESS_TOKEN="$(./bin/musicfs token)"
 
 上述第一行生成登录令牌。已有令牌时，在环境变量 MUSICFS_ACCESS_TOKEN 中设置原值即可。启动前请将令牌保存在自己的密码管理器中，用于登录。
 
-默认地址为 <http://127.0.0.1:8080>，可通过[就绪检查](http://127.0.0.1:8080/api/v1/health/ready)确认服务状态。带 Web 的安装包可以直接在该地址登录，进入「设置 → 音乐源 → 本地音乐」添加音乐目录。需要格式探测和转码时，请安装并配置 FFmpeg 和 ffprobe。
+默认地址为 <http://127.0.0.1:8080>，可通过[就绪检查](http://127.0.0.1:8080/api/v1/health/ready)确认服务状态。要扫描本地音乐，先在 configs/server.yaml 的 resourceLocations 中声明可读位置并重启服务。带 Web 的安装包可以在该地址登录，进入「设置 → 音乐源 → 本地音乐」选择要扫描的位置或子目录。需要格式探测和转码时，请安装并配置 FFmpeg 和 ffprobe。
 
 [配置指南](https://github.com/fnMrRice/MusicFS-server/blob/main/docs/operations/configuration.md) · [备份与恢复](https://github.com/fnMrRice/MusicFS-server/blob/main/docs/operations/backup.md) · [许可证](LICENSE)
 

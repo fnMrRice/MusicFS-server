@@ -24,15 +24,14 @@ func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\npluginBundle: './plugins'\n"
-	raw += `plugins:
+	raw += `resourceLocations: [{id: music, protocol: file, root: './music'}]
+plugins:
   - pluginId: musicfs.plugin.source.localfiles
     enabled: true
     instances:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
         enabled: true
         name: Plugin instance
-        permissions:
-          readDirectories: ['./music']
         config: {}
 `
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
@@ -93,7 +92,8 @@ func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
 	if err := os.Mkdir(music, 0700); err != nil {
 		t.Fatal(err)
 	}
-	roots := []config.RootSettings{{ID: "music", Name: "Music", Path: &music}}
+	selected := "resource://music"
+	roots := []config.RootSettings{{ID: "music", Name: "Music", Path: &selected}}
 	_, err = m.Change(context.Background(), "admin", config.Change{ExpectedRevision: store.Snapshot().Revision, IdempotencyKey: "configure-bundled-local", PluginID: "musicfs.plugin.source.localfiles", InstanceID: localInstanceID, Settings: &config.InstanceSettings{MusicRoots: &roots}})
 	if err != nil {
 		t.Fatal(err)

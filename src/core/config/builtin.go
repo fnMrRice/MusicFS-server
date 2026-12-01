@@ -45,8 +45,9 @@ func discoverDefaultInstance(node *yaml.Node, name string, used map[string]bool)
 // 不改写磁盘配置，也不影响显式选择的外部存储后端。
 func (c *Config) NormalizeRuntime() {
 	for pi := range c.Plugins {
-		for ii := range c.Plugins[pi].Instances {
-			c.Plugins[pi].Instances[ii].resourceLocations = c.ResourceLocations
+		p := &c.Plugins[pi]
+		for ii := range p.Instances {
+			p.Instances[ii] = c.BindDirectoryInstance(p.PluginID, p.Instances[ii])
 		}
 	}
 	c.Logging = c.Logging.normalized(c.DataRoot)

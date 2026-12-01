@@ -68,14 +68,15 @@ func TestInternetResourceScanAndPlayback(t *testing.T) {
 func internetResourceWorkflow(t *testing.T, loc resource.Location, payload []byte) {
 	t.Helper()
 	const instance = "b1548e96-3081-5c9c-8376-bf290e369d51"
-	allowed, denied := "resource://remote/allowed", "resource://remote"
+	const denied = "resource://unconfigured"
+	allowed := "resource://remote/allowed"
 	if loc.Protocol == "http" {
-		allowed, denied = "resource://remote", "resource://unconfigured"
+		allowed = "resource://remote"
 	}
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{loc}
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{
-		InstanceID: instance, Enabled: true, Permissions: &config.Permissions{ReadDirectories: []string{allowed}},
+		InstanceID: instance, Enabled: true,
 	}}}}
 	disableLocalLyricsImport(&cfg)
 	stop := startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base)

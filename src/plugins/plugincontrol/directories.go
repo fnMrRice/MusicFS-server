@@ -69,6 +69,9 @@ func (m *Manager) ListEntries(ctx context.Context, id, path, cursor, kind string
 	if path == "" {
 		return allowedDirectoryPage(ctx, instance, scope, cursor, kind, page)
 	}
+	if err := config.ValidateDirectoryPath(path); err != nil {
+		return page, err
+	}
 	_, rel, err := config.DirectoryBoundary(instance, path)
 	if err != nil {
 		return page, err

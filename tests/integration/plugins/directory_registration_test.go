@@ -117,4 +117,17 @@ func TestRegisteredDirectoryProviderUsesHostConfigurationAndPackageAccess(t *tes
 	if _, err := manager.Directories(ctx, instance, t.TempDir(), ""); err == nil {
 		t.Fatal("custom provider bypassed directory grants")
 	}
+	desired.Plugins[0].Instances[0].Permissions = nil
+	ungranted, err := plugincontrol.New(ctx, desired, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ungranted.Close()
+	page, err = ungranted.Directories(ctx, instance, "", "")
+	if err != nil || len(page.Items) != 0 {
+		t.Fatal("selected roots granted directory access", page, err)
+	}
+	if _, err := ungranted.Directories(ctx, instance, root, ""); err == nil {
+		t.Fatal("selected root could still be browsed after removing its grant")
+	}
 }

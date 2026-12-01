@@ -17,11 +17,10 @@ func TestRootImportDefaultsPersistWithoutChangingOtherDirectories(t *testing.T) 
 	manager, allowed := configurationManager(t)
 	server, cookie := managementHTTP(t, manager)
 	path := "/admin/plugin-instances/" + localInstanceID + "/configuration"
-	child := filepath.Join(allowed, "Collection")
-	if err := os.MkdirAll(child, 0700); err != nil {
+	const child = "resource://music/Collection"
+	if err := os.MkdirAll(filepath.Join(allowed, "Collection"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	initialCount := manager.SnapshotFor(context.Background()).Items[0].DisplayCount.Value
 	options := func(recursive, hidden bool) map[string]any {
 		return map[string]any{"recursive": recursive, "maxDepth": 0, "importLyrics": false, "importArtwork": hidden, "excludePatterns": []string{}, "skipHidden": hidden, "respectNoMedia": false}
 	}
@@ -82,8 +81,8 @@ func TestRootImportDefaultsPersistWithoutChangingOtherDirectories(t *testing.T) 
 	if len(read().Roots) != 0 {
 		t.Fatal("removal kept configured roots")
 	}
-	if count := manager.SnapshotFor(context.Background()).Items[0].DisplayCount; count == nil || count.Value != initialCount {
-		t.Fatal("removing selected roots changed deployment permission count", count)
+	if count := manager.SnapshotFor(context.Background()).Items[0].DisplayCount; count == nil || count.Value != 0 {
+		t.Fatal("removing selected roots left a nonzero directory count", count)
 	}
 	save(5, []map[string]any{{"id": "inherited", "name": "Inherited", "path": child}}, 202)
 	inherited := read().Roots[0].ImportDefaults

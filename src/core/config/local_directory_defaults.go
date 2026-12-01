@@ -35,7 +35,7 @@ func InitializeLocalDirectories(ctx context.Context, c Config, discover func() [
 		}
 		for ii := range p.Instances {
 			i := &p.Instances[ii]
-			if !i.Enabled || c.ResourceLocations != nil || i.Permissions != nil && !i.defaultReadDirectories {
+			if !i.Enabled || i.usesResourceLocations() || i.Permissions != nil && !i.defaultReadDirectories {
 				continue
 			}
 			db, err := plugindb.OpenBackend(ctx, PluginDatabaseBackend(c), PluginDatabasePath(c), p.PluginID, i.InstanceID)
@@ -80,7 +80,7 @@ func loadLocalDirectoryDefaults(ctx context.Context, c *Config) error {
 		}
 		for ii := range p.Instances {
 			i := &p.Instances[ii]
-			if i.Permissions != nil || c.ResourceLocations != nil {
+			if i.Permissions != nil || i.usesResourceLocations() {
 				continue
 			}
 			v, err := plugindb.ReadBackend(ctx, PluginDatabaseBackend(*c), PluginDatabasePath(*c), p.PluginID, i.InstanceID, defaultDirectoriesKey)
@@ -107,7 +107,7 @@ func applyLocalDirectoryDefaults(i *Instance, v pluginproto.StateValue) error {
 			}
 		}
 	}
-	paths := AllowedDirectories(*i)
+	paths := []string{}
 	seen := map[string]bool{}
 	key := func(path string) string {
 		path = canonicalPath(path)
@@ -115,9 +115,6 @@ func applyLocalDirectoryDefaults(i *Instance, v pluginproto.StateValue) error {
 			path = strings.ToLower(path)
 		}
 		return path
-	}
-	for _, path := range paths {
-		seen[key(path)] = true
 	}
 	for _, path := range append([]string{musicdirs.Default()}, saved.ReadDirectories...) {
 		if path != "" && len(paths) < 256 && !seen[key(path)] {

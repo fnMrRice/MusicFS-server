@@ -134,7 +134,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		}
 		for ii := range c.Plugins[pi].Instances {
 			i := &c.Plugins[pi].Instances[ii]
-			if (i.Permissions != nil || c.ResourceLocations != nil) && (len(i.Config.MusicRoots) == 0 || validateRootAuthority(*i, i.Config.MusicRoots) != nil) {
+			if (i.Permissions != nil || i.usesResourceLocations()) && (len(i.Config.MusicRoots) == 0 || validateRootAuthority(*i, i.Config.MusicRoots) != nil) {
 				i.PendingConfiguration = true
 			}
 		}

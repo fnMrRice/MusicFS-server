@@ -14,11 +14,11 @@ import (
 func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 	cfg := serverConfig(t)
 	music := t.TempDir()
+	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
 	for _, id := range []string{"musicfs.plugin.source.localfiles", "musicfs.plugin.content.cd_album", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili"} {
 		instance := config.Instance{InstanceID: uuid.NewString(), Enabled: true}
 		if id == "musicfs.plugin.source.localfiles" || id == "musicfs.plugin.content.cd_album" {
-			instance.Permissions = &config.Permissions{ReadDirectories: []string{music}}
-			instance.Config.MusicRoots = []config.MusicRoot{{ID: "music", Name: "Music", Path: music}}
+			instance.Config.MusicRoots = []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}
 		}
 		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: id, Enabled: true, Executable: filepath.Join(t.TempDir(), "must-not-exist.exe"), Instances: []config.Instance{instance}})
 	}

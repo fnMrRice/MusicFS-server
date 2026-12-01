@@ -108,8 +108,8 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 			for j := range p.Instances {
 				p.Instances[j].Enabled = true
 				if p.PluginID == "musicfs.plugin.source.localfiles" {
-					p.Instances[j].Permissions = &config.Permissions{ReadDirectories: []string{music}}
-					p.Instances[j].Config.MusicRoots = []config.MusicRoot{{ID: "local", Name: "Installation fixtures", Path: music}}
+					cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
+					p.Instances[j].Config.MusicRoots = []config.MusicRoot{{ID: "local", Name: "Installation fixtures", Path: "resource://local"}}
 				}
 			}
 		case "musicfs.plugin.decoder.ffmpeg":

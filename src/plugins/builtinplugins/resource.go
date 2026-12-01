@@ -18,9 +18,6 @@ func init() {
 		d := p.Descriptor()
 		identity := &pluginproto.PluginIdentity{ID: d.ID, Name: d.Name, LocalizedNames: map[string]string{"zh-Hans": d.Name}, Features: []string{resource.Feature}}
 		configured := func(c config.Config) bool {
-			if c.ResourceLocations == nil && slices.Contains(d.Protocols, "file") {
-				return true
-			}
 			if slices.ContainsFunc(c.ResourceLocations, func(loc resource.Location) bool {
 				return slices.Contains(d.Protocols, loc.Protocol)
 			}) {

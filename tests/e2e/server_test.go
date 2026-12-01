@@ -107,8 +107,9 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	l.Close()
 	base := "http://" + address
 	cfg := config.Config{ConfigVersion: 1, Listen: address, DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), AccessToken: domain.NewID(), AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 64 << 20,
-		Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
-		Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: pluginPath, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: music}}}}}}}}
+		Hashing:           config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
+		ResourceLocations: config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}},
+		Plugins:           []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: pluginPath, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: "resource://local"}}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	configPath := writeYAMLConfiguration(t, cfg)
 	start := func() func() {

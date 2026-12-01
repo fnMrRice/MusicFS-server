@@ -47,8 +47,9 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	const instance = "b1548e96-3081-5c9c-8376-bf290e369d51"
 	cfg.Storage = config.StorageConfig{Execution: "process", Backend: "plugin", Executable: storageWorker, SHA256: hashFile(storageWorker)}
+	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: music}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: decoder, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)

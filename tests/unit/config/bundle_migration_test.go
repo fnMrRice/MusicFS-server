@@ -21,7 +21,8 @@ func discoveredPlugin(t *testing.T, doc *config.Document, id string) config.Plug
 }
 
 func TestBundledOnlineSelectionPreservesUserSettings(t *testing.T) {
-	doc := bundledDocument(t, `plugins:
+	doc := bundledDocument(t, `resourceLocations: [{id: music, protocol: file, root: './allowed'}]
+plugins:
   - pluginId: musicfs.plugin.source.netease
     execution: process
     executable: './musicfs-plugins'
@@ -37,7 +38,6 @@ func TestBundledOnlineSelectionPreservesUserSettings(t *testing.T) {
     instances:
       - instanceId: custom-local
         enabled: false
-        permissions: {readDirectories: ['./allowed']}
         config: {}
 `)
 	online := discoveredPlugin(t, doc, "musicfs.plugin.source.netease")
@@ -50,10 +50,10 @@ func TestBundledOnlineSelectionPreservesUserSettings(t *testing.T) {
 		t.Fatalf("migration changed user settings: %+v", online)
 	}
 	local := discoveredPlugin(t, doc, "musicfs.plugin.source.localfiles")
-	if local.Enabled || local.Instances[0].Enabled || local.Instances[0].Permissions == nil ||
-		len(local.Instances[0].Permissions.ReadDirectories) != 1 ||
-		filepath.Base(local.Instances[0].Permissions.ReadDirectories[0]) != "allowed" {
-		t.Fatalf("migration changed local permissions: %+v", local)
+	locations := config.AllowedDirectories(local.Instances[0])
+	if local.Enabled || local.Instances[0].Enabled || local.Instances[0].Permissions != nil ||
+		len(locations) != 1 || locations[0] != "resource://music" {
+		t.Fatalf("migration changed local resource locations: %+v", local)
 	}
 }
 

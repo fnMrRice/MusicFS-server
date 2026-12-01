@@ -89,7 +89,7 @@ func scan(t *testing.T, c *client) []library.Track {
 	var accepted struct {
 		ID string `json:"jobId"`
 	}
-	check(t, c.request("POST", "/provider-instances/local/scan-jobs", map[string]any{
+	check(t, c.request("POST", "/provider-instances/"+p.ID+"/scan-jobs", map[string]any{
 		"mode": "full", "schemaRevision": p.Configuration.SchemaRevision, "rootIds": []string{"local"}, "options": map[string]any{},
 	}, "resource-scan", &accepted))
 	for deadline := time.Now().Add(60 * time.Second); ; {

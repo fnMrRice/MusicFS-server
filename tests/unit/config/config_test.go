@@ -16,7 +16,8 @@ import (
 )
 
 const minimalYAML = "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\n"
-const pluginYAML = `plugins:
+const pluginYAML = `resourceLocations: [{id: music, protocol: file, root: '../中文 音乐'}]
+plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: '../workers/local files'
     enabled: true
@@ -29,7 +30,7 @@ const pluginYAML = `plugins:
           musicRoots:
             - id: root
               name: 中文音乐
-              path: '../中文 音乐'
+              path: 'resource://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
     executable: '../workers/audio'
     enabled: true
@@ -78,7 +79,7 @@ func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	if c.Listen != "127.0.0.1:8000" || c.DataRoot != filepath.Join(dir, "environment-data") || c.MediaRoot != filepath.Join(dir, "cli-media") || c.WebRoot != filepath.Join(dir, "..", "网页") {
 		t.Fatal("precedence or path resolution failed")
 	}
-	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != filepath.Join(dir, "..", "中文 音乐") || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
+	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.ResourceLocations[0].Root != filepath.Join(dir, "..", "中文 音乐") || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != "resource://music" || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
 		t.Fatal("plugin configuration changed through environment or path resolution")
 	}
 	if c.Plugins[0].Instances[0].Name != "" {
@@ -146,7 +147,7 @@ func TestDisabledPluginsAndSingleLocalInstance(t *testing.T) {
           musicRoots:
             - id: root
               name: Other
-              path: ../other-music
+              path: resource://music/other
   - pluginId: musicfs.plugin.decoder.ffmpeg`, 1)
 	if _, err := parse(t, multi); err == nil {
 		t.Fatal("multiple local music instances were accepted")

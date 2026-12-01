@@ -65,6 +65,12 @@ func mappingShape(fields map[string]fieldShape, required ...string) fieldShape {
 }
 
 func validateShape(node *yaml.Node, shape fieldShape, path string) error {
+	if shape.tag == "resourcePath" {
+		if _, _, err := splitResourcePath(node.Value); node.Tag != "!!str" || err != nil {
+			return nodeError(node, path, "expected resource://location or resource://location/subdirectory")
+		}
+		return nil
+	}
 	if shape.tag == "number" {
 		if node.Tag != "!!int" && node.Tag != "!!float" {
 			return nodeError(node, path, "expected a finite number")
@@ -190,7 +196,6 @@ func validateDocumentShape(root *yaml.Node) error {
 	if plugins == nil {
 		return nil
 	}
-	musicRoot := mappingShape(map[string]fieldShape{"id": stringShape, "name": stringShape, "path": stringShape, "importDefaults": importDefaultsShape()}, "id", "name", "path")
 	for _, plugin := range plugins.Content {
 		id := yamlField(plugin, "pluginId")
 		var settings fieldShape
@@ -199,6 +204,11 @@ func validateDocumentShape(root *yaml.Node) error {
 		}
 		switch {
 		case pluginconfig.SupportsDirectories(id.Value):
+			pathShape := stringShape
+			if id.Value == localFilesPluginID {
+				pathShape = fieldShape{tag: "resourcePath"}
+			}
+			musicRoot := mappingShape(map[string]fieldShape{"id": stringShape, "name": stringShape, "path": pathShape, "importDefaults": importDefaultsShape()}, "id", "name", "path")
 			settings = mappingShape(map[string]fieldShape{"musicRoots": sequenceShape(musicRoot), "watch": watchShape()})
 		case pluginconfig.NeedsAudioTools(id.Value):
 			settings = mappingShape(map[string]fieldShape{"ffmpegPath": stringShape, "ffprobePath": stringShape})

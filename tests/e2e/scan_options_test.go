@@ -86,7 +86,8 @@ func TestYAMLPluginImportOptionsHTTPAndScopedLibrary(t *testing.T) {
 	}
 	disabled := false
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Safe display name", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{Recursive: &disabled, ImportLyrics: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "第一目录", Path: first}, {ID: "two", Name: "第二目录", Path: second}}}}}}}
+	cfg.ResourceLocations = config.ResourceLocations{{ID: "one", Protocol: "file", Root: first}, {ID: "two", Protocol: "file", Root: second}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Safe display name", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{Recursive: &disabled, ImportLyrics: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "第一目录", Path: "resource://one"}, {ID: "two", Name: "第二目录", Path: "resource://two"}}}}}}}
 	startNCMServer(t, cfg, base)
 	c := login(t, base, cfg.AccessToken)
 	request := providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51")

@@ -16,10 +16,10 @@ import (
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
-func directoryManager(t *testing.T, paths []string) *plugincontrol.Manager {
+func directoryManager(t *testing.T, locations config.ResourceLocations) *plugincontrol.Manager {
 	t.Helper()
-	i := config.Instance{InstanceID: localInstanceID, Name: "Local", Enabled: true, PendingConfiguration: true, Permissions: &config.Permissions{ReadDirectories: paths}}
-	m, err := plugincontrol.New(context.Background(), config.Config{Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{i}}}}, nil, nil)
+	i := config.Instance{InstanceID: localInstanceID, Name: "Local", Enabled: true, PendingConfiguration: true}
+	m, err := plugincontrol.New(context.Background(), config.Config{ResourceLocations: locations, Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{i}}}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,16 +28,15 @@ func directoryManager(t *testing.T, paths []string) *plugincontrol.Manager {
 }
 
 func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
-	music := t.TempDir()
-	missing := filepath.Join(t.TempDir(), "missing")
-	child := filepath.Join(music, "Collection")
-	if err := os.Mkdir(child, 0700); err != nil {
+	const music, missing, child = "resource://music", "resource://missing", "resource://music/Collection"
+	disk := t.TempDir()
+	if err := os.Mkdir(filepath.Join(disk, "Collection"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(music, "private-song.wav"), []byte("private"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(disk, "private-song.wav"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m := directoryManager(t, []string{music, missing})
+	m := directoryManager(t, config.ResourceLocations{{ID: "music", Protocol: "file", Root: disk}, {ID: "missing", Protocol: "file", Root: filepath.Join(t.TempDir(), "missing")}})
 	server, cookie := managementHTTP(t, m)
 	const route = "/admin/plugin-instances/" + localInstanceID + "/directories"
 	requireHTTP(t, managementRequest(server, nil, "GET", route, "", "", ""), 401, "AUTH_REQUIRED")
@@ -79,7 +78,7 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	for _, query := range []string{"?unknown=1", "?path=", "?cursor=", "?path=a&path=b", "?cursor=a&cursor=b", "?path=%GG", "?path=relative", "?path=" + url.QueryEscape(music+string(filepath.Separator)+".."), "?cursor=forged", "?cursor=" + strings.Repeat("x", 257), "?path=" + url.QueryEscape(music+"\x00")} {
 		requireHTTP(t, managementRequest(server, cookie, "GET", route+query, "", "", ""), 400, "INVALID_ARGUMENT")
 	}
-	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(filepath.Dir(music)), "", "", ""), 403, "ACCESS_DENIED")
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(disk), "", "", ""), 403, "ACCESS_DENIED")
 	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(missing), "", "", ""), 503, "SOURCE_UNAVAILABLE")
 	if runtime.GOOS == "windows" {
 		for _, path := range []string{`\\?\C:\Music`, `\\.\C:\Music`, `C:Music`, music + `\CON`, music + `\name.`, music + `\name `, music + `\name:stream`, music + `\*.wav`} {
@@ -90,11 +89,10 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	if err != nil || len(projection.Roots) != 0 {
 		t.Fatal("browsing changed selected roots", err)
 	}
-	link := filepath.Join(music, "escape")
-	if err := os.Symlink(t.TempDir(), link); err != nil {
+	if err := os.Symlink(t.TempDir(), filepath.Join(disk, "escape")); err != nil {
 		t.Skipf("directory symlink creation unavailable: %v", err)
 	}
-	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(link), "", "", ""), 503, "SOURCE_UNAVAILABLE")
+	requireHTTP(t, managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(music+"/escape"), "", "", ""), 503, "SOURCE_UNAVAILABLE")
 }
 
 func TestDirectoryPaginationAndCursorScope(t *testing.T) {
@@ -104,14 +102,14 @@ func TestDirectoryPaginationAndCursorScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m := directoryManager(t, []string{music})
+	m := directoryManager(t, config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}})
 	seen := map[string]bool{}
 	cursor := ""
 	for pages := 0; ; pages++ {
 		if pages > 5 {
 			t.Fatal("pagination did not finish")
 		}
-		page, err := m.Directories(context.Background(), localInstanceID, music, cursor)
+		page, err := m.Directories(context.Background(), localInstanceID, "resource://music", cursor)
 		if err != nil || len(page.Items) > 100 {
 			t.Fatalf("invalid directory page: %+v %v", page, err)
 		}
@@ -134,14 +132,14 @@ func TestDirectoryPaginationAndCursorScope(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(music, "added"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, err = m.Directories(context.Background(), localInstanceID, music, cursor)
+	_, err = m.Directories(context.Background(), localInstanceID, "resource://music", cursor)
 	code(t, err, "CURSOR_EXPIRED")
 }
 
 func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing.T) {
-	m, allowed := configurationManager(t)
-	selected := filepath.Join(allowed, "Collection")
-	if err := os.MkdirAll(selected, 0700); err != nil {
+	m, disk := configurationManager(t)
+	const allowed, selected = "resource://music", "resource://music/Collection"
+	if err := os.MkdirAll(filepath.Join(disk, "Collection"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	server, cookie := managementHTTP(t, m)
@@ -171,7 +169,7 @@ func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing
 	}
 	duplicate := selected
 	if runtime.GOOS == "windows" {
-		duplicate = strings.ToUpper(selected)
+		duplicate = allowed + "/collection"
 	}
 	body, _ = json.Marshal(map[string]any{"musicRoots": []config.MusicRoot{{ID: "collection", Name: "Collection", Path: selected}, {ID: "duplicate", Name: "Duplicate", Path: duplicate}}})
 	w = managementRequest(server, cookie, "PUT", route, string(body), m.Snapshot().Revision, "duplicate-child")

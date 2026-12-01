@@ -7,6 +7,8 @@ tlsKey: '/etc/musicfs/tls/server.key'
 dataRoot: '/var/lib/musicfs/data'
 # 封面等媒体随部署 dataRoot 保存到其 media 子目录。
 cacheRoot: '/var/cache/musicfs'
+resourceLocations:
+  - {id: music, protocol: file, root: '/music'}
 # SQLite 内置插件运行于 Server 主进程。
 storage:
   backend: sqlite
@@ -19,7 +21,6 @@ plugins:
     instances:
       - instanceId: 'b1548e96-3081-5c9c-8376-bf290e369d51'
         enabled: true
-        permissions: {readDirectories: ['/music']}
         config: {}
   - pluginId: 'musicfs.plugin.content.cd_album'
     execution: builtin
@@ -27,7 +28,7 @@ plugins:
     instances:
       - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
         enabled: true
-        permissions: {readDirectories: ['/music']}
+        permissions: {readDirectories: ['resource://music']}
         config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
     execution: builtin

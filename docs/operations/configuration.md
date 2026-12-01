@@ -1,6 +1,6 @@
 # Server YAML 配置
 
-部署配置使用 YAML；Local Files 的目录、名称、扫描默认值和监听设置通过管理接口保存到 Server 数据库。YAML 可显式提供目录授权上限；未配置权限时使用 Server 用户 Music 目录和首次启动探测的默认授权，详见[插件配置数据库与目录管理](../plugins/plugin-configuration.md)。动态启用、配置重建与设置应用已提供管理 API；停用只保存开关，重启 Server 生效；Web 可浏览允许路径并选择音乐子目录，管理 CLI 尚未实现。
+部署 YAML 管理可读资源位置。本地音乐的扫描目录、名称和监听设置由管理接口保存到 Server 数据库。管理员可以在 Web 按位置选择要扫描的子目录。[插件配置数据库与目录管理](../plugins/plugin-configuration.md)
 
 启动见[运行说明](running.md)；正式[示例配置](../../configs/server.example.yaml)和[编辑器 Schema](../../configs/server.schema.json)随代码维护。HTTP JSON、JSON-RPC、JSON Schema 和媒体清单继续使用各自格式。
 
@@ -87,7 +87,7 @@
 
 官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
 
-顶层 `resourceLocations` 配置服务端可读位置，支持 `file`、`smb`、`nfs`、`ftp`、`webdav` 以及单文件 `http`、`https`。目录来源从中选择位置或子目录，实例的 `permissions.readDirectories` 可进一步缩小授权。显式空列表禁止目录访问。省略顶层位置时沿用本机目录授权及默认探测。[配置示例与文件列表](../plugins/plugin-configuration.md#部署授权)
+顶层 `resourceLocations` 配置服务端可读位置，支持 `file`、`smb`、`nfs`、`ftp`、`webdav` 以及单文件 `http`、`https`。本地音乐的授权完全来自这份清单，`musicRoots[].path` 使用 `resource://位置ID/子目录`。未配置位置时本地音乐没有目录访问权限。CD 专辑等其他目录来源可以在实例上通过 `permissions.readDirectories` 缩小范围。[配置示例与文件列表](../plugins/plugin-configuration.md#部署授权)
 
 ### 导入选项
 
@@ -114,7 +114,7 @@ Local Files当前声明 `schemaRevision=local-import-v7`，插件版本0.3.0。�
 
 每实例/请求最多32条、每条UTF-8最多256字节。规则是根相对路径、用 `/` 分隔且始终大小写敏感：`*` 匹配一层内任意字符，`?` 匹配一个Unicode字符，独立段 `**` 匹配零或多层。`*.tmp` 只匹配根本层，`**/*.tmp` 匹配任意深度，`**/cache` 匹配任意层名为cache的目录及整支内容。不支持绝对/盘符路径、反斜线、空/点路径段、字符类、花括号或否定；重复规则和null拒绝。实际排除/递归/根授权由宿主执行，不能由worker跳过后冒称完整扫描；详细说明与例子见[扫描范围](../library/scanning.md)。
 
-`importLyrics=true` 在成功扫描后创建独立歌词补齐任务，只处理该扫描实际观察到的来源及资产版本；全局自动补齐关闭也按此选项导入歌词。实例或目录默认开启时须配置本地 Scraper；仅装配本地来源且不需要刮削时应显式设置 `importLyrics:false`。依赖暂时禁用不使 YAML 失效，运行任务按来源明确报告不可用。扫描成功不等于歌词完成，见[补全说明](../metadata/metadata.md#导入歌词与自动补缺)。音频/NCM/Scraper 实例不接受 `importDefaults`。本地实例设置可通过管理接口保存到数据库并排空重建，不回写 YAML；Web 在本地音乐标题右侧提供「添加本地目录」，下方列出已添加目录并逐项编辑或删除。查找选项按目录保存，Web 在添加或编辑配置应用成功后自动扫描；直接调用配置 API 不触发扫描。插件管理摘要独立统计允许访问的根目录数量，详见[目录配置](../plugins/plugin-configuration.md)。
+`importLyrics=true` 在成功扫描后创建独立歌词补齐任务，只处理该扫描实际观察到的来源及资产版本；全局自动补齐关闭也按此选项导入歌词。实例或目录默认开启时须配置本地 Scraper；仅装配本地来源且不需要刮削时应显式设置 `importLyrics:false`。依赖暂时禁用不使 YAML 失效，运行任务按来源明确报告不可用。扫描成功不等于歌词完成，见[补全说明](../metadata/metadata.md#导入歌词与自动补缺)。音频/NCM/Scraper 实例不接受 `importDefaults`。本地实例设置可通过管理接口保存到数据库并排空重建，不回写 YAML；Web 在本地音乐标题右侧提供「添加本地目录」，下方列出已添加目录并逐项编辑或删除。查找选项按目录保存，Web 在添加或编辑配置应用成功后自动扫描；直接调用配置 API 不触发扫描。本地音乐的插件摘要显示已选择的音乐目录数，资源获取插件按协议显示部署位置。详见[目录配置](../plugins/plugin-configuration.md)。
 
 ### 自动补齐策略
 
@@ -179,9 +179,9 @@ plugins:
     enabled: false
 ```
 
-缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。外部模式缺失程序也保持待配置；内置模式不因旧插件路径缺失而不可用。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程；默认授权和探测本身不会使实例就绪。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
+缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。外部模式缺失程序也保持待配置；内置模式不因旧插件路径缺失而不可用。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
 
-内置发现及旧配置迁移只展开内存配置，不因读取而修改 YAML；首次默认音乐目录探测仍将结果保存在插件数据库。管理接口保存开关时保留展开后的身份、执行方式和开关，重启后仍尊重显式禁用。实例 UUID、平台账号状态及目录授权不因执行方式变化而重建或合并。未知插件 ID 仍不允许注册，接口与版本声明不构成第三方自动加载能力。
+内置发现及旧配置迁移只展开内存配置，不因读取而修改 YAML。管理接口保存开关时保留展开后的身份、执行方式和开关，重启后仍尊重显式禁用。实例 UUID、平台账号状态及目录授权不因执行方式变化而重建或合并。未知插件 ID 仍不允许注册，接口与版本声明不构成第三方自动加载能力。
 
 显式 `execution: process` 保留原文件选择、摘要核验与握手机制：`pluginBundle` 指向全量统一程序；在线独立入口缺失且未固定摘要时可按既有规则选择平台或在线统一入口。固定摘要不自动清除，更新文件须同步审核摘要。统一入口的 `--plugin <用途>` / `--plugin=<用途>` 必须和平台或角色匹配；参数不经 shell，最多 64 项、每项最多 4096 UTF-8 字节，不得含 NUL 或凭据。CD 专辑的外部抓轨入口使用 `--plugin cdrip`，四类内置算法由主进程运行。
 

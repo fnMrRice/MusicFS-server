@@ -134,7 +134,7 @@ func cloneConfig(c Config) Config {
 		c.Plugins[i].Instances = append([]Instance(nil), c.Plugins[i].Instances...)
 		for j := range c.Plugins[i].Instances {
 			instance := &c.Plugins[i].Instances[j]
-			instance.resourceLocations = c.ResourceLocations
+			*instance = c.BindDirectoryInstance(c.Plugins[i].PluginID, *instance)
 			if instance.Permissions != nil {
 				instance.Permissions = &Permissions{ReadDirectories: append([]string{}, instance.Permissions.ReadDirectories...)}
 			}
