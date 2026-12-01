@@ -13,6 +13,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
@@ -31,7 +32,7 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	c := login(t, base, cfg.AccessToken)
-	expectedItems := 13 + len(resourceplugins.Builtins()) + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
+	expectedItems := 12 + len(storage.Drivers()) + len(resourceplugins.Builtins()) + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
 	check := func(ncmState string, restartRequired bool) {
 		t.Helper()
 		for deadline := time.Now().Add(10 * time.Second); ; {
@@ -51,7 +52,11 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 					continue
 				}
 				if p.Storage != nil {
-					valid = valid && p.Required && !p.StateMutable && p.Storage.RuntimeState == "ready" && len(p.Instances) == 0
+					want := "idle"
+					if p.Storage.Backend == "sqlite" {
+						want = "ready"
+					}
+					valid = valid && p.Required && p.ConfiguredEnabled && !p.StateMutable && p.Storage.Selected == (p.Storage.Backend == "sqlite") && p.Storage.RuntimeState == want && len(p.Instances) == 0
 					continue
 				}
 				want := "ready"

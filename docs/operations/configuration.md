@@ -4,7 +4,7 @@
 
 启动见[运行说明](running.md)；正式[示例配置](../../configs/server.example.yaml)和[编辑器 Schema](../../configs/server.schema.json)随代码维护。HTTP JSON、JSON-RPC、JSON Schema 和媒体清单继续使用各自格式。
 
-顶层 `storage.backend` 默认为 `sqlite`。选择 `postgres` 后，`storage.options` 指定连接参数，主库和插件实例私有状态均写入该 PostgreSQL 数据库。完整示例见[存储后端配置](../plugins/storage-plugins.md)。服务器提供必要的解码与转码，音效在播放设备执行。
+顶层 `storage.backend` 选择启动时使用的数据库，默认 `sqlite`，也可选 `postgres`。在 `<dataRoot>/plugin-config/musicfs.plugin.storage.sqlite.yaml` 的 `configuration` 中填写主库和私有状态库路径，或在同目录的 `musicfs.plugin.storage.postgres.yaml` 填写连接参数。两个数据库插件固定启用，所选实现承担全部持久化。配置示例和换库步骤见[存储后端配置](../plugins/storage-plugins.md)。
 
 在线音乐来源按实例配置，单个实例绑定一个平台账号。每个平台账号使用独立的 UUID 实例并分别授权。
 

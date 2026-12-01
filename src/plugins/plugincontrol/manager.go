@@ -47,16 +47,17 @@ type Manager struct {
 	started                 bool
 	sequence                int64
 	subscribers             map[chan Event]struct{}
-	storageVersion          string
+	selectedStorage         string
+	databases               []StorageDeclaration
 	builtins                []BuiltinDeclaration
 }
 
-func New(ctx context.Context, desired config.Config, store *config.Store, repo Repository, storageVersions ...string) (*Manager, error) {
-	return NewWithBuiltins(ctx, desired, store, repo, BuiltinCatalog(), storageVersions...)
+func New(ctx context.Context, desired config.Config, store *config.Store, repo Repository, databases ...StorageDeclaration) (*Manager, error) {
+	return NewWithBuiltins(ctx, desired, store, repo, BuiltinCatalog(), databases...)
 }
 
 // NewWithBuiltins 允许替代装配精确注入算法清单，避免管理视图误报官方实现。
-func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.Store, repo Repository, builtins []BuiltinDeclaration, storageVersions ...string) (*Manager, error) {
+func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.Store, repo Repository, builtins []BuiltinDeclaration, databases ...StorageDeclaration) (*Manager, error) {
 	desired.Plugins = slices.Clone(desired.Plugins)
 	resolved := desired.BindPluginPermissions()
 	run, cancel := context.WithCancel(ctx)
@@ -78,7 +79,7 @@ func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.S
 		}
 		m.builtins = append(m.builtins, declaration.clone())
 	}
-	if err := m.initializeStorage(storageVersions); err != nil {
+	if err := m.initializeStorage(databases); err != nil {
 		cancel()
 		return nil, err
 	}
@@ -268,7 +269,7 @@ func (m *Manager) Snapshot() Snapshot {
 		}
 		s.Items = append(s.Items, v)
 	}
-	s.Items = append(s.Items, m.storagePluginLocked())
+	s.Items = append(s.Items, m.storagePluginsLocked()...)
 	s.Items = append(s.Items, m.builtinPluginsLocked()...)
 	return s
 }

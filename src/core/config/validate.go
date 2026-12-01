@@ -83,8 +83,8 @@ func (c Config) Validate() error {
 			}
 		}
 	}
-	writable = append(writable, c.Logging.Directory)
-	if err := c.validateLocations(writable); err != nil {
+	writable, err = c.validateStorageLocations(append(writable, c.Logging.Directory))
+	if err != nil {
 		return err
 	}
 	if err := c.validatePlugins(writable); err != nil {

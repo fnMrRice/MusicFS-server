@@ -13,11 +13,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 )
 
-// StorageConfig is deployment authority, available before any database is opened.
+// StorageConfig 选择部署使用的数据库。Options 是从所选插件配置解析出的启动快照。
 type StorageConfig struct {
 	Execution  string            `yaml:"execution,omitempty" json:"-"`
 	Backend    string            `yaml:"backend,omitempty" json:"backend,omitempty"`
-	Options    map[string]string `yaml:"options,omitempty" json:"-"`
+	Options    map[string]string `yaml:"-" json:"-"`
 	Executable string            `yaml:"executable,omitempty" json:"-"`
 	SHA256     string            `yaml:"sha256,omitempty" json:"-"`
 	Args       []string          `yaml:"args,omitempty" json:"-"`
@@ -79,6 +79,6 @@ func (s StorageConfig) Validate() error {
 
 func storageShape() fieldShape {
 	return mappingShape(map[string]fieldShape{
-		"backend": stringShape, "options": {tag: "!!map", values: &stringShape},
+		"backend": stringShape,
 	})
 }

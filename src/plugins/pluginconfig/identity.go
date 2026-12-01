@@ -1,6 +1,10 @@
 package pluginconfig
 
-import "github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+import (
+	pgoptions "github.com/fnMrRice/MusicFS-server/plugins/database/postgres/options"
+	sqliteoptions "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/options"
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+)
 
 // Identity 返回可信注册声明；未接入通用实例的官方基础设施使用默认显示信息。
 func Identity(pluginID string) *pluginproto.PluginIdentity {
@@ -81,15 +85,9 @@ func builtinIdentity(pluginID string) *pluginproto.PluginIdentity {
 		identity.LocalizedNames = map[string]string{"zh": "本地元数据提取", "zh-Hans": "本地元数据提取", "zh-Hant": "本機中繼資料擷取"}
 		identity.Features = []string{"metadata", "scraper"}
 	case "musicfs.plugin.storage.sqlite":
-		identity.Desc = "Store the MusicFS library and plugin state in SQLite."
-		identity.Name = "SQLite Database"
-		identity.LocalizedNames = map[string]string{"zh": "SQLite 数据库", "zh-Hans": "SQLite 数据库", "zh-Hant": "SQLite 資料庫"}
-		identity.Features = []string{"database"}
+		return sqliteoptions.Identity()
 	case "musicfs.plugin.storage.postgres":
-		identity.Desc = "Store the MusicFS library and plugin state in PostgreSQL."
-		identity.Name = "PostgreSQL Database"
-		identity.LocalizedNames = map[string]string{"zh": "PostgreSQL 数据库", "zh-Hans": "PostgreSQL 数据库", "zh-Hant": "PostgreSQL 資料庫"}
-		identity.Features = []string{"database"}
+		return pgoptions.Identity()
 	case "musicfs.dsp.gain":
 		identity.Desc = "Apply gain to audio samples."
 		identity.Name = "DSP Gain"

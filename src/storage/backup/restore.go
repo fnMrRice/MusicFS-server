@@ -88,7 +88,13 @@ func Restore(ctx context.Context, directory, destination string) (RestoreResult,
 		case "manifest.json":
 			continue
 		default:
-			to = "data/" + strings.TrimPrefix(file.Path, "state/")
+			name := strings.TrimPrefix(file.Path, "state/")
+			if databaseOptionIdentity(name) != nil {
+				// 保留来源部署的数据库配置供查阅；恢复实例在新数据目录使用默认 SQLite。
+				to = "original/" + name
+			} else {
+				to = "data/" + name
+			}
 		}
 		if err = copyChecked(file.Path, to, file); err != nil {
 			return result, err

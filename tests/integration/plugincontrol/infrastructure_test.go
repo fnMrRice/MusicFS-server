@@ -32,8 +32,11 @@ func TestInfrastructureHTTPInventoryAndStateProtection(t *testing.T) {
 		if item.StateMutable != config.ResourcePlugin(item.PluginID) || len(item.Instances) != 0 {
 			t.Fatal("infrastructure exposed optional instance control", item)
 		}
-		if item.Storage != nil && (!item.Required || item.Storage.RuntimeState != "ready") {
-			t.Fatal("database was not marked required and ready", item)
+		if item.Storage != nil {
+			selected := item.Storage.Backend == "sqlite"
+			if !item.Required || !item.ConfiguredEnabled || item.Storage.Selected != selected || selected && item.Storage.RuntimeState != "ready" || !selected && item.Storage.RuntimeState != "idle" {
+				t.Fatal("database was not marked enabled with correct selection and health", item)
+			}
 		}
 		if item.StateMutable {
 			continue
@@ -46,7 +49,7 @@ func TestInfrastructureHTTPInventoryAndStateProtection(t *testing.T) {
 		requireHTTP(t, result, 200, "")
 		testkit.ValidateHTTP(t, "ManagedPluginInstances", result.Body.Bytes())
 	}
-	if !seen["musicfs.plugin.storage.sqlite"] {
+	if !seen["musicfs.plugin.storage.sqlite"] || !seen["musicfs.plugin.storage.postgres"] {
 		t.Fatal("missing infrastructure inventory", seen)
 	}
 	for _, id := range []string{"musicfs.plugin.analysis.chromaprint", "musicfs.plugin.tags.flac", "musicfs.plugin.matching.standard", "musicfs.plugin.transform.thumbnail"} {

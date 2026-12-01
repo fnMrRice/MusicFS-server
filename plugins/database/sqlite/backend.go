@@ -4,8 +4,8 @@ import (
 	"context"
 	"math"
 	"os"
-	"path/filepath"
 
+	sqliteoptions "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/options"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/state"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -25,34 +25,36 @@ func init() {
 
 func Driver() storage.Driver {
 	return storage.Driver{
-		Name: "sqlite", Version: storage.ContractVersion, PluginVersion: bundledplugin.SQLiteVersion,
+		Name: "sqlite", Identity: sqliteoptions.Identity(), Version: storage.ContractVersion, PluginVersion: bundledplugin.SQLiteVersion,
 		SnapshotName: "db.sqlite", RestoredName: "musicfs.sqlite",
 		Open: func(ctx context.Context, options storage.Options) (storage.Backend, error) {
-			if err := validateOptions(options); err != nil {
-				return nil, err
-			}
-			store, err := Open(ctx, filepath.Join(options.DataRoot, "musicfs.sqlite"))
+			store, err := openConfigured(ctx, options, false)
 			if err != nil {
-				return nil, err
-			}
-			if err = store.MigratePluginInstanceIDs(ctx); err != nil {
-				store.Close()
 				return nil, err
 			}
 			return store, nil
 		},
 		OpenMaintenance: func(ctx context.Context, options storage.Options) (storage.Maintenance, error) {
-			if err := validateOptions(options); err != nil {
+			store, err := openConfigured(ctx, options, true)
+			if err != nil {
 				return nil, err
 			}
-			return OpenMaintenance(ctx, filepath.Join(options.DataRoot, "musicfs.sqlite"))
+			return store, nil
 		},
 		BackupSchemaVersion: BackupSchemaVersion,
 		InspectBackup:       InspectBackup,
-		OpenPluginState: func(ctx context.Context, _ plugindb.BackendConfig, path, plugin, instance string) (plugindb.Backend, error) {
+		OpenPluginState: func(ctx context.Context, cfg plugindb.BackendConfig, path, plugin, instance string) (plugindb.Backend, error) {
+			path, err := statePath(cfg, path)
+			if err != nil {
+				return nil, err
+			}
 			return state.Open(ctx, path, plugin, instance)
 		},
-		ReadPluginState: func(ctx context.Context, _ plugindb.BackendConfig, path, plugin, instance, key string) (pluginproto.StateValue, error) {
+		ReadPluginState: func(ctx context.Context, cfg plugindb.BackendConfig, path, plugin, instance, key string) (pluginproto.StateValue, error) {
+			path, err := statePath(cfg, path)
+			if err != nil {
+				return pluginproto.StateValue{}, err
+			}
 			// 配置预读不创建数据库；文件不存在表示该实例尚无保存状态。
 			if _, err := os.Stat(path); os.IsNotExist(err) {
 				return pluginproto.StateValue{}, nil
@@ -64,11 +66,46 @@ func Driver() storage.Driver {
 	}
 }
 
-func validateOptions(options storage.Options) error {
-	if len(options.Values) != 0 || options.Executable != "" || len(options.Args) != 0 || options.SHA256 != "" {
-		return domain.Fail("INVALID_ARGUMENT", "SQLite storage does not accept backend options or an executable")
+func openConfigured(ctx context.Context, options storage.Options, maintenance bool) (*Store, error) {
+	if options.Executable != "" || len(options.Args) != 0 || options.SHA256 != "" {
+		return nil, domain.Fail("INVALID_ARGUMENT", "SQLite storage does not accept an executable")
 	}
-	return nil
+	main, private, err := sqliteoptions.Paths(options.DataRoot, options.Values)
+	if err != nil {
+		return nil, domain.Fail("INVALID_ARGUMENT", err.Error())
+	}
+	open := Open
+	if maintenance {
+		if _, err := os.Stat(main); err != nil {
+			return nil, domain.Fail("INVALID_ARGUMENT", "An existing regular database is required")
+		}
+		open = OpenMaintenance
+	}
+	release, err := lockDatabases(main, private)
+	if err != nil {
+		return nil, err
+	}
+	store, err := open(ctx, main)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	store.release = release
+	if !maintenance {
+		if err := store.MigratePluginInstanceIDs(ctx); err != nil {
+			store.Close()
+			return nil, err
+		}
+	}
+	return store, nil
+}
+
+func statePath(cfg plugindb.BackendConfig, path string) (string, error) {
+	if len(cfg.Options) == 0 {
+		return path, nil
+	}
+	_, configured, err := sqliteoptions.Paths(cfg.DataRoot, cfg.Options)
+	return configured, err
 }
 
 func (s *Store) DatabaseSize(ctx context.Context) (int64, error) {

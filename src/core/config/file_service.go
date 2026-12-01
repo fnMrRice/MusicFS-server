@@ -179,7 +179,11 @@ func (c Config) Files(pluginID string, i Instance) *local.FileService {
 }
 
 func (c Config) safeFileScope(path string, writing bool) bool {
-	private := []string{c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory, c.SourcePath, c.TLSCert, c.TLSKey, c.Storage.Options["passwordFile"], c.Storage.Options["sslRootCert"]}
+	private, err := c.privateDatabaseFiles()
+	if err != nil {
+		return false
+	}
+	private = append(private, c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory, c.SourcePath, c.TLSCert, c.TLSKey)
 	if c.PluginOptions != nil {
 		private = append(private, c.PluginOptions.dir)
 	}

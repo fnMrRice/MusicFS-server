@@ -14,7 +14,7 @@ import (
 func (m *Manager) Change(ctx context.Context, owner string, change config.Change) (Operation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.algorithmPlugin(change.PluginID) && !config.ResourcePlugin(change.PluginID) || change.PluginID == m.storagePluginID() || change.PluginID == "musicfs.plugin.storage.sqlite" {
+	if m.algorithmPlugin(change.PluginID) && !config.ResourcePlugin(change.PluginID) || m.databasePlugin(change.PluginID) {
 		return Operation{}, domain.Fail("UNSUPPORTED", "Infrastructure plugins are controlled by startup configuration")
 	}
 	if m.store == nil || m.repo == nil {

@@ -39,7 +39,8 @@ func TestPostgresBackupRestoresDatabaseAndPrivateStateToSQLite(t *testing.T) {
 	if err := os.Link(options["passwordFile"], filepath.Join(passwordDir, "linked-credential")); err != nil {
 		t.Fatal(err)
 	}
-	storageConfig := config.StorageConfig{Backend: "postgres", Options: options}
+	testkit.WriteDatabasePluginConfig(t, filepath.Join(root, "data"), "postgres", options)
+	storageConfig := config.StorageConfig{Backend: "postgres"}
 	raw, err := yaml.Marshal(map[string]any{"configVersion": 1, "allowLoopbackHttp": true,
 		"allowedOrigins": []string{"http://127.0.0.1:8080"}, "plugins": []any{}, "storage": storageConfig})
 	if err != nil {
@@ -95,6 +96,15 @@ func TestPostgresBackupRestoresDatabaseAndPrivateStateToSQLite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// 切换后仍需排除闲置 SQLite 主库在归档目录里的其他名字。
+	idleLibrary := filepath.Join(t.TempDir(), "idle-library.sqlite")
+	testkit.WriteDatabasePluginConfig(t, doc.Config.DataRoot, "sqlite", map[string]string{"path": idleLibrary})
+	if err := os.WriteFile(idleLibrary, []byte("idle sqlite library"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(idleLibrary, filepath.Join(passwordDir, "linked-idle-library")); err != nil {
+		t.Fatal(err)
+	}
 	bundle, err := backup.Create(ctx, doc, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -102,9 +112,9 @@ func TestPostgresBackupRestoresDatabaseAndPrivateStateToSQLite(t *testing.T) {
 	if _, err := backup.Verify(ctx, bundle.Directory); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"postgres-password", "linked-credential"} {
+	for _, name := range []string{"postgres-password", "linked-credential", "linked-idle-library"} {
 		if _, err := os.Stat(filepath.Join(bundle.Directory, "state", "providers", name)); !os.IsNotExist(err) {
-			t.Fatalf("backup included database credential file %s", name)
+			t.Fatalf("backup included protected database file %s", name)
 		}
 	}
 	result, err := backup.Restore(ctx, bundle.Directory, filepath.Join(t.TempDir(), "restored"))

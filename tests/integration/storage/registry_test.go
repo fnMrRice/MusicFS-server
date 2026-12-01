@@ -30,6 +30,7 @@ func TestRegisteredBackendOwnsRuntimeAndMaintenance(t *testing.T) {
 	registry := storage.NewRegistry()
 	driver := sqlite.Driver()
 	driver.Name = "test-storage"
+	driver.Identity.ID = "musicfs.plugin.storage." + driver.Name
 	originalOpen := driver.Open
 	var opened *trackedBackend
 	driver.Open = func(ctx context.Context, options storage.Options) (storage.Backend, error) {
@@ -114,6 +115,10 @@ func TestDefaultSQLiteAndRegistrationValidation(t *testing.T) {
 	}
 	for _, change := range []func(*storage.Driver){
 		func(d *storage.Driver) { d.Name = "../bad" },
+		func(d *storage.Driver) { d.Identity = nil },
+		func(d *storage.Driver) { d.Identity.ID = "musicfs.plugin.storage.other" },
+		func(d *storage.Driver) { d.Identity.Execution = "sandbox" },
+		func(d *storage.Driver) { d.Identity.Types = []string{"source"} },
 		func(d *storage.Driver) { d.Version++ },
 		func(d *storage.Driver) { d.PluginVersion = "" },
 		func(d *storage.Driver) { d.PluginVersion = " " },
@@ -133,6 +138,24 @@ func TestDefaultSQLiteAndRegistrationValidation(t *testing.T) {
 		if err := storage.NewRegistry().Register(bad); err == nil {
 			t.Fatalf("invalid registration accepted: %+v", bad)
 		}
+	}
+}
+
+func TestDatabaseInventoryReturnsDetachedDeclarations(t *testing.T) {
+	registry := storage.NewRegistry()
+	original := sqlite.Driver()
+	if err := registry.Register(original); err != nil {
+		t.Fatal(err)
+	}
+	original.Identity.Configuration[0].Name["common"] = "mutated"
+	drivers := registry.Drivers()
+	if len(drivers) != 1 || len(drivers[0].Identity.Configuration) != 2 || drivers[0].Identity.Configuration[0].Name["common"] == "mutated" {
+		t.Fatal("database inventory lost its declared configuration")
+	}
+	drivers[0].Identity.Configuration[1].ID = "changed"
+	driver, err := registry.Lookup("sqlite")
+	if err != nil || driver.Identity.Configuration[1].ID != "statePath" {
+		t.Fatal("database inventory leaked mutable metadata")
 	}
 }
 

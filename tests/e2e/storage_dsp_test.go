@@ -102,7 +102,7 @@ func TestSQLiteServerRestartAndPortableRestore(t *testing.T) {
 	if code != 200 || json.Unmarshal(raw, &managed) != nil {
 		t.Fatalf("management snapshot is unavailable: %d %s", code, raw)
 	}
-	assertStorageCannotBeDisabled(t, c, managed)
+	assertStorageCannotBeDisabled(t, c, managed, "sqlite")
 	stop()
 
 	bundle, err := backup.Create(ctx, doc, t.TempDir())
@@ -122,24 +122,31 @@ func TestSQLiteServerRestartAndPortableRestore(t *testing.T) {
 	}
 }
 
-func assertStorageCannotBeDisabled(t *testing.T, c *client, managed plugincontrol.Snapshot) {
+func assertStorageCannotBeDisabled(t *testing.T, c *client, managed plugincontrol.Snapshot, selected string) {
 	t.Helper()
-	storageID := ""
+	seen := map[string]bool{}
 	for _, plugin := range managed.Items {
 		if plugin.Storage != nil {
-			storageID = plugin.PluginID
-			if !plugin.Required || plugin.StateMutable || plugin.Storage.Mode != "builtin" || plugin.Storage.RuntimeState != "ready" || plugin.Version != bundledplugin.SQLiteVersion || len(plugin.Instances) != 0 {
-				t.Fatalf("mandatory storage metadata is invalid: %+v", plugin)
+			backend := plugin.Storage.Backend
+			wantState := "idle"
+			if backend == selected {
+				wantState = "ready"
 			}
+			if seen[backend] || plugin.PluginID != "musicfs.plugin.storage."+backend || !plugin.Required || !plugin.ConfiguredEnabled || plugin.StateMutable ||
+				plugin.Execution != "native" || plugin.Storage.Mode != "builtin" || plugin.Storage.Selected != (backend == selected) || plugin.Storage.RuntimeState != wantState ||
+				plugin.Version != bundledplugin.Version(plugin.PluginID) || len(plugin.Instances) != 0 {
+				t.Fatalf("invalid mandatory storage status for %s: %+v", plugin.PluginID, plugin.Storage)
+			}
+			seen[backend] = true
 		}
 		if plugin.PluginID == "musicfs.dsp.gain" {
 			t.Fatal("server advertises playback effects")
 		}
 	}
-	if storageID == "" {
-		t.Fatal("infrastructure plugins are absent from the management list")
+	if !seen["sqlite"] || !seen["postgres"] {
+		t.Fatalf("missing database plugin: %v", seen)
 	}
-	for _, id := range []string{storageID, "musicfs.plugin.storage.sqlite", "storage", "sqlite"} {
+	for _, id := range []string{"musicfs.plugin.storage.postgres", "musicfs.plugin.storage.sqlite", "storage", "sqlite"} {
 		request, err := http.NewRequest("PUT", c.base+"/api/v1/admin/plugins/"+id+"/state", strings.NewReader(`{"enabled":false,"mode":"force"}`))
 		if err != nil {
 			t.Fatal(err)

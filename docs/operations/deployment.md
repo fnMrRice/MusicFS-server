@@ -23,7 +23,7 @@ Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicf
 
 在线来源按注册的原生实现运行，每个实例保持独立账号。插件发现范围和启停约定见[运行配置](configuration.md#内置插件程序与自动发现)。
 
-SQLite 是必需基础设施，`release.json` 标记 `required: true`；生成配置默认 `storage.backend: sqlite`，在 Server 主进程打开主库与实例状态库，不需要数据库插件程序。数据库初始化失败仍拒绝启动，不提供禁用或旁路开关。只有显式外部配置才校验程序和摘要，旧官方 Worker 配置的迁移及外部身份见[存储插件](../plugins/storage-plugins.md)。
+发行包中的 SQLite 和 PostgreSQL 都标记为 `required: true`。Server 只打开部署配置选定的实现（默认 `storage.backend: sqlite`），所选数据库初始化失败会阻止启动。磁盘位置、连接参数及切换步骤见[存储插件](../plugins/storage-plugins.md)。
 
 存储通过专用配置启动。音频工具 FFmpeg、ffprobe、fpcalc 可在主进程插件控制下执行必要的编解码和分析。音效只在播放设备执行。
 

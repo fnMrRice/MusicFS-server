@@ -65,7 +65,9 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 部署 YAML 的 `resourceLocations` 由资源获取插件按协议打开。本地音乐实例只选择这些位置下的音乐根，实际目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
 
-存储后端由部署配置选择。默认 SQLite 和可选 PostgreSQL 均在主进程运行，显式进程配置可选独立 SQLite Worker。PostgreSQL 的原生迁移与实例状态位于 `plugins/database/postgres`。SQLite 主库的 Schema、内嵌 SQL 和迁移加载器位于 `plugins/database/sqlite/migrations`，实例状态库的建表、迁移及只读读取位于 `plugins/database/sqlite/state`；插件完成初始化后才返回可用后端。宿主保留业务数据与事务契约、后端选择、数据锁和生命周期协调，配置预加载只读且不建库。内置 DSP 提供增益、EQ、压缩器和混响，有状态定位从曲首重建后裁切；独立声道转换先确定 stereo/5.1/7.1 布局，再交给多声道效果链及 MP3/Opus 编码。外部 MFD1 v1 仍仅支持无状态双声道。数据库、声道转换与 DSP 在管理列表只读展示，变更部署配置后重启，见[存储插件](plugins/storage-plugins.md)及[DSP 与声道转换](plugins/dsp-effects.md)。
+部署配置 `storage.backend` 选择 SQLite 或 PostgreSQL。两种数据库插件都固定启用，Server 启动时只打开所选实现，并将其文件或连接配置用于主库、插件实例状态和维护操作。数据库插件负责建库和迁移，宿主负责业务事务契约、数据锁和生命周期。只读预加载不建库。[存储插件](plugins/storage-plugins.md)
+
+内置 DSP 提供增益、EQ、压缩器和混响，有状态定位从曲首重建后裁切。独立声道转换先确定 stereo/5.1/7.1 布局，再交给多声道效果链及 MP3/Opus 编码。外部 MFD1 v1 仅支持无状态双声道。[DSP 与声道转换](plugins/dsp-effects.md)
 
 ## 来源与歌单
 

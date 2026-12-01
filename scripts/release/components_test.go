@@ -54,6 +54,11 @@ func TestReleaseProvidesOneImplementationPerPlugin(t *testing.T) {
 			t.Errorf("release omits plugin %s", id)
 		}
 	}
+	for _, id := range []string{"musicfs.plugin.storage.sqlite", "musicfs.plugin.storage.postgres"} {
+		if c := seen[id]; !c.Required || c.Execution != "native" {
+			t.Errorf("database plugin must be required and native: %s", id)
+		}
+	}
 	for _, capability := range []string{contenttype.ViewWorkList, contenttype.ViewWorkDetail, "library.scan", "library.packages"} {
 		if !slices.Contains(seen[cdalbum.PluginID].Capabilities, capability) {
 			t.Errorf("missing CD capability %s", capability)

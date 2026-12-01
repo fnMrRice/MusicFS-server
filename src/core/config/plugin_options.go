@@ -52,6 +52,15 @@ func (c Config) PluginOptionIdentity(id string) *pluginproto.PluginIdentity {
 }
 
 func (f *PluginOptionFiles) Register(identity *pluginproto.PluginIdentity) error {
+	return f.register(identity, false)
+}
+
+// RegisterIdle 为闲置数据库发布元数据并补齐缺少的文件，已有配置留待展示或选用时校验。
+func (f *PluginOptionFiles) RegisterIdle(identity *pluginproto.PluginIdentity) error {
+	return f.register(identity, true)
+}
+
+func (f *PluginOptionFiles) register(identity *pluginproto.PluginIdentity, idle bool) error {
 	if identity == nil || len(identity.ID) > 160 || !pluginOptionID.MatchString(identity.ID) || !filepath.IsLocal(identity.ID+".yaml") {
 		return fmt.Errorf("invalid plugin settings identity")
 	}
@@ -62,7 +71,7 @@ func (f *PluginOptionFiles) Register(identity *pluginproto.PluginIdentity) error
 	defer f.mu.Unlock()
 	prior := f.declarations[identity.ID]
 	f.declarations[identity.ID] = identity.Clone()
-	if err := f.initialize(identity); err != nil {
+	if err := f.initialize(identity, idle); err != nil {
 		if prior == nil {
 			delete(f.declarations, identity.ID)
 		} else {
@@ -127,19 +136,37 @@ func readOptions(path string, id *pluginproto.PluginIdentity) (optionDocument, [
 	if err != nil || len(raw) > 1<<20 {
 		return doc, digest, fmt.Errorf("cannot read bounded plugin settings")
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&doc); err != nil {
-		return doc, digest, err
-	}
-	if err := dec.Decode(new(any)); err != io.EOF {
-		return doc, digest, fmt.Errorf("expected one plugin settings document")
-	}
-	err = doc.normalize(id)
+	doc, err = decodePluginOptions(raw, id)
 	return doc, sha256.Sum256(raw), err
 }
 
-func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity) error {
+func decodePluginOptions(raw []byte, id *pluginproto.PluginIdentity) (optionDocument, error) {
+	var doc optionDocument
+	if len(raw) > 1<<20 {
+		return doc, fmt.Errorf("cannot read bounded plugin settings")
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil {
+		return doc, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return doc, fmt.Errorf("expected one plugin settings document")
+	}
+	err := doc.normalize(id)
+	return doc, err
+}
+
+// NormalizePluginOptionDocument 根据审核声明重新编码配置值，备份时忽略自由文本注释。
+func NormalizePluginOptionDocument(raw []byte, id *pluginproto.PluginIdentity) ([]byte, error) {
+	doc, err := decodePluginOptions(raw, id)
+	if err != nil {
+		return nil, err
+	}
+	return yaml.Marshal(doc)
+}
+
+func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity, idle bool) error {
 	if err := os.MkdirAll(f.dir, 0700); err != nil {
 		return err
 	}
@@ -148,7 +175,15 @@ func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity) error {
 		return fmt.Errorf("invalid plugin settings directory")
 	}
 	path := f.path(id.ID)
-	_, _, err = readOptions(path, id)
+	check := func() error {
+		if idle {
+			_, err := os.Lstat(path)
+			return err
+		}
+		_, _, err := readOptions(path, id)
+		return err
+	}
+	err = check()
 	if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -157,7 +192,7 @@ func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity) error {
 		return err
 	}
 	defer unlock()
-	if _, _, err = readOptions(path, id); !errors.Is(err, os.ErrNotExist) {
+	if err = check(); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	doc := optionDocument{}

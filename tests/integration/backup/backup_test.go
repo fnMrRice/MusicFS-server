@@ -24,6 +24,11 @@ import (
 
 func installation(t *testing.T) (*config.Document, string, string) {
 	t.Helper()
+	return configuredInstallation(t, nil)
+}
+
+func configuredInstallation(t *testing.T, options map[string]string) (*config.Document, string, string) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
 	path := filepath.Join(root, "config.yaml")
@@ -31,11 +36,14 @@ func installation(t *testing.T) (*config.Document, string, string) {
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if options != nil {
+		testkit.WriteDatabasePluginConfig(t, filepath.Join(root, "data"), "sqlite", options)
+	}
 	doc, err := config.ReadDocument(path, map[string]string{"ACCESS_TOKEN": "test-credential-must-never-be-backed-up"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := sqlite.Open(ctx, filepath.Join(doc.Config.DataRoot, "musicfs.sqlite"))
+	store, err := sqlite.Open(ctx, doc.Config.Storage.Options["path"])
 	if err != nil {
 		t.Fatal(err)
 	}

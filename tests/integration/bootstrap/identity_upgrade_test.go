@@ -24,6 +24,7 @@ func assertIdentityPreflight(t *testing.T, root string) {
 	want := errors.New("stop after identity preflight")
 	driver := sqlite.Driver()
 	driver.Name = "preflight-" + domain.NewID()
+	driver.Identity.ID = "musicfs.plugin.storage." + driver.Name
 	driver.Open = func(context.Context, storage.Options) (storage.Backend, error) { return nil, want }
 	if err := storage.Register(driver); err != nil {
 		t.Fatal(err)

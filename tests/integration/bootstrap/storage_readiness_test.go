@@ -27,6 +27,7 @@ func TestStorageAvailabilityControlsHealthReadiness(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			driver := sqlite.Driver()
 			driver.Name = "health-" + domain.NewID()
+			driver.Identity.ID = "musicfs.plugin.storage." + driver.Name
 			opened := make(chan *readinessStore, 1)
 			driver.Open = func(ctx context.Context, options storage.Options) (storage.Backend, error) {
 				store, err := sqlite.Driver().Open(ctx, options)

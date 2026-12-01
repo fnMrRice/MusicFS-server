@@ -43,12 +43,18 @@ func (b *pluginOptionBackend) Available() bool {
 // 所有注册来源的偏好都在 Worker 握手前装配，动作仍使用原业务服务。
 func bindPluginOptions(files *config.PluginOptionFiles, items []plugincontrol.Plugin, providers []settings.Provider) ([]settings.Provider, error) {
 	identities := map[string]*pluginproto.PluginIdentity{}
-	ordered := make([]string, 0, len(items))
+	idleDatabases := map[string]bool{}
 	for _, item := range items {
 		if item.Plugin != nil {
 			identities[item.PluginID] = item.Plugin.Clone()
-			ordered = append(ordered, item.PluginID)
+			idleDatabases[item.PluginID] = item.Storage != nil && !item.Storage.Selected
 		}
+	}
+	register := func(id *pluginproto.PluginIdentity) error {
+		if idleDatabases[id.ID] {
+			return files.RegisterIdle(id)
+		}
+		return files.Register(id)
 	}
 	bound := map[string]bool{}
 	for i, p := range providers {
@@ -60,17 +66,18 @@ func bindPluginOptions(files *config.PluginOptionFiles, items []plugincontrol.Pl
 			id = &pluginproto.PluginIdentity{ID: p.ID, Name: p.Schema.Title}
 		}
 		providers[i] = settings.BindDeclaration(p, id)
-		if err := files.Register(id); err != nil {
+		if err := register(id); err != nil {
 			return nil, err
 		}
 		bound[p.ID] = true
 	}
-	for _, pluginID := range ordered {
-		if bound[pluginID] {
+	for _, item := range items {
+		pluginID := item.PluginID
+		if item.Plugin == nil || bound[pluginID] {
 			continue
 		}
 		id := identities[pluginID]
-		if err := files.Register(id); err != nil {
+		if err := register(id); err != nil {
 			return nil, err
 		}
 		if len(id.Preference)+len(id.Configuration) == 0 {

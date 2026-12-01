@@ -100,6 +100,7 @@ func (s *Store) Snapshot() Snapshot {
 	c := cloneConfig(s.document.Config)
 	c.AccessToken = ""
 	c.SourceOverrides = nil
+	c.idleDatabaseFiles = nil
 	c.Storage.Options, c.Storage.Args = nil, nil
 	c.Storage.Executable, c.Storage.SHA256 = "", ""
 	diskChanged := s.checkDisk() != nil

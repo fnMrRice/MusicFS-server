@@ -44,7 +44,7 @@ func (s *Store) saveLocalSettings(ctx context.Context, change Change) (Operation
 	if err != nil {
 		return Operation{}, err
 	}
-	current, err := ReadDocument(s.document.Path, s.overrides)
+	current, err := readDocument(s.document.Path, s.overrides, &s.document.Config)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -63,7 +63,7 @@ func (s *Store) saveLocalSettings(ctx context.Context, change Change) (Operation
 	if _, err := db.CompareAndSet(ctx, pluginproto.StateRequest{Key: plugindb.ConfigurationKey, Revision: previous.Revision, Value: value}); err != nil {
 		return Operation{}, err
 	}
-	doc, err := ReadDocument(s.document.Path, s.overrides)
+	doc, err := readDocument(s.document.Path, s.overrides, &s.document.Config)
 	if err != nil {
 		return op, domain.Fail("TEMPORARY_FAILURE", "Plugin settings saved; reload is required")
 	}

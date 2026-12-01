@@ -2,37 +2,49 @@
 
 Server 提供受信任后端接口，SQLite 和 PostgreSQL 驱动均固定为 `native`，负责主库与插件实例私有状态。
 
-**数据库是必需的基础设施，不能被禁用。** `storage` 没有 `enabled` 开关；`enabled: false` 属于非法配置。管理插件列表展示已选择的数据库并标记 `required=true`、`stateMutable=false`，但不提供普通插件的启停操作。选择独立 SQLite 插件后，程序缺失、校验失败或退出都不能用停用/旁路继续提供正常存储服务，也不自动切换数据库。已有部署更换数据库引擎时，需停服并迁移数据，不能把“无数据库”作为运行模式。
-
-SQLite 使用 `musicfs.plugin.storage.sqlite` 身份，PostgreSQL 使用 `musicfs.plugin.storage.postgres`。管理接口返回原生执行模式、后端名称、发行版本及健康状态。必需存储没有普通启停实例。
+**所有数据库插件必须启用。** 管理页列出每个已注册的数据库实现，并标出当前使用的一个。数据库项固定为 `required=true`、`stateMutable=false`。管理弹窗可查看插件声明的字段和配置值。文件位置、连接信息及后端选择均由部署者编辑 YAML，重启 Server 后生效。
 
 ## 1. 配置与启动
 
-发布配置默认在 Server 主进程直接使用 SQLite 插件，主库与实例状态库均不启动插件进程。存储是必需角色，部署 YAML 省略后端时使用此默认值：
+在 `server.yaml` 的 `storage.backend` 选择实现。省略该项时使用 SQLite。Server 只打开所选数据库，因此使用 SQLite 时可以留空 PostgreSQL 连接信息。
 
 ```yaml
 storage:
   backend: sqlite
 ```
 
+默认启动一次后，两个插件的 YAML 模板均可在 `<dataRoot>/plugin-config/` 找到。首次部署也可预建对应文件后直接启动 PostgreSQL。已有 PostgreSQL 部署升级时，把原 `storage.options` 的字段移至插件文件的 `configuration` 中，端口使用整数，并按新文件的位置调整相对路径。
+
+### SQLite
+
+在 `<dataRoot>/plugin-config/musicfs.plugin.storage.sqlite.yaml` 中设置曲库主文件和插件私有状态文件。以下为默认值，两个路径也可以填写绝对路径。相对路径起点均为 `dataRoot`。
+
+```yaml
+configuration:
+  path: musicfs.sqlite
+  statePath: providers/plugin-config.sqlite
+```
+
+已有部署调整路径前须停服并迁移对应文件。空位置用于创建新的数据库。主库与状态库各自使用单一硬链接，Server 及离线维护工具在文件旁通过 `.musicfs.lock` 互斥。同一个数据库文件也只能交给一个数据目录下的 Server 使用。
+
 ### PostgreSQL
 
 在 PostgreSQL 中准备独立数据库，将该库的 `public` Schema 的使用和建表权限授予 MusicFS 账号。Server 通过原生 Go 驱动 pgx 连接，首次启动自动执行 PostgreSQL 迁移。主库和插件私有状态共用此数据库，私有状态按插件、实例和键隔离。一个数据库同时供一个运行中的 Server 使用。
 
+先准备 `<dataRoot>/plugin-config/musicfs.plugin.storage.postgres.yaml`，再把 `server.yaml` 中的 `storage.backend` 改成 `postgres`。
+
 ```yaml
-storage:
-  backend: postgres
-  options:
-    host: db.example.net
-    port: '5432'
-    database: musicfs
-    user: musicfs
-    passwordFile: ./secrets/postgres-password
-    sslMode: verify-full
-    sslRootCert: ./certs/database-ca.pem
+configuration:
+  host: db.example.net
+  port: 5432
+  database: musicfs
+  user: musicfs
+  passwordEnv: MUSICFS_DB_PASSWORD
+  sslMode: verify-full
+  sslRootCert: ./certs/database-ca.pem
 ```
 
-`host`、`database` 和 `user` 必填。端口默认 `5432`，选项值均为字符串。密码可用 `passwordFile` 指向单行密码文件，或用 `passwordEnv` 指定提供密码的环境变量名。密码文件应存放在数据备份目录之外，例如 `/run/secrets/musicfs-db-password`。`passwordFile`、`sslRootCert` 的相对路径以配置文件所在目录为基准。`sslMode` 默认 `verify-full`，也支持 `verify-ca`、`require` 和 `disable`。使用私有 CA 时指定 `sslRootCert`。
+选用 PostgreSQL 时，`host`、`database`、`user` 必填。端口默认 `5432`。需要密码时，在 `passwordEnv` 填环境变量名，或在 `passwordFile` 填单行密码文件路径，两者只选一个。管理页面只展示该引用。证书和密码文件的相对路径以该插件 YAML 所在目录为基准。`sslMode` 默认 `verify-full`，也支持 `verify-ca`、`require` 和 `disable`。使用私有 CA 时指定 `sslRootCert`。
 
 新部署选择后端后即可启动。已有曲库切换引擎须停服并迁移主库及插件状态，编辑 YAML 不会复制现有数据。PostgreSQL 的离线备份使用同一事务导出主库和私有状态，恢复命令按便携格式生成 SQLite 部署。
 
@@ -48,8 +60,6 @@ Server 只接受已注册的数据库驱动。`storage.backend: plugin` 和部�
 
 未知后端和初始化错误会阻止启动。更换引擎需先完成一致的数据迁移。
 
-`storage.options` 为受信任后端的字符串选项；官方 SQLite 不接受额外选项。管理快照不包含后端连接选项、外部程序参数或路径。数据库凭据应由插件自己的受保护凭据机制提供，不提交到 Git；普通 YAML 及备份也不应用于存放明文数据库密码。
-
 ## 2. 后端契约
 
 `src/storage.Backend` 汇总各领域的 Repository 与关闭接口，`Maintenance` 提供离线快照和恢复维护接口。一个 Backend 是一个一致性域，不为每个表分别选择实现。
@@ -63,13 +73,13 @@ Server 只接受已注册的数据库驱动。`storage.backend: plugin` 和部�
 
 原 SQLite 实现中的事务内权限和修订检查继续保留。后端实现者必须遵守这些契约；普通 Provider、Scraper、DSP 无权调用该接口或执行任意 SQL。
 
-同程序内扩展可注册完整 `storage.Driver`。外部扩展使用 `storage/rpcbackend.Serve` 包装实现，宿主通过 `storage.backend=plugin` 选择可执行程序，不需要把新实现编译进宿主。首版外部 SDK 使用 Go：插件与宿主须匹配完整 Repository/DTO 合同；它不承诺任意旧版本二进制兼容或 C++ 通用 ABI。
+数据库扩展通过完整的 `storage.Driver` 注册身份、配置字段和工厂。内部 RPC 验证工具使用 `storage/rpcbackend.Serve` 包装实现，须匹配完整的 Go Repository/DTO 合同。
 
 `matching.Repository.BulkMerge` 要求存储后端在同一事务中校验来源权限、完整录音成员和排除关系，并持久化修订、幂等统计与审计。使用独立存储 Worker 时须与 Server 配套构建。
 
 Driver 同时提供主库、维护、实例状态初始化 `OpenPluginState` 及实例状态只读工厂 `ReadPluginState`，私有状态的实现随所选数据库驱动提供；`src/plugins/plugindb` 只保留状态接口、选择和 RPC 调度。宿主继续定义实例命名空间、原子比较更新、事务和文件发布契约，并协调数据锁及生命周期。当前内置后端和静态备份校验仍使用 SQLite 插件代码；源码迁移不代表宿主已经消除全部 SQLite 依赖。
 
-配置预加载、默认目录授权和 Worker 私有状态均调用所选驱动的状态工厂，并传入同一 `dataRoot` 与 `storage.options`。宿主不以 SQLite 文件是否存在决定是否读取；首次读取不存在状态的行为由驱动实现，SQLite 返回 revision=0。进程模式同样传递部署选项，只读预加载不创建状态目录或调用初始化工厂。SQLite 便携备份是明确的导出契约，与运行时状态后端分派相互独立。
+配置预加载、默认目录授权和插件私有状态均调用所选驱动的状态工厂，共用该插件的配置值。SQLite 在私有库尚未创建时返回 revision=0。只读预加载不创建目录或数据库。便携备份使用 SQLite 快照格式。
 
 `storage.Driver` 必须分别声明 `Version: storage.ContractVersion` 和 `PluginVersion`：前者是整数接口合同版本，后者是最多 128 字符的有效 SemVer 发行版本。注册后端及启动 `rpcbackend.Serve` 时都拒绝缺失、空白或无效发行版本。官方 `sqlite.Driver()` 使用 [sdk/bundledplugin/releases.go](../../sdk/bundledplugin/releases.go) 中的 `SQLiteVersion`，其构建值可在安装包的 `release.json` 中核对；内置后端和独立 Worker 共用这一声明。外部入口将完整 Driver 交给 `rpcbackend.Serve(ctx, os.Stdin, os.Stdout, driver)`，ready 的发行号由 `driver.PluginVersion` 提供，不能用合同整数代替。
 

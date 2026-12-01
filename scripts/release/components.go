@@ -54,7 +54,7 @@ func components() []component {
 
 	}
 	result = append(result,
-		component{Program: "musicfs-plugin-storage-sqlite", PluginID: "musicfs.plugin.storage.sqlite", Required: true, Version: bundledplugin.SQLiteVersion, Protocol: pluginrpc.Protocol, Capabilities: []string{"storage.repositories", "storage.instance-state", "storage.snapshot"}, Requirements: []string{"mandatory persistence backend", "startup fails if unavailable"}},
+		component{Program: "musicfs-plugin-storage-sqlite", PluginID: "musicfs.plugin.storage.sqlite", Required: true, Version: bundledplugin.SQLiteVersion, Protocol: pluginrpc.Protocol, Capabilities: []string{"storage.repositories", "storage.instance-state", "storage.snapshot"}, Requirements: []string{"used when storage.backend selects sqlite (default)"}},
 	)
 	builtins := result
 	builtinRoles := make(map[string]int)
@@ -66,9 +66,9 @@ func components() []component {
 			item.Program, item.Execution = localWasm, "sandbox"
 		}
 	}
-	builtins = append(builtins, component{Program: "musicfs", Execution: "native", PluginID: "musicfs.plugin.storage.postgres",
+	builtins = append(builtins, component{Program: "musicfs", Execution: "native", PluginID: "musicfs.plugin.storage.postgres", Required: true,
 		Version: bundledplugin.PostgresVersion, Protocol: "Go interface v1", Capabilities: []string{"storage.repositories", "storage.instance-state", "storage.snapshot"},
-		Requirements: []string{"PostgreSQL database configured in storage.options"}})
+		Requirements: []string{"used when storage.backend selects postgres", "connection settings in plugin-config/musicfs.plugin.storage.postgres.yaml"}})
 	requirements := map[string]string{
 		"musicfs.plugin.analysis.chromaprint": "enabled fingerprinting and verified fpcalc tool",
 		"musicfs.plugin.tags.flac":            "authorized writeback and original-file protection",

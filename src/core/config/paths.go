@@ -21,14 +21,6 @@ func resolvePaths(c *Config, base string) {
 	}
 	resolve(&c.PluginBundle)
 	resolve(&c.Storage.Executable)
-	if c.Storage.Backend == "postgres" {
-		for _, key := range []string{"passwordFile", "sslRootCert"} {
-			if path := c.Storage.Options[key]; path != "" {
-				resolve(&path)
-				c.Storage.Options[key] = path
-			}
-		}
-	}
 	c.Storage.SHA256 = strings.ToLower(c.Storage.SHA256)
 	for _, field := range []*string{&c.DataRoot, &c.MediaRoot, &c.CacheRoot, &c.WebRoot, &c.TLSCert, &c.TLSKey, &c.Fingerprinting.FpcalcPath} {
 		resolve(field)
@@ -74,6 +66,15 @@ func (c Config) ValidateDownloadDirectory(dir string) error {
 	for _, state := range []string{"providers", "online", "writeback"} {
 		if c.DataRoot != "" && overlaps(filepath.Join(c.DataRoot, state), dir) {
 			return domain.Fail("INVALID_ARGUMENT", "The download directory overlaps a plugin state directory")
+		}
+	}
+	files, err := c.privateDatabaseFiles()
+	if err != nil {
+		return err
+	}
+	for _, path := range files {
+		if overlaps(dir, path) {
+			return domain.Fail("INVALID_ARGUMENT", "The download directory overlaps database storage")
 		}
 	}
 	return nil

@@ -111,14 +111,15 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		return nil, errors.New("logging.level must be trace, debug, info, warn or error")
 	}
 	resolvePaths(&c, filepath.Dir(abs))
+	c.SourcePath, c.SourceOverrides = abs, maps.Clone(overrides)
+	if err := c.ResolveDatabaseOptions(); err != nil {
+		return nil, err
+	}
 	c.NormalizeRuntime()
-	if err := c.validateLocations([]string{c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory}); err != nil {
+	if _, err := c.validateStorageLocations([]string{c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory}); err != nil {
 		return nil, err
 	}
 	if err := c.Logging.Validate(); err != nil {
-		return nil, err
-	}
-	if err := c.Storage.Validate(); err != nil {
 		return nil, err
 	}
 	if expected != nil && !SameStartupSettings(*expected, c) {
@@ -139,7 +140,6 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 			}
 		}
 	}
-	c.SourcePath, c.SourceOverrides = abs, maps.Clone(overrides)
 	hash := sha256.Sum256(raw)
 	doc := &Document{Config: c, Root: &document, Raw: bytes.Clone(raw), Revision: hex.EncodeToString(hash[:]), Path: abs}
 	doc.Revision = localDirectoryRevision(c, doc.Revision)

@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/fnMrRice/MusicFS-server/plugins/database/postgres"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/src/storage"
 )
 
 const document = `configVersion: 1
@@ -64,7 +66,11 @@ func setupDocument(t *testing.T, raw string, wrap ...func(plugincontrol.Reposito
 	for _, fn := range wrap {
 		operationRepo = fn(operationRepo)
 	}
-	manager, err := plugincontrol.New(context.Background(), store.Current(), store, operationRepo)
+	var databases []plugincontrol.StorageDeclaration
+	for _, driver := range storage.Drivers() {
+		databases = append(databases, plugincontrol.StorageDeclaration{Backend: driver.Name, Version: driver.PluginVersion, Identity: driver.Identity})
+	}
+	manager, err := plugincontrol.New(context.Background(), store.Current(), store, operationRepo, databases...)
 	if err != nil {
 		t.Fatal(err)
 	}

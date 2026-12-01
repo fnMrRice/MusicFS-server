@@ -26,6 +26,7 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 		"missing hash":           {minimalYAML + "storage: {backend: plugin, executable: worker}\n", false},
 		"driver executable":      {minimalYAML + "storage: {backend: sqlite, executable: worker}\n", false},
 		"unknown field":          {minimalYAML + "storage: {backend: sqlite, password: secret}\n", false},
+		"inline plugin options":  {minimalYAML + "storage: {backend: sqlite, options: {}}\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc, err := parse(t, tc.raw)
@@ -54,7 +55,8 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 
 func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
-	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite, options: {connection: 'PRIVATE-CONNECTION'}}\n"
+	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite}\n"
+	writeDatabaseYAML(t, filepath.Dir(path), "sqlite", "  path: PRIVATE-library.sqlite\n")
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +65,8 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := store.Current()
-	current.Storage.Options["connection"] = "changed"
-	if store.Current().Storage.Options["connection"] != "PRIVATE-CONNECTION" {
+	current.Storage.Options["path"] = "changed"
+	if store.Current().Storage.Options["path"] != filepath.Join(current.DataRoot, "PRIVATE-library.sqlite") {
 		t.Fatal("storage configuration shares mutable data")
 	}
 	snapshot := store.Snapshot()
@@ -80,7 +82,7 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
 	digest := strings.Repeat("a", 64)
-	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite, options: {}}\n" +
+	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite}\n" +
 		"audioDSP: {chain: [], plugins: [{name: example, executable: './dsp', sha256: '" + digest + "', args: []}]}\n"
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
@@ -101,7 +103,7 @@ func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 
 func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 	for name, change := range map[string]string{
-		"storage": "storage: {backend: sqlite, options: {note: changed}}\n",
+		"storage": "",
 		"roots":   "dataRoot: './new-data'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,7 +118,12 @@ func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := store.Current()
-			if err = os.WriteFile(path, []byte(original+change), 0600); err != nil {
+			if name == "storage" {
+				writeDatabaseYAML(t, filepath.Dir(path), "sqlite", "  statePath: changed.sqlite\n")
+				if snapshot := store.Snapshot(); !snapshot.DiskChanged || !snapshot.RestartRequired {
+					t.Fatal("database plugin configuration changes must require restart")
+				}
+			} else if err = os.WriteFile(path, []byte(original+change), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if err = store.Reload(context.Background()); err == nil || !strings.Contains(err.Error(), "restart") {
@@ -129,5 +136,26 @@ func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 				t.Fatal("startup drift accepted")
 			}
 		})
+	}
+}
+
+func TestPrivateStatePathIsCheckedBeforePluginPreload(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "server.yaml")
+	raw := minimalYAML + `plugins:
+  - pluginId: musicfs.plugin.content.cd_album
+    enabled: false
+    instances:
+      - instanceId: local
+        enabled: false
+        config: {}
+`
+	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeDatabaseYAML(t, root, "sqlite", "  statePath: ../server.yaml\n")
+	_, err := config.ReadDocument(path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	if err == nil || !strings.Contains(err.Error(), "overlap server configuration") {
+		t.Fatalf("expected database path validation before the source configuration is preloaded: %v", err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/dialect"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/maintenance"
+	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/options"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/schema"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/state"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
@@ -30,7 +31,7 @@ var errDatabaseInUse = errors.New("PostgreSQL database is already in use by Musi
 
 func Driver() storage.Driver {
 	return storage.Driver{
-		Name: "postgres", Version: storage.ContractVersion, PluginVersion: bundledplugin.PostgresVersion,
+		Name: "postgres", Identity: options.Identity(), Version: storage.ContractVersion, PluginVersion: bundledplugin.PostgresVersion,
 		SnapshotName: "db.sqlite", RestoredName: "musicfs.sqlite", SeparatePluginStateSnapshot: true,
 		BackupSchemaVersion: sqlite.BackupSchemaVersion, InspectBackup: sqlite.InspectBackup,
 		Open: open, OpenMaintenance: openMaintenance, OpenPluginState: openState, ReadPluginState: readState,

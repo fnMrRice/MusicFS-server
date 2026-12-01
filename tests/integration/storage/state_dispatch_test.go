@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/database/declaration"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
@@ -18,6 +19,8 @@ func TestConfiguredDriverOwnsConfigurationPreloadAndState(t *testing.T) {
 	ctx := context.Background()
 	driver := sqlite.Driver()
 	driver.Name = "registered-state-dispatch"
+	driver.Identity = declaration.Native(driver.Name, "Test storage",
+		declaration.Field("tenant", "text", "Tenant", "租户", "Database tenant.", "数据库租户。", ""))
 	reads, opens := 0, 0
 	verify := func(cfg plugindb.BackendConfig, plugin, instance string) {
 		t.Helper()
@@ -45,7 +48,7 @@ func TestConfiguredDriverOwnsConfigurationPreloadAndState(t *testing.T) {
 	raw := `configVersion: 1
 allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
-storage: {backend: registered-state-dispatch, options: {tenant: test}}
+storage: {backend: registered-state-dispatch}
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     enabled: false
@@ -54,7 +57,15 @@ plugins:
         enabled: false
         config: {}
 `
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	root := t.TempDir()
+	dir := filepath.Join(root, "data", "plugin-config")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, driver.Identity.ID+".yaml"), []byte("configuration: {tenant: test}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.ParseDocument([]byte(raw), filepath.Join(root, "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 	if err != nil {
 		t.Fatal(err)
 	}

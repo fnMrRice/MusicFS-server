@@ -117,13 +117,12 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 		store.Close()
 		return nil, nil, err
 	}
-	storageDriver, err := storage.Lookup(c.Storage.Backend)
-	if err != nil {
-		store.Close()
-		return nil, nil, err
+	var databases []plugincontrol.StorageDeclaration
+	for _, driver := range storage.Drivers() {
+		databases = append(databases, plugincontrol.StorageDeclaration{Backend: driver.Name, Version: driver.PluginVersion, Identity: driver.Identity})
 	}
 	c.PluginOptions = config.NewPluginOptionFiles(c.DataRoot)
-	pluginManager, err := plugincontrol.New(ctx, c, configuration, store, storageDriver.PluginVersion)
+	pluginManager, err := plugincontrol.New(ctx, c, configuration, store, databases...)
 	if err != nil {
 		store.Close()
 		return nil, nil, err

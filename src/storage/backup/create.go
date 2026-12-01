@@ -11,6 +11,7 @@ import (
 
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/postgres"
 	_ "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
+	sqlitestate "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/state"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/core/version"
@@ -81,15 +82,9 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 	if err != nil {
 		return result, err
 	}
-	exclusions := stateExclusions{exportedDatabase: driver.SeparatePluginStateSnapshot}
-	if driver.Name == "postgres" && c.Storage.Options["passwordFile"] != "" {
-		exclusions.passwordPath, err = filepath.Abs(c.Storage.Options["passwordFile"])
-		if err == nil {
-			exclusions.passwordInfo, err = os.Stat(exclusions.passwordPath)
-		}
-		if err != nil {
-			return result, domain.Fail("INVALID_ARGUMENT", "Cannot identify the PostgreSQL password file for backup")
-		}
+	exclusions, err := databaseExclusions(c)
+	if err != nil {
+		return result, err
 	}
 	store, err := storage.OpenMaintenance(ctx, driver.Name, storage.Options{
 		DataRoot: c.DataRoot, Values: c.Storage.Options,
@@ -148,7 +143,17 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 		return result, err
 	}
 	var stateBytes int64
-	if driver.SeparatePluginStateSnapshot {
+	hasState := driver.SeparatePluginStateSnapshot
+	if !hasState {
+		if err = root.MkdirAll("state/providers", 0700); err != nil {
+			return result, err
+		}
+		hasState, err = sqlitestate.Snapshot(ctx, config.PluginDatabasePath(c), filepath.Join(root.Name(), "state", plugindb.PortableStatePath), maxFileBytes)
+		if err != nil {
+			return result, err
+		}
+	}
+	if hasState {
 		file, err := checksumFile(ctx, root, "state/"+plugindb.PortableStatePath, maxFileBytes)
 		if err != nil {
 			return result, err
@@ -166,6 +171,9 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 	current, err := os.ReadFile(doc.Path)
 	if err != nil || !bytes.Equal(current, doc.Raw) {
 		return result, domain.Fail("RESOURCE_CHANGED", "Configuration changed during backup")
+	}
+	if err := exclusions.checkConfiguration(c); err != nil {
+		return result, err
 	}
 	m.Dependencies = dependencies(ctx, c)
 	if err = syncTree(root); err != nil {

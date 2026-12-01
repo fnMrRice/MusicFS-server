@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -59,7 +60,7 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if err := s.checkDisk(); err != nil {
 		return Operation{}, err
 	}
-	current, err := ReadDocument(s.document.Path, s.overrides)
+	current, err := readDocument(s.document.Path, s.overrides, &s.document.Config)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -69,7 +70,7 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if !canWriteConfig(s.document.Path) {
 		return Operation{}, domain.Fail("CONFIG_READ_ONLY", "Configuration file or directory is not writable")
 	}
-	doc, err := ParseDocument(s.document.Raw, s.document.Path, s.overrides)
+	doc, err := parseDocument(s.document.Raw, s.document.Path, s.overrides, &s.document.Config)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -94,7 +95,7 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if err := encoder.Close(); err != nil {
 		return Operation{}, domain.Fail("TEMPORARY_FAILURE", "Cannot finish configuration encoding")
 	}
-	next, err := ParseDocument(output.Bytes(), doc.Path, s.overrides)
+	next, err := parseDocument(output.Bytes(), doc.Path, s.overrides, &s.document.Config)
 	if err != nil {
 		return Operation{}, domain.Fail("INVALID_ARGUMENT", "Plugin settings do not satisfy the configuration schema")
 	}
@@ -131,6 +132,11 @@ func (s *Store) checkDisk() error {
 	raw, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 	if err != nil || len(raw) > 1<<20 || sha256.Sum256(raw) != sha256.Sum256(s.document.Raw) {
 		return domain.Fail("CONFIG_NOT_APPLIED", "Configuration on disk changed; reload or restart first")
+	}
+	c := s.document.Config
+	options, err := c.DatabaseOptions(c.Storage.Backend)
+	if err != nil || !maps.Equal(c.Storage.Options, options) {
+		return domain.Fail("CONFIG_NOT_APPLIED", "Database plugin configuration changed; restart is required")
 	}
 	return nil
 }

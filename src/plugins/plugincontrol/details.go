@@ -33,14 +33,20 @@ func (m *Manager) Details(ctx context.Context) (Snapshot, error) {
 			approved = append(approved, grants.Granted)
 		}
 		rt, _ := pluginservices.Resolve(item.Plugin, nil, p.Network, approved...)
+		item.SettingsAvailable = item.SettingsAvailable || len(item.Plugin.Preference)+len(item.Plugin.Configuration) > 0
 		if deployment.PluginOptionIdentity(item.PluginID) != nil {
-			var err error
-			rt.Preference, rt.Configuration, err = deployment.PluginValues(ctx, item.PluginID)
-			if err != nil {
+			preference, configuration, err := deployment.PluginValues(ctx, item.PluginID)
+			if err == nil {
+				rt.Preference, rt.Configuration = preference, configuration
+			} else if item.Storage != nil && ctx.Err() == nil {
+				// 数据库配置错误只影响该项，忽略可能包含敏感信息的部分解析结果。
+				item.Storage.ConfigurationError = "INVALID_CONFIGURATION"
+				item.SettingsAvailable = false
+				rt.Preference, rt.Configuration = map[string]any{}, map[string]any{}
+			} else {
 				return Snapshot{}, err
 			}
 		}
-		item.SettingsAvailable = item.SettingsAvailable || len(item.Plugin.Preference)+len(item.Plugin.Configuration) > 0
 		projected := map[string]config.Instance{}
 		for _, instance := range p.Instances {
 			projected[instance.InstanceID] = instance

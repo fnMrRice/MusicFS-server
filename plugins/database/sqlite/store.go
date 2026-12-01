@@ -19,6 +19,7 @@ import (
 type Store struct {
 	DB       *sql.DB
 	pluginID string
+	release  func() error
 }
 
 // NewRepository 将共享业务事务绑定到已初始化的数据库及其插件日志。
@@ -59,7 +60,13 @@ func Open(ctx context.Context, path string) (store *Store, openErr error) {
 	pluginlog.Logger(ctx).InfoContext(ctx, "Database ready", "event", "plugin.lifecycle.started")
 	return s, nil
 }
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	err := s.DB.Close()
+	if s.release != nil {
+		err = errors.Join(err, s.release())
+	}
+	return err
+}
 func (s *Store) migrate(ctx context.Context, path string) error {
 	steps, err := migrations.Load()
 	if err != nil {

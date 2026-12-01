@@ -74,6 +74,7 @@ type MetadataConfig struct {
 }
 
 type Config struct {
+	idleDatabaseFiles       []string
 	DisabledResourcePlugins []string             `yaml:"disabledResourcePlugins,omitempty" json:"disabledResourcePlugins,omitempty"`
 	PluginOptions           *PluginOptionFiles   `yaml:"-" json:"-"`
 	ResourceLocations       ResourceLocations    `yaml:"resourceLocations,omitempty" json:"resourceLocations,omitzero"`

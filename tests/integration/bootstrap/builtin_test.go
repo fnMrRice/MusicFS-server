@@ -13,6 +13,58 @@ import (
 	"github.com/google/uuid"
 )
 
+func TestInvalidIdleDatabaseConfigurationIsIsolated(t *testing.T) {
+	cfg := serverConfig(t)
+	directory := filepath.Join(cfg.DataRoot, "plugin-config")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "musicfs.plugin.storage.postgres"
+	path := filepath.Join(directory, id+".yaml")
+	const invalid = "configuration:\n  password: fixture-secret\n"
+	if err := os.WriteFile(path, []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	base, stop := serve(t, cfg, bootstrap.ServeOptions{})
+	defer stop()
+	cookie := browserCookie(t, base, cfg.AccessToken)
+	fetch := func(pluginID string) plugincontrol.Plugin {
+		t.Helper()
+		var snapshot plugincontrol.Snapshot
+		if status := readJSON(t, base, "/api/v1/admin/plugins", cookie, &snapshot); status != 200 {
+			t.Fatalf("plugin inventory status = %d", status)
+		}
+		for _, item := range snapshot.Items {
+			if item.PluginID == pluginID {
+				return item
+			}
+		}
+		t.Fatal("missing database plugin", pluginID)
+		return plugincontrol.Plugin{}
+	}
+	item := fetch(id)
+	if item.Storage == nil || item.Storage.Selected || item.Storage.ConfigurationError != "INVALID_CONFIGURATION" || item.SettingsAvailable ||
+		item.Runtime == nil || len(item.Runtime.Configuration) != 0 || len(item.Plugin.Configuration) == 0 {
+		t.Fatal("invalid configuration must be isolated to its database", item)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != invalid {
+		t.Fatal("idle database configuration changed during startup", err)
+	}
+	if err := os.WriteFile(path, []byte("configuration:\n  host: pg.internal\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if item = fetch(id); item.Storage.ConfigurationError != "" || item.Runtime.Configuration["host"] != "pg.internal" || !item.SettingsAvailable {
+		t.Fatal("corrected idle settings were not displayed", item)
+	}
+	const activeID = "musicfs.plugin.storage.sqlite"
+	if err := os.WriteFile(filepath.Join(directory, activeID+".yaml"), []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if item = fetch(activeID); !item.Storage.Selected || item.Storage.RuntimeState != "ready" || item.Storage.ConfigurationError != "INVALID_CONFIGURATION" || item.SettingsAvailable {
+		t.Fatal("invalid manual edit hid the running database", item)
+	}
+}
+
 func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 	cfg := serverConfig(t)
 	music := t.TempDir()
@@ -49,8 +101,12 @@ func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 			t.Fatal("CD plugin must own both the content type and the configurable source", p)
 		}
 		if p.Storage != nil {
-			if p.Storage.Mode != "builtin" || p.Storage.RuntimeState != "ready" {
-				t.Fatal("storage left the main process", p.Storage)
+			want := "idle"
+			if p.Storage.Backend == "sqlite" {
+				want = "ready"
+			}
+			if p.Storage.Mode != "builtin" || p.Storage.Selected != (p.Storage.Backend == "sqlite") || p.Storage.RuntimeState != want {
+				t.Fatal("incorrect storage selection or health", p.Storage)
 			}
 			continue
 		}
@@ -67,6 +123,7 @@ func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 		t.Fatal("plugin management listed the retired music content type")
 	}
 	for _, id := range []string{
+		"musicfs.plugin.storage.sqlite", "musicfs.plugin.storage.postgres",
 		"musicfs.plugin.analysis.chromaprint", "musicfs.plugin.tags.flac", "musicfs.plugin.matching.standard", "musicfs.plugin.transform.thumbnail",
 		"musicfs.plugin.content.cd_album", "musicfs.plugin.content.asmr", "musicfs.plugin.content.radio",
 	} {

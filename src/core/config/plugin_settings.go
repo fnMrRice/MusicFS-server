@@ -23,6 +23,12 @@ type LocalSettings struct {
 }
 
 func PluginDatabasePath(c Config) string {
+	if path := c.Storage.Options["statePath"]; (c.Storage.Backend == "" || c.Storage.Backend == "sqlite") && path != "" {
+		if filepath.IsAbs(path) {
+			return path
+		}
+		return filepath.Join(c.DataRoot, path)
+	}
 	return filepath.Join(c.DataRoot, filepath.FromSlash(plugindb.PortableStatePath))
 }
 

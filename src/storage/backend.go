@@ -6,6 +6,7 @@ package storage
 import (
 	"context"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
@@ -112,6 +113,7 @@ type Options struct {
 // 恢复不执行备份中的插件，备份名称表示本地文件而非数据库连接字符串。
 type Driver struct {
 	Name                string
+	Identity            *pluginproto.PluginIdentity
 	Version             int
 	PluginVersion       string
 	SnapshotName        string

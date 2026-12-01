@@ -1,11 +1,19 @@
 package backup
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/src/storage"
 )
 
 // 只备份宿主确实审核的插件文件。目录中的临时文件、锁和任意其他文件都不进入备份。
@@ -17,6 +25,9 @@ func pluginOptionsPath(name string) bool {
 	id, ok := strings.CutSuffix(base, ".yaml")
 	if !ok {
 		return false
+	}
+	if databaseOptionIdentity(name) != nil {
+		return true
 	}
 	if bundledplugin.Version(id) != "" {
 		return true
@@ -30,4 +41,37 @@ func pluginOptionsPath(name string) bool {
 		}
 	}
 	return false
+}
+
+func databaseOptionIdentity(name string) *pluginproto.PluginIdentity {
+	base, ok := strings.CutPrefix(name, "plugin-config/musicfs.plugin.storage.")
+	if !ok {
+		return nil
+	}
+	backend, ok := strings.CutSuffix(base, ".yaml")
+	if !ok || backend == "" {
+		return nil
+	}
+	driver, err := storage.Lookup(backend)
+	if err != nil {
+		return nil
+	}
+	return driver.Identity
+}
+
+func copyStateEntry(ctx context.Context, in *os.File, dst *os.Root, name string, limit int64) (File, error) {
+	var content io.Reader = in
+	if id := databaseOptionIdentity(name); id != nil {
+		raw, err := io.ReadAll(io.LimitReader(in, limit+1))
+		if err != nil || int64(len(raw)) > limit {
+			return File{}, domain.Fail("INVALID_ARGUMENT", "Cannot read database plugin configuration")
+		}
+		// 数据库配置仅保留经过审核的字段。部署注释可能含有手工粘贴的凭据。
+		raw, err = config.NormalizePluginOptionDocument(raw, id)
+		if err != nil {
+			return File{}, domain.Fail("INVALID_ARGUMENT", "Invalid database plugin configuration")
+		}
+		content = bytes.NewReader(raw)
+	}
+	return copyFile(ctx, content, dst, "state/"+name, limit)
 }

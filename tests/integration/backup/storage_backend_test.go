@@ -27,6 +27,7 @@ func TestBackupUsesSelectedBackendAndRestoresWithoutExecutingIt(t *testing.T) {
 	ctx := context.Background()
 	driver := sqlite.Driver()
 	driver.Name = "portable-" + domain.NewID()
+	driver.Identity.ID = "musicfs.plugin.storage." + driver.Name
 	driver.SnapshotName = "portable.sqlite"
 	openMaintenance := driver.OpenMaintenance
 	maintenanceCalls := 0
@@ -64,7 +65,9 @@ func TestBackupUsesSelectedBackendAndRestoresWithoutExecutingIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Storage.Backend != "sqlite" || loaded.Storage.Executable != "" || len(loaded.Storage.Options) != 0 {
+	if loaded.Storage.Backend != "sqlite" || loaded.Storage.Executable != "" ||
+		loaded.Storage.Options["path"] != filepath.Join(loaded.DataRoot, "musicfs.sqlite") ||
+		loaded.Storage.Options["statePath"] != filepath.Join(loaded.DataRoot, "providers", "plugin-config.sqlite") {
 		t.Fatalf("restore retained external storage authority: %+v", loaded.Storage)
 	}
 	store, err := storage.Open(ctx, loaded.Storage.Backend, storage.Options{DataRoot: loaded.DataRoot})
