@@ -26,15 +26,16 @@ type Metadata interface {
 }
 
 type Service struct {
-	tracks   Tracks
-	online   Metadata
-	media    *mediastore.ContentService
-	reader   httpfile.Reader
-	batch    coverBatches
-	mu       sync.Mutex
-	requests map[[2]string]*pendingArtwork
-	changed  chan struct{}
-	gate     chan struct{}
+	remoteFilesDisabled bool
+	tracks              Tracks
+	online              Metadata
+	media               *mediastore.ContentService
+	reader              httpfile.Reader
+	batch               coverBatches
+	mu                  sync.Mutex
+	requests            map[[2]string]*pendingArtwork
+	changed             chan struct{}
+	gate                chan struct{}
 }
 
 func New(tracks Tracks, provider Metadata, media *mediastore.ContentService, transport http.RoundTripper) *Service {
@@ -167,7 +168,13 @@ func (s *Service) OpenRemoteArtwork(ctx context.Context, owner, id string, refre
 	return s.openArtwork(ctx, raw)
 }
 
+// DisableRemoteFiles 保留已缓存的封面，关闭这次启动的 HTTP 文件获取。
+func (s *Service) DisableRemoteFiles() { s.remoteFilesDisabled = true }
+
 func (s *Service) openArtwork(ctx context.Context, raw string) (io.ReadCloser, string, error) {
+	if s.remoteFilesDisabled {
+		return nil, "", domain.Fail("SOURCE_UNAVAILABLE", "HTTP file provider is disabled")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	resp, err := s.reader.Open(ctx, raw)
 	if err != nil {

@@ -9,8 +9,7 @@ import (
 )
 
 func TestActualOnlineWorkerEntityAndBatchProtocol(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "online-display")
-	w := onlineStart(t, onlineConfig(t, path, online.Netease))
+	w := onlineStart(t, onlineConfig(t, "", online.Netease))
 	loginOnlineFixture(t, w)
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()

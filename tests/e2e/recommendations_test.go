@@ -2,37 +2,26 @@ package e2e_test
 
 import (
 	"encoding/json"
-	"os/exec"
+	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T) {
-	program := filepath.Join(t.TempDir(), "netfixture")
-	if runtime.GOOS == "windows" {
-		program += ".exe"
-	}
-	command := exec.Command("go", "build", "-mod=readonly", "-o", program, "./tests/testkit/online-worker")
-	command.Dir = testkit.RepositoryRoot()
-	if raw, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build recommendation fixture: %v %s", err, raw)
-	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, program, "7fe223d0-a3bd-5e87-87f8-305dc26d9041"), onlinePlugin(online.QQMusic, build(t, "musicfs-plugin-qqmusic"), "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80"), onlinePlugin(online.AppleMusic, build(t, "musicfs-plugin-applemusic"), "2e2b7962-89d2-5815-9804-0d395497f906")}
+	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, "7fe223d0-a3bd-5e87-87f8-305dc26d9041"), onlinePlugin(online.QQMusic, "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80"), onlinePlugin(online.AppleMusic, "2e2b7962-89d2-5815-9804-0d395497f906")}
 	cfg.Plugins[0].Instances[0].Name = "  display fallback  "
 	cfg.Plugins[0].Instances = append(cfg.Plugins[0].Instances, config.Instance{InstanceID: "7a202030-76d0-5655-b70e-aa3833cc17de"})
 	t.Run("grouped-read-cache-refresh", func(t *testing.T) {
-		cfg.Plugins[0].Args = []string{"recommendation-rate-limit", "2"}
+
 		path := writeYAMLConfiguration(t, cfg)
-		stop := startAudioYAMLServer(t, path, cfg, base)
+		stop := startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{Args: []string{"recommendation-rate-limit", "2"}})
 		c := login(t, base, cfg.AccessToken)
 		authenticateManagedOnline(t, c, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")
 		first := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?limit=1", nil, "", 200, "Recommendations")
@@ -80,7 +69,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 			t.Fatal("recommendation history did not return the previous successful page")
 		}
 		stop()
-		startAudioYAMLServer(t, path, cfg, base)
+		startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{Args: []string{"recommendation-rate-limit", "2"}})
 		c = login(t, base, cfg.AccessToken)
 		authenticateManagedOnline(t, c, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")
 		restored := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?instanceId=7fe223d0-a3bd-5e87-87f8-305dc26d9041&limit=1", nil, "", 200, "Recommendations")
@@ -93,7 +82,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 		for i := range cfg.Plugins {
 			cfg.Plugins[i].Enabled = false
 		}
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.OnlineTransport{Args: []string{"recommendation-rate-limit", "2"}})
 		c := login(t, base, cfg.AccessToken)
 		response := albumRequest[recommendations.Response](t, c, "GET", "/recommendations?limit=1", nil, "", 200, "Recommendations")
 		for _, source := range response.Sources {
@@ -105,8 +94,14 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 	})
 	t.Run("enabled-worker-failure-is-offline", func(t *testing.T) {
 		cfg.Plugins[0].Enabled = true
-		cfg.Plugins[0].Executable = filepath.Join(t.TempDir(), "missing-online-worker")
-		stop := startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base)
+		stateDir := filepath.Join(cfg.DataRoot, "online", cfg.Plugins[0].Instances[0].InstanceID)
+		if err := os.Rename(stateDir, stateDir+".previous"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(stateDir, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		stop := startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base, &testkit.OnlineTransport{Args: []string{"recommendation-rate-limit", "2"}})
 		defer stop()
 		c := login(t, base, cfg.AccessToken)
 		check := func(expected string) {
@@ -129,20 +124,7 @@ func TestRecommendationsActualServerPartialFailuresCacheAndRestart(t *testing.T)
 		}
 		check("SOURCE_OFFLINE")
 		enabled := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/state", map[string]any{"enabled": true})
-		for deadline := time.Now().Add(3 * time.Second); ; {
-			code, raw, _ := c.request(t, "GET", "/api/v1/admin/plugin-operations/"+enabled.ID, nil, "")
-			var operation plugincontrol.Operation
-			if code != 200 || json.Unmarshal(raw, &operation) != nil {
-				t.Fatalf("failed-start operation unavailable: %d %s", code, raw)
-			}
-			if operation.Status == "failed" {
-				break
-			}
-			if operation.Status == "succeeded" || time.Now().After(deadline) {
-				t.Fatal("missing worker was incorrectly enabled", operation)
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
+		waitLibraryOperation(t, c, enabled.ID)
 		check("SOURCE_OFFLINE")
 	})
 }

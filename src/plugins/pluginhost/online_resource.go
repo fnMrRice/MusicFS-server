@@ -11,7 +11,13 @@ import (
 // 每次打开和跳转都核对宿主已授权的音频任务与平台固定的 HTTPS 源站。
 func (w *OnlineWorker) authorizeResource(ctx context.Context, method string, raw json.RawMessage) (any, error) {
 	if method != "host.resource.authorizeHTTP" {
+		if w.config.HostServices != nil {
+			return w.config.HostServices(ctx, method, raw)
+		}
 		return nil, pluginproto.Failure("UNSUPPORTED", "Unknown resource method")
+	}
+	if w.config.HTTPFilesDisabled {
+		return nil, pluginproto.Failure("ACCESS_DENIED", "HTTP file provider is disabled")
 	}
 	var r pluginproto.OnlineResourceOrigin
 	if pluginproto.DecodeOnline(raw, &r) != nil {

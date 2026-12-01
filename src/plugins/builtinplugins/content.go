@@ -17,7 +17,8 @@ func ContentTypes() []contenttype.Descriptor {
 
 func init() {
 	for _, d := range ContentTypes() {
-		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, LocalizedNames: map[string]string{}, Features: []string{"content-type"}}
+		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, Execution: "native", Desc: d.Description, Types: []string{"content-type"}, LocalizedNames: map[string]string{}, Features: []string{"content-type"}}
+		identity.IdentityOptions = pluginproto.DefaultIdentityOptions(identity.ID, identity.Types)
 		if err := plugincontrol.RegisterBuiltin(plugincontrol.BuiltinDeclaration{
 			PluginID: d.PluginID, Identity: identity, Version: d.PluginVersion,
 			Capabilities: d.Views, Configured: func(config.Config) bool { return true },

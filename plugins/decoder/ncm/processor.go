@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"io"
 	"os"
 	"os/exec"
@@ -25,6 +26,7 @@ import (
 )
 
 type Config struct {
+	HostServices                      pluginproto.Handler
 	Builtin                           bool
 	InstanceID                        string
 	WorkerArgs                        []string
@@ -130,7 +132,7 @@ func (p *Processor) Open(ctx context.Context, taskID, assetID string, input io.R
 	processDone := make(chan struct{})
 	if p.config.Builtin {
 		local := inprocess.Start(ctx, RunWorker)
-		peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, local.Output, local.Input, p.config.HostServices)
 		go func() { <-local.Done; cancel(); _ = peer.Close(); close(processDone) }()
 	} else {
 		cmd := exec.CommandContext(ctx, p.config.WorkerPath, p.config.WorkerArgs...)
@@ -164,7 +166,7 @@ func (p *Processor) Open(ctx context.Context, taskID, assetID string, input io.R
 			channel.Close()
 			return nil, fmt.Errorf("UNSUPPORTED: NCM worker failed to start")
 		}
-		peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, stdout, stdin, p.config.HostServices)
 		go func() { _ = cmd.Wait(); _ = stderr.Close(); cancel(); _ = peer.Close(); close(processDone) }()
 	}
 	cleaned := make(chan struct{})
@@ -206,6 +208,9 @@ func (p *Processor) Open(ctx context.Context, taskID, assetID string, input io.R
 	}
 	if pluginconfig.ValidateManifest(ready.Manifest, "audio") != nil || ready.Manifest.PluginID != "musicfs.plugin.decoder.ncm" || !slices.Contains(ready.Manifest.Capabilities, "audio.decrypt") || ready.Nonce != nonce || ready.InstanceID != hello.InstanceID {
 		return nil, fmt.Errorf("PROTOCOL_MISMATCH: NCM worker identity mismatch")
+	}
+	if err = pluginservices.Activate(startup, peer, ready.Manifest.Plugin, p.config.HostServices); err != nil {
+		return nil, err
 	}
 	version := ready.Manifest.PluginVersion
 	p.version.Store(&version)

@@ -44,7 +44,7 @@ func assertInstallationPersistence(t *testing.T, installed string, cfg config.Co
 		if item.Execution == "process" && item.Required {
 			t.Fatal("installation makes an optional external plugin process mandatory")
 		}
-		if item.Program != "musicfs" || item.Execution != "builtin" {
+		if item.Program != "musicfs" || item.Execution != "native" {
 			continue
 		}
 		if item.PluginID == "musicfs.plugin.storage.sqlite" {

@@ -39,7 +39,7 @@ func TestBuiltinAlgorithmInventoryDescribesConfigurationWithoutRuntimeClaims(t *
 		"musicfs.plugin.transform.thumbnail":  true,
 	} {
 		p := managedItem(t, m, id)
-		if p.Builtin == nil || p.Builtin.Configured != enabled || p.ConfiguredEnabled != enabled || p.Execution != "builtin" || p.StateMutable || p.Required || len(p.Instances) != 0 || len(p.Builtin.Capabilities) != 1 {
+		if p.Builtin == nil || p.Builtin.Configured != enabled || p.ConfiguredEnabled != enabled || p.Execution != "native" || p.StateMutable || p.Required || len(p.Instances) != 0 || len(p.Builtin.Capabilities) != 1 {
 			t.Fatalf("invalid builtin declaration: %+v", p)
 		}
 		if err := p.Plugin.Validate(id); err != nil {

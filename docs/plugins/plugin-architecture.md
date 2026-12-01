@@ -1,12 +1,12 @@
 # Server 插件架构
 
-Server 保持 Go 模块化单体，官方内置插件运行于 Server 主进程；核心负责权限、状态、事务发布和生命周期。共同边界见[总体架构](../../../docs/architecture.md)与[跨端插件边界](../../../docs/plugin-boundaries.md)。
+Server 保持 Go 模块化单体，核心管理插件执行器、权限、状态、事务发布和生命周期。共同边界见[总体架构](../../../docs/architecture.md)与[跨端插件边界](../../../docs/plugin-boundaries.md)。
 
 ## 当前能力
 
 CD 专辑、ASMR 和电台在 `plugins/content` 中通过进程内接口分别注册作品库入口、署名与编号。普通音乐由宿主曲库管理。内容插件随 Server 编译，作品库的注册及可选曲目展示契约见[作品资料](../library/works.md)。
 
-默认交付 `musicfs` 与 `musicfs-plugins` 两个程序；运行时只需启动 Server。来源、Scraper、解码、DSP、SQLite 以及分析、标签、评分、内容变换实现均编译到 `musicfs`，在主进程执行。每个实例或任务仍有独立上下文、账号状态和取消范围。`musicfs-plugins --plugin <用途>` 保留为可选的外部进程入口，只有显式选择进程模式才执行。源码分为 Server、SDK、在线插件三个 Go 模块，见[SDK 与构建](plugin-sdk.md)。
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。发布包将 Wasm 摘要固定在配套 Server 中。[执行与授权](execution.md) · [SDK 与构建](plugin-sdk.md)
 
 | 用途 | 当前职责 | 协议与限制 |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ CD 专辑、ASMR 和电台在 `plugins/content` 中通过进程内接口分别�
 | `matching.standard` | 标签、时长与指纹证据的候选评分 | 内置评分接口；人工排除、最终关联与事务由核心决定 |
 | `transform.thumbnail` | PNG/JPEG 封面的缩略图变换 | `sdk/contenttransform`；源内容、版本与最终发布保留在宿主 |
 
-命令行选择值与通用 Manifest 的 `provider/scraper/audio` 三种角色是不同层次。分析、标签、评分和内容变换通过进程内 Go 接口组装，没有新增外部进程入口。DSP 和存储不向通用 Manifest 添加角色，也不使用普通实例启停接口；基础能力在管理列表中只读展示，修改部署配置后重启生效。
+表中用途与通用 Manifest 的 `provider/scraper/audio` 三种角色是不同层次。分析、标签、评分和内容变换通过进程内 Go 接口组装，没有新增外部进程入口。DSP 和存储不向通用 Manifest 添加角色，也不使用普通实例启停接口；基础能力在管理列表中只读展示，修改部署配置后重启生效。
 
 插件管理的功能分类同样独立于上述角色和接口：`plugins/transform/thumbnail`、`plugins/tags/*`、`plugins/scraper/*` 统一声明 `plugin.features=["metadata"]`，显示为“元数据”。本地刮削仍保留 `scraper` 角色及歌词、封面的业务能力，标签重写与缩略图仍使用各自的进程内接口；插件 ID 和源码目录保持稳定。
 
@@ -49,16 +49,16 @@ Chromaprint 指纹提取与标准录音匹配统一声明 `plugin.features=["aud
 
 ## 协议、安全与生命周期
 
-- 已有来源、Scraper、解码与 DSP 内置适配沿用原协议，在独立内存管道和 goroutine 上运行，不创建插件子进程。通用控制面保留 JSON-RPC 2.0、`Content-Length` 帧、UTF-8、1 MiB 消息上限和 `h-` / `w-` 请求 ID；外部进程模式才使用 stdio。精确字段以[协议说明](../contracts/plugins/v1/README.md)与 Schema 为准。
+- Wasm 使用宿主提供的标准输入输出，编译内原生适配使用内存流。两者的控制通道采用 JSON-RPC 2.0、`Content-Length` 帧和 1 MiB 消息上限。[协议说明](../contracts/plugins/v1/README.md)
 - `host.hello` 校验实例、nonce、配置修订、角色、发行版本及协议；握手前不接业务。`$/cancelRequest` 统一取消，晚结果只能回收，不能发布。
 - 音频、NCM 与 Scraper 使用各自的任务限定二进制通道，不把正文放进控制 JSON。网络声明不能替代文件根、平台目标或 NAS 地址授权。
-- 管理停用只保存配置，当前 Worker、任务、播放和新工作准入保持，重启 Server 后生效。启用与实例设置可动态应用；设置重建关闭目标实例准入并等待旧租约，详见[插件管理](plugin-management.md)。
-- 编译内插件是受信任代码，与 Server 共享地址空间，不提供故障或权限沙箱。外部进程模式的摘要核验和受控 Broker 同样不构成 OS 沙箱。未知 ID 不会映射成主进程内可执行函数。
+- 管理启用与停用只保存意图，权限提供者变化在重启时统一解析。实例设置重建会等待旧租约，详见[插件管理](plugin-management.md)。
+- Wasm 实例通过受限宿主 API 访问文件、网络和私有状态。编译内原生实现共享 Server 地址空间。注册的外部原生制品还需部署者按 ID 和摘要批准。
 - 内置协议关闭会取消当前请求、关闭双向管道并等待处理函数以及数据通道内已开始的宿主读写退出，再回收任务槽位。FFmpeg、ffprobe 与 fpcalc 是按需调用的外部工具，仍受各自的探测、摘要、超时和清理约束。
 - 内置代码必须通过错误返回处理可预期失败；未恢复的 panic 属于 Server 进程故障，内存通道不提供进程级故障隔离。
 - `dspPlugins[].builtin=true` 要求可信装配中存在对应执行工厂，并要求音频处理器支持进程内 DSP。默认装配提供 `musicfs.dsp.gain`；外部音频 Worker 不会自动获得宿主的进程内工厂。内置音频握手还需声明 `audio.dsp.builtin`。
 
-升级内置实现需要升级 Server，先正常停服并保留旧制品及状态快照。显式外部进程模式还须更新所选文件的固定摘要并重新握手；不能覆盖运行中的程序。状态不兼容时拒绝继续启动，不能让旧实现写入新格式。安装与回滚的自动化入口仍未实现。
+升级时配套更换 Server 和随包 Wasm。外部原生制品变更摘要后需要重新授权。状态不兼容时拒绝继续启动。
 
 ## 来源插件的文件读取
 

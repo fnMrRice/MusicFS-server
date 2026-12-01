@@ -73,15 +73,16 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if err != nil {
 		return Operation{}, err
 	}
-	node := enabledTarget(doc.Root, change.PluginID, change.InstanceID)
-	if node == nil {
-		return Operation{}, domain.Fail("NOT_FOUND", "Configured plugin or instance not found")
-	}
+	var affected []string
 	if change.Settings != nil {
+		node := enabledTarget(doc.Root, change.PluginID, change.InstanceID)
+		if node == nil {
+			return Operation{}, domain.Fail("NOT_FOUND", "Configured plugin or instance not found")
+		}
 		if err := applyInstanceSettings(doc, change, node); err != nil {
 			return Operation{}, err
 		}
-	} else if err := setNode(node, "enabled", change.Enabled); err != nil {
+	} else if affected, err = setPluginSwitch(doc, change); err != nil {
 		return Operation{}, err
 	}
 	var output bytes.Buffer
@@ -97,7 +98,7 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if err != nil {
 		return Operation{}, domain.Fail("INVALID_ARGUMENT", "Plugin settings do not satisfy the configuration schema")
 	}
-	op := Operation{ID: domain.NewID(), Key: change.IdempotencyKey, Digest: digest, ConfigPath: doc.Path,
+	op := Operation{AffectedPlugins: affected, ID: domain.NewID(), Key: change.IdempotencyKey, Digest: digest, ConfigPath: doc.Path,
 		PreviousRevision: s.document.Revision, NextRevision: next.Revision, PluginID: change.PluginID,
 		InstanceID: change.InstanceID, Enabled: change.Enabled, Status: "prepared"}
 	if err := s.journal.BeginConfigOperation(ctx, op); err != nil {

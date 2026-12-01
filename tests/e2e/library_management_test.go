@@ -92,7 +92,6 @@ func waitManagedLibraryTracks(t *testing.T, c *client, count int) map[string]lib
 }
 
 func TestManagedLocalDisableRequiresRestartAndSettingsRebuildWatch(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +103,7 @@ func TestManagedLocalDisableRequiresRestartAndSettingsRebuildWatch(t *testing.T)
 	cfg, base := yamlServiceConfig(t)
 	watch := &config.WatchConfig{Enabled: true, DebounceMs: 100, MaxDelayMs: 300, FullRescanSeconds: 30}
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Executable: provider, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Music", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}, Watch: watch}}}}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Music", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}, Watch: watch}}}}}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
 	stop := startAudioYAMLServer(t, path, cfg, base)
@@ -212,6 +211,16 @@ func TestManagedLocalDisableRequiresRestartAndSettingsRebuildWatch(t *testing.T)
 	}
 	operation = libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/state", map[string]any{"enabled": true})
 	waitLibraryOperation(t, c, operation.ID)
+	if !operation.RestartRequired {
+		t.Fatal("saved instance enable omitted restart requirement")
+	}
+	code, raw, _ = c.request(t, "POST", "/api/v1/playback/sessions", request, "managed-pending-enable")
+	if code != 503 || !bytes.Contains(raw, []byte("PLUGIN_DISABLED")) {
+		t.Fatalf("pending enable accepted playback before restart: %d %s", code, raw)
+	}
+	stop()
+	stop = startAudioYAMLServer(t, path, cfg, base)
+	c = login(t, base, cfg.AccessToken)
 	tracks = scanProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "database-restart-rescan")
 	if len(tracks) != 3 || tracks["first.wav"].ID != first.ID {
 		t.Fatal("restart lost configured roots or stable identity")

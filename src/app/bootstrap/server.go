@@ -105,7 +105,7 @@ func ServeWithOptions(ctx context.Context, c config.Config, log *slog.Logger, op
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
 	isReady := func() bool { return ready.Load() && manager.Ready() }
-	handler, cleanup, err := compose(runCtx, c, log, instance, isReady, manager)
+	handler, cleanup, err := compose(runCtx, c, log, instance, isReady, options.OnlineTransport, manager)
 	if err != nil {
 		return err
 	}

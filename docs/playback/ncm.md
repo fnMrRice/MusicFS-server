@@ -4,7 +4,7 @@
 
 ## 1. 边界与参考
 
-- 默认主进程内置运行；`musicfs-plugins --plugin ncm` 仅供显式外部模式。插件标识 `musicfs.plugin.decoder.ncm`，角色 `audio`，能力 `audio.decrypt`。
+- 插件声明 `execution: native`，在 Server 主进程运行。插件标识 `musicfs.plugin.decoder.ncm`，角色 `audio`，能力 `audio.decrypt`。
 - 核心采用 Go 标准库重写；参考 [taurusxin/ncmdump-go 的 MIT 实现](https://git.taurusxin.com/taurusxin/ncmdump-go/src/branch/main/ncmcrypt/ncmcrypt.go)及 [ncmdump.rs 的 MIT 实现](https://github.com/iqiziqi/ncmdump.rs/blob/master/crates/ncmdump/src/ncmdump.rs)。未引入这两个项目的运行依赖，也未移植 GPL 的 keuin/ncm 源码。
 - NCM 是外层加密容器。解密结果保持内部编码字节，不将 MP3/FLAC 解码再压缩；后续仅在终端不兼容或用户要求 DSP 时进入已配置处理器，默认实现为 FFmpeg。宿主装配规则见[音频插件边界](plugin-boundaries.md)。
 - 原始文件只读，封面 URL 不下载，元数据不写回。外层封面作为独立有界附件输出，不写入解密后的 MP3/FLAC；曲名/艺术家可取自容器，时长/码率以内部音频的实际 ffprobe 结果为准。
@@ -17,7 +17,7 @@
 ```yaml
 # Under the top-level plugins sequence:
 - pluginId: 'musicfs.plugin.decoder.ncm'
-  execution: builtin
+
   enabled: true
   instances:
     - instanceId: '96412f52-9ff4-5a82-9eaa-7644a5837cda'
@@ -25,7 +25,7 @@
       config: {}
 ```
 
-使用 `configVersion: 1` 的 YAML，[正式示例](../../configs/server.example.yaml)已包含该插件，不要重复添加相同 ID；旧 JSON 配置不兼容。只有显式 `execution: process` 才需要 executable、角色参数和对应程序摘要，旧文件字段在内置模式不会被执行。插件与实例两层都启用才生效；设任一层 `enabled: false` 并重启即可停用 NCM，其余格式仍可使用。配置读写与应用边界见[配置说明](../operations/configuration.md)。
+使用 `configVersion: 1` 的 YAML，[正式示例](../../configs/server.example.yaml)已包含该插件，不要重复添加相同 ID；旧 JSON 配置不兼容。部署无需填写执行模式、程序路径或摘要。插件与实例两层都启用才生效；设任一层 `enabled: false` 并重启即可停用 NCM，其余格式仍可使用。配置读写与应用边界见[配置说明](../operations/configuration.md)。
 
 配置后重启 Server，对音乐目录重新扫描。列表容器显示 `ncm`，codec 显示内部音频格式。点击播放无需额外选项：内部 MP3 可交付固定解密表示并提供 Range；内部 FLAC 在客户端声明支持 `audio/flac` 且无处理要求时也直接交付 FLAC 原字节并提供 Range，不支持时转为兼容输出。勾选服务端处理时解密后照常应用 Go DSP。
 

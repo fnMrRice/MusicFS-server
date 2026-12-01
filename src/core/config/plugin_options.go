@@ -1,0 +1,270 @@
+package config
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sync"
+
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
+	"go.yaml.in/yaml/v3"
+)
+
+// PluginOptionFiles 保存当前部署的可信字段声明。每个文件只包含该插件的实际值。
+type PluginOptionFiles struct {
+	writeMu      sync.Mutex
+	dir          string
+	mu           sync.RWMutex
+	declarations map[string]*pluginproto.PluginIdentity
+}
+
+type optionDocument struct {
+	Revision      int64           `yaml:"revision"`
+	Preference    settings.Values `yaml:"preference"`
+	Configuration settings.Values `yaml:"configuration"`
+}
+
+var pluginOptionID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*(\.[a-zA-Z0-9_-]+)*$`)
+
+func NewPluginOptionFiles(dataRoot string) *PluginOptionFiles {
+	return &PluginOptionFiles{dir: filepath.Join(dataRoot, "plugin-config"), declarations: map[string]*pluginproto.PluginIdentity{}}
+}
+
+func (f *PluginOptionFiles) Identity(id string) *pluginproto.PluginIdentity {
+	if f == nil {
+		return nil
+	}
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.declarations[id].Clone()
+}
+
+func (c Config) PluginOptionIdentity(id string) *pluginproto.PluginIdentity {
+	return c.PluginOptions.Identity(id)
+}
+
+func (f *PluginOptionFiles) Register(identity *pluginproto.PluginIdentity) error {
+	if identity == nil || len(identity.ID) > 160 || !pluginOptionID.MatchString(identity.ID) || !filepath.IsLocal(identity.ID+".yaml") {
+		return fmt.Errorf("invalid plugin settings identity")
+	}
+	if err := identity.IdentityOptions.Validate(); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	prior := f.declarations[identity.ID]
+	f.declarations[identity.ID] = identity.Clone()
+	if err := f.initialize(identity); err != nil {
+		if prior == nil {
+			delete(f.declarations, identity.ID)
+		} else {
+			f.declarations[identity.ID] = prior
+		}
+		return err
+	}
+	return nil
+}
+
+func normalizeOptions(fields []pluginproto.SettingDeclaration, supplied settings.Values) (settings.Values, error) {
+	out := settings.Values{}
+	for _, field := range fields {
+		value, present := supplied[field.ID]
+		if !present {
+			value = field.Default
+		}
+		normalized, ok := field.NormalizeValue(value)
+		if !ok {
+			return nil, domain.Fail("INVALID_ARGUMENT", "Invalid value for plugin setting "+field.ID)
+		}
+		out[field.ID] = normalized
+	}
+	for id := range supplied {
+		if _, ok := out[id]; !ok {
+			return nil, domain.Fail("INVALID_ARGUMENT", "Unknown plugin setting "+id)
+		}
+	}
+	return out, nil
+}
+
+func (d *optionDocument) normalize(id *pluginproto.PluginIdentity) error {
+	var err error
+	if d.Revision < 0 {
+		return fmt.Errorf("invalid plugin settings revision")
+	}
+	d.Preference, err = normalizeOptions(id.Preference, d.Preference)
+	if err == nil {
+		d.Configuration, err = normalizeOptions(id.Configuration, d.Configuration)
+	}
+	return err
+}
+
+func (f *PluginOptionFiles) path(id string) string { return filepath.Join(f.dir, id+".yaml") }
+
+func readOptions(path string, id *pluginproto.PluginIdentity) (optionDocument, [32]byte, error) {
+	var doc optionDocument
+	var digest [32]byte
+	info, err := os.Lstat(path)
+	if err != nil {
+		return doc, digest, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return doc, digest, fmt.Errorf("invalid plugin settings file")
+	}
+	input, err := os.Open(path)
+	if err != nil {
+		return doc, digest, err
+	}
+	defer input.Close()
+	raw, err := io.ReadAll(io.LimitReader(input, 1<<20+1))
+	if err != nil || len(raw) > 1<<20 {
+		return doc, digest, fmt.Errorf("cannot read bounded plugin settings")
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&doc); err != nil {
+		return doc, digest, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return doc, digest, fmt.Errorf("expected one plugin settings document")
+	}
+	err = doc.normalize(id)
+	return doc, sha256.Sum256(raw), err
+}
+
+func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity) error {
+	if err := os.MkdirAll(f.dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(f.dir)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("invalid plugin settings directory")
+	}
+	path := f.path(id.ID)
+	_, _, err = readOptions(path, id)
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, _, err = readOptions(path, id); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	doc := optionDocument{}
+	if err = doc.normalize(id); err != nil {
+		return err
+	}
+	raw, err := yaml.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(f.dir, ".plugin-options-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(raw); err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return replaceConfig(tmp.Name(), path)
+}
+
+func (c Config) PluginValues(ctx context.Context, id string) (map[string]any, map[string]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	d := c.PluginOptionIdentity(id)
+	if d == nil {
+		return map[string]any{}, map[string]any{}, nil
+	}
+	doc, _, err := readOptions(c.PluginOptions.path(id), d)
+	return doc.Preference, doc.Configuration, err
+}
+
+func (f *PluginOptionFiles) GetPluginSettings(ctx context.Context, owner, id string) (settings.Record, error) {
+	if err := ctx.Err(); err != nil {
+		return settings.Record{}, err
+	}
+	d := f.Identity(id)
+	if owner != domain.LibraryScope || d == nil {
+		return settings.Record{}, domain.Fail("ACCESS_DENIED", "Unknown plugin settings scope")
+	}
+	doc, _, err := readOptions(f.path(id), d)
+	if err != nil {
+		return settings.Record{}, err
+	}
+	for k, v := range doc.Configuration {
+		doc.Preference[k] = v
+	}
+	return settings.Record{Revision: doc.Revision, Values: doc.Preference}, nil
+}
+
+func (f *PluginOptionFiles) PutPluginSettings(ctx context.Context, owner, id string, revision int64, values settings.Values) (settings.Record, error) {
+	f.writeMu.Lock()
+	defer f.writeMu.Unlock()
+	d := f.Identity(id)
+	if owner != domain.LibraryScope || d == nil {
+		return settings.Record{}, domain.Fail("ACCESS_DENIED", "Unknown plugin settings scope")
+	}
+	for _, v := range d.Configuration {
+		if _, ok := values[v.ID]; ok {
+			return settings.Record{}, domain.Fail("ACCESS_DENIED", "Plugin configuration is read-only")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return settings.Record{}, err
+	}
+	path := f.path(id)
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return settings.Record{}, err
+	}
+	defer unlock()
+	doc, digest, err := readOptions(path, d)
+	if err != nil {
+		return settings.Record{}, err
+	}
+	if doc.Revision != revision {
+		return settings.Record{}, domain.Fail("CONFLICT", "Plugin settings changed")
+	}
+	doc.Preference, err = normalizeOptions(d.Preference, values)
+	if err != nil {
+		return settings.Record{}, err
+	}
+	doc.Revision++
+	raw, err := yaml.Marshal(doc)
+	if err != nil {
+		return settings.Record{}, err
+	}
+	err = atomicWriteConfig(path, raw, func() error {
+		_, current, err := readOptions(path, d)
+		if err != nil {
+			return err
+		}
+		if current != digest {
+			return domain.Fail("CONFLICT", "Plugin settings changed")
+		}
+		return ctx.Err()
+	})
+	if err != nil {
+		return settings.Record{}, err
+	}
+	return settings.Record{Revision: doc.Revision, Values: doc.Preference}, nil
+}

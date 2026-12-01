@@ -21,7 +21,7 @@ import (
 )
 
 func TestBackupCLIStopsLiveAccessAndRestoresActualServer(t *testing.T) {
-	server, provider := build(t, "musicfs"), build(t, "musicfs-plugin-local")
+	server := build(t, "musicfs")
 	cfg, base := yamlServiceConfig(t)
 	music := t.TempDir()
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
@@ -33,7 +33,7 @@ func TestBackupCLIStopsLiveAccessAndRestoresActualServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic music", Path: "resource://local"}}}}}}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic music", Path: "resource://local"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	configPath := writeYAMLConfiguration(t, cfg)
 	parent := t.TempDir()

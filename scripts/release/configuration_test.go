@@ -51,7 +51,7 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 			}
 			found := false
 			for _, plugin := range supplied.Plugins {
-				if !plugin.InProcess() || plugin.Executable != "" || len(plugin.Args) != 0 {
+				if plugin.InProcess() == (plugin.PluginID == "musicfs.plugin.source.localfiles") || len(plugin.Args) != 0 {
 					t.Fatal("packaged official plugin still requires an executable")
 				}
 				if plugin.PluginID != "musicfs.plugin.source.localfiles" {

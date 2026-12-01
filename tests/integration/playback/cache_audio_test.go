@@ -38,7 +38,7 @@ func cacheAudioProcessor(t *testing.T) (*audioffmpeg.Processor, audioffmpeg.Conf
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), WorkDir: t.TempDir(), MaxConcurrent: 1}
+	c := audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, ApprovedWorker: raw, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), WorkDir: t.TempDir(), MaxConcurrent: 1}
 	p, err := audioffmpeg.NewProcessor(context.Background(), c)
 	if err != nil {
 		t.Fatal(err)

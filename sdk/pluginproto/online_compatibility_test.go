@@ -9,7 +9,7 @@ import (
 
 func compatibleOnlinePlugin() (pluginproto.Manifest, pluginproto.OnlineDescriptor) {
 	descriptor := pluginproto.OnlinePolicy(online.Netease)
-	descriptor.Plugin = &pluginproto.PluginIdentity{
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"provider"},
 		ID: pluginproto.OnlinePluginID(online.Netease), Name: "Metadata provider",
 		LocalizedNames: map[string]string{}, Features: []string{"music-source"},
 	}

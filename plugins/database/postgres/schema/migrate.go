@@ -6,7 +6,8 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
-	"io/fs"
+
+	"github.com/fnMrRice/MusicFS-server/plugins/database/migrationfiles"
 )
 
 const Version = 13
@@ -31,27 +32,21 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(version),0) FROM postgres_schema_migrations").Scan(&current); err != nil {
 		return err
 	}
-	if current > Version {
-		return fmt.Errorf("database schema version %d is newer than supported version %d", current, Version)
+	if current < 0 || current > Version {
+		return fmt.Errorf("database schema version %d is outside supported versions 0 to %d", current, Version)
 	}
-	for version := current + 1; version <= Version; version++ {
-		files, err := fs.Glob(migrations, fmt.Sprintf("%03d_*.sql", version))
-		if err != nil || len(files) == 0 {
-			return fmt.Errorf("missing database migration %d", version)
+	steps, err := migrationfiles.LoadFrom(migrations)
+	if err != nil {
+		return err
+	}
+	if len(steps) != Version {
+		return fmt.Errorf("expected %d PostgreSQL migrations, found %d", Version, len(steps))
+	}
+	for _, step := range steps[current:] {
+		if _, err := tx.ExecContext(ctx, step.SQL); err != nil {
+			return fmt.Errorf("applying PostgreSQL migration %03d: %w", step.Version, err)
 		}
-		if version == 1 {
-			files = append([]string{"functions.sql"}, files...)
-		}
-		for _, name := range files {
-			statement, err := migrations.ReadFile(name)
-			if err != nil {
-				return err
-			}
-			if _, err = tx.ExecContext(ctx, string(statement)); err != nil {
-				return fmt.Errorf("applying PostgreSQL migration %s: %w", name, err)
-			}
-		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO postgres_schema_migrations(version) VALUES ($1)", version); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO postgres_schema_migrations(version) VALUES ($1)", step.Version); err != nil {
 			return err
 		}
 	}

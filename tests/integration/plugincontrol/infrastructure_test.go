@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
@@ -28,11 +29,14 @@ func TestInfrastructureHTTPInventoryAndStateProtection(t *testing.T) {
 			continue
 		}
 		seen[item.PluginID] = true
-		if item.StateMutable || len(item.Instances) != 0 {
+		if item.StateMutable != config.ResourcePlugin(item.PluginID) || len(item.Instances) != 0 {
 			t.Fatal("infrastructure exposed optional instance control", item)
 		}
 		if item.Storage != nil && (!item.Required || item.Storage.RuntimeState != "ready") {
 			t.Fatal("database was not marked required and ready", item)
+		}
+		if item.StateMutable {
+			continue
 		}
 		for _, body := range []string{`{"enabled":false}`, `{"enabled":false,"mode":"force"}`, `{"enabled":true}`} {
 			result := managementRequest(server, cookie, "PUT", "/admin/plugins/"+item.PluginID+"/state", body, revision, "protected-"+item.PluginID)

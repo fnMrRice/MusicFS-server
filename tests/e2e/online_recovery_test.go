@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -20,33 +18,23 @@ import (
 )
 
 func TestRecoveredOnlineTaskAcquiresGatesBeforeFirstObservation(t *testing.T) {
-	program := filepath.Join(t.TempDir(), "playlist-recovery")
-	if runtime.GOOS == "windows" {
-		program += ".exe"
-	}
-	command := exec.Command("go", "build", "-mod=readonly", "-o", program, "./tests/testkit/authenticated-playlist-worker")
-	command.Dir = testkit.RepositoryRoot()
-	if raw, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build playlist recovery worker: %v %s", err, raw)
-	}
+	const instance = "7fe223d0-a3bd-5e87-87f8-305dc26d9041"
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{onlinePlugin("netease", program, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")}
-	if err := os.MkdirAll(cfg.DataRoot, 0700); err != nil {
-		t.Fatal(err)
-	}
-	// Persist a running ticket as left by an interrupted server. The restarted
-	// service must recover it with a new generation and full task admission.
+	cfg.Plugins = []config.Plugin{onlinePlugin("netease", instance)}
+	path := writeYAMLConfiguration(t, cfg)
+	stop := startAudioYAMLServer(t, path, cfg, base, &testkit.PlaylistTransport{})
+	account := authenticatePlaylistFixture(t, login(t, base, cfg.AccessToken))
+	stop()
+	// 保留登录凭据后写入中断的任务，重启时用同一插件版本恢复。
 	store, err := sqlite.Open(context.Background(), filepath.Join(cfg.DataRoot, "musicfs.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary, err := os.ReadFile(program)
-	if err != nil {
-		store.Close()
-		t.Fatal(err)
-	}
-	binding, _ := json.Marshal(struct{ Plugin, Instance, Owner, Binary, Schema string }{"musicfs.plugin.source.netease", "7fe223d0-a3bd-5e87-87f8-305dc26d9041", "admin", fmt.Sprintf("%x", sha256.Sum256(binary)), pluginproto.OnlineRevision})
-	ref := playlists.Binding{RemoteRef: playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", AccountID: "fixture-account", ExternalID: "92"}, Platform: "netease", ConfigRevision: fmt.Sprintf("%x", sha256.Sum256(binding))}
+	id := cfg.Plugins[0].PluginID
+	declared, _ := pluginconfig.Lookup(id)
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(id+"@"+declared.Version+"/builtin")))
+	binding, _ := json.Marshal(struct{ Plugin, Instance, Owner, Binary, Schema string }{id, instance, "admin", digest, pluginproto.OnlineRevision})
+	ref := playlists.Binding{RemoteRef: playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", AccountID: account, ExternalID: "92"}, Platform: "netease", ConfigRevision: fmt.Sprintf("%x", sha256.Sum256(binding))}
 	playlist, _, err := store.ImportRemotePlaylist(context.Background(), "admin", ref, "recovery-import")
 	if err != nil {
 		store.Close()
@@ -62,8 +50,7 @@ func TestRecoveredOnlineTaskAcquiresGatesBeforeFirstObservation(t *testing.T) {
 	if err != nil || interrupted.ID != queued.ID || interrupted.State != "running" {
 		t.Fatal("failed to persist interrupted synchronization", interrupted, err)
 	}
-	path := writeYAMLConfiguration(t, cfg)
-	stop := startAudioYAMLServer(t, path, cfg, base)
+	stop = startAudioYAMLServer(t, path, cfg, base, &testkit.PlaylistTransport{})
 	defer stop()
 	c := login(t, base, cfg.AccessToken)
 	var recovered playlists.SyncJob

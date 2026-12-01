@@ -18,7 +18,9 @@ import (
 // overrides and hooks are available to embedding hosts and integration tests.
 type ServeOptions struct {
 	// LogOutput 非空时安装文件日志，并把相同记录复制到此控制台输出。
-	LogOutput                                 io.Writer
+	LogOutput io.Writer
+	// OnlineTransport 供受信任的嵌入宿主注入平台 HTTP 传输。
+	OnlineTransport                           http.RoundTripper
 	StartupMode                               string
 	LeaseTTL, StartupTimeout, ShutdownTimeout time.Duration
 	Now                                       func() time.Time

@@ -4,12 +4,11 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"runtime"
-
-	onlineplugins "github.com/fnMrRice/MusicFS-server/plugins/source/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
+	"os"
+	"runtime"
 )
 
 func main() {
@@ -17,7 +16,7 @@ func main() {
 	if len(os.Args) > 1 {
 		mode = os.Args[1]
 	}
-	descriptor := onlineplugins.Describe(online.Netease)
+	descriptor := testkit.OnlineFixtureDescriptor(testkit.IdentityFixturePlatform)
 	descriptor.Plugin.Name = "Fixture Music"
 	descriptor.Plugin.LocalizedNames = map[string]string{"zh-Hans": "测试音乐", "fr": "Musique de test"}
 	switch mode {
@@ -26,7 +25,7 @@ func main() {
 	case "bad-name":
 		descriptor.Plugin.Name = "Invalid\nName"
 	case "bad-locale":
-		descriptor.Plugin.LocalizedNames["zh_CN"] = "Invalid"
+		descriptor.Plugin.LocalizedNames["bad locale"] = "Invalid"
 	case "stale-revision":
 		descriptor.SchemaRevision = "online-authenticated-v2"
 	case "missing-plugin":
@@ -42,7 +41,7 @@ func main() {
 			if err := pluginproto.DecodeOnline(raw, &hello); err != nil {
 				return nil, err
 			}
-			manifest := pluginproto.Manifest{PluginID: "musicfs.plugin.source.netease", Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(onlineplugins.Describe(online.Netease)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
+			manifest := pluginproto.Manifest{PluginID: pluginproto.OnlinePluginID(testkit.IdentityFixturePlatform), Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.IdentityFixturePlatform)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
 			if mode == "changed-display" {
 				manifest.Plugin = descriptor.Plugin.Clone()
 				manifest.Plugin.Name = "Different handshake name"

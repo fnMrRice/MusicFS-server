@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"log/slog"
@@ -88,7 +89,7 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 						var stateDir string
 						stateDir, err = instanceid.StateDirectory(filepath.Join(c.DataRoot, "providers"), instance.InstanceID)
 						if err == nil {
-							r.Worker, err = pluginhost.Start(ctx, pluginhost.Config{PluginID: plugin.PluginID, Builtin: plugin.InProcess(), Executable: plugin.Executable, Args: plugin.Args, SHA256: binaryHash, InstanceID: instance.InstanceID, UserID: domain.LibraryScope, Roots: roots, StateDir: stateDir, DatabasePath: config.PluginDatabasePath(c), DatabaseBackend: config.PluginDatabaseBackend(c)})
+							r.Worker, err = startDirectoryPlugin(ctx, c, plugin, instance, roots, stateDir, r)
 						}
 					}
 					if err == nil {
@@ -125,4 +126,32 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 		}
 	}
 	return runtimes, processor, decoder, probe
+}
+
+func startDirectoryPlugin(ctx context.Context, c config.Config, p config.Plugin, i config.Instance, roots []sourceaccess.RootConfig, stateDir string, r library.Runtime) (*pluginhost.Worker, error) {
+	worker := pluginhost.Config{Granted: runtimeGrants(c, p), PluginID: p.PluginID, Unsandboxed: p.Unsandboxed, Network: p.Network,
+		Values: pluginValues(c, p.PluginID), Files: c.Files(p.PluginID, i),
+		Args: p.Args, SHA256: p.SHA256, InstanceID: i.InstanceID, UserID: domain.LibraryScope, Roots: roots,
+		StateDir: stateDir, DatabasePath: config.PluginDatabasePath(c), DatabaseBackend: config.PluginDatabaseBackend(c)}
+	if !p.InProcess() {
+		artifact, err := p.LoadArtifact()
+		if err != nil {
+			return nil, err
+		}
+		worker.Artifact = artifact
+	}
+	// 插件只取得根 ID、展示名与自己的有效配置；文件句柄及部署路径保留在宿主。
+	settings := struct {
+		Name               string                               `json:"name"`
+		Roots              map[string]string                    `json:"roots"`
+		ImportDefaults     pluginproto.ImportOptions            `json:"importDefaults"`
+		RootImportDefaults map[string]pluginproto.ImportOptions `json:"rootImportDefaults"`
+		Watch              *config.WatchConfig                  `json:"watch,omitempty"`
+	}{i.Name, r.RootNames, r.ImportDefaults, r.RootImportDefaults, i.Config.Watch}
+	var err error
+	worker.Settings, err = json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	return pluginhost.Start(ctx, worker)
 }

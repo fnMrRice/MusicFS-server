@@ -20,7 +20,6 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 	if runtime.GOOS != "windows" || ffmpeg == "" || ffprobe == "" {
 		t.Skip("requires Windows NTFS and MUSICFS_FFMPEG/MUSICFS_FFPROBE")
 	}
-	provider, audio := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-audio-ffmpeg")
 	original, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "lossless.flac"))
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +33,8 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}, {ID: "replacement", Protocol: "file", Root: replacement}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: false, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: false, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: false, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: false, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	cfg.WriteBack = config.WriteBackConfig{Enabled: true, MaxFileBytes: 8 << 30, Roots: []config.WriteBackRoot{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", RootID: "local", Fields: []string{"lyrics"}}}}
 	disableLocalLyricsImport(&cfg)
@@ -50,6 +49,12 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 		op := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/"+id+"/state", map[string]any{"enabled": true, "mode": "drain"})
 		waitLibraryOperation(t, c, op.ID)
 	}
+	if cap := writeBackCapability(t, c); cap.Available {
+		t.Fatal("pending enable changed the running instance")
+	}
+	stop()
+	stop = startAudioYAMLServer(t, path, cfg, base)
+	c = login(t, base, cfg.AccessToken)
 	if cap := writeBackCapability(t, c); !cap.Enabled || !cap.Available {
 		t.Fatalf("enabling original roots did not restore writeback: %+v", cap)
 	}
@@ -93,6 +98,9 @@ func TestManagedWritebackDisabledStartAndChangedRootFence(t *testing.T) {
 	}
 	resumed := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/16b003e5-1bab-52bb-be10-0e83ec1c40ea/state", map[string]any{"enabled": true, "mode": "drain"})
 	waitLibraryOperation(t, c, resumed.ID)
+	stop()
+	stop = startAudioYAMLServer(t, path, cfg, base)
+	c = login(t, base, cfg.AccessToken)
 	if cap := writeBackCapability(t, c); !cap.Available {
 		t.Fatal("restarted probe did not restore writeback availability")
 	}

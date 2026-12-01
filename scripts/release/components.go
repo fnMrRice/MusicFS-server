@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/migrations"
@@ -32,7 +31,7 @@ type component struct {
 }
 
 // 发布目录记录内置实现和可选外部入口；工具、凭据及远端平台仍须单独可用。
-func components(splitPlugins bool) []component {
+func components() []component {
 	result := []component{
 		{Program: "musicfs", Required: true, Version: version.Server, Protocol: "HTTP API v1", Capabilities: []string{"local-library", "playback", "metadata"}, Requirements: []string{"configuration", "access token"}},
 		{Program: "musicfs-plugin-local", PluginID: "musicfs.plugin.source.localfiles", Version: bundledplugin.LocalFilesVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"library.scan", "metadata.read", "stream.resolve"}, Requirements: []string{"authorized music root"}},
@@ -41,7 +40,6 @@ func components(splitPlugins bool) []component {
 		{Program: "musicfs-plugin-ncm", PluginID: "musicfs.plugin.decoder.ncm", Version: bundledplugin.NCMVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"audio.decrypt"}, Requirements: []string{}},
 		{Program: "musicfs-plugin-scraper-local", PluginID: "musicfs.scraper.local", Version: bundledplugin.LocalScraperVersion, Protocol: pluginproto.ProtocolVersion, Capabilities: []string{"scrape.search", "scrape.fetch", "lyrics", "artwork"}, Requirements: []string{"authorized host content channel"}},
 	}
-	onlinePrograms := map[string]bool{}
 	for _, descriptor := range onlineplugins.Descriptors() {
 		capabilities := pluginproto.OnlineCapabilities(descriptor)
 		requirements := []string{"host-controlled network"}
@@ -53,38 +51,22 @@ func components(splitPlugins bool) []component {
 		}
 		plugin := onlineplugins.Plugin(descriptor.Platform, onlineplugins.Options{})
 		result = append(result, component{Program: "musicfs-plugin-" + descriptor.Platform, PluginID: pluginproto.OnlinePluginID(descriptor.Platform), Version: plugin.Version, Protocol: pluginproto.ProtocolVersion, Capabilities: capabilities, Requirements: requirements})
-		onlinePrograms[descriptor.Platform] = true
+
 	}
 	result = append(result,
 		component{Program: "musicfs-plugin-storage-sqlite", PluginID: "musicfs.plugin.storage.sqlite", Required: true, Version: bundledplugin.SQLiteVersion, Protocol: pluginrpc.Protocol, Capabilities: []string{"storage.repositories", "storage.instance-state", "storage.snapshot"}, Requirements: []string{"mandatory persistence backend", "startup fails if unavailable"}},
 	)
-	var alternatives []component
-	var builtins []component
-	builtinRoles := map[string]int{}
-	for i := 1; i < len(result); i++ {
-		item := &result[i]
-		selector := strings.TrimPrefix(item.Program, "musicfs-plugin-")
-		builtin := *item
-		builtin.Program, builtin.Execution = "musicfs", "builtin"
-		builtinRoles[item.PluginID] = len(builtins)
-		builtins = append(builtins, builtin)
-		item.Required, item.Execution = false, "process"
-		item.Requirements = append([]string{"optional external process; requires explicit execution and executable SHA-256"}, item.Requirements...)
-		if splitPlugins && (onlinePrograms[selector] || selector == "storage-sqlite") {
-			alternative := *item
-			alternative.Required = false
-			alternative.Requirements = append([]string{"optional standalone alternative to the bundled role"}, item.Requirements...)
-			alternatives = append(alternatives, alternative)
-			if onlinePrograms[selector] {
-				alternative.Program = "musicfs-plugin-online"
-				alternative.Args = []string{"--plugin", selector}
-				alternatives = append(alternatives, alternative)
-			}
+	builtins := result
+	builtinRoles := make(map[string]int)
+	for i := 1; i < len(builtins); i++ {
+		item := &builtins[i]
+		builtinRoles[item.PluginID] = i
+		item.Program, item.Execution = "musicfs", "native"
+		if item.PluginID == "musicfs.plugin.source.localfiles" {
+			item.Program, item.Execution = localWasm, "sandbox"
 		}
-		item.Args = []string{"--plugin", selector}
-		item.Program = "musicfs-plugins"
 	}
-	builtins = append(builtins, component{Program: "musicfs", Execution: "builtin", PluginID: "musicfs.plugin.storage.postgres",
+	builtins = append(builtins, component{Program: "musicfs", Execution: "native", PluginID: "musicfs.plugin.storage.postgres",
 		Version: bundledplugin.PostgresVersion, Protocol: "Go interface v1", Capabilities: []string{"storage.repositories", "storage.instance-state", "storage.snapshot"},
 		Requirements: []string{"PostgreSQL database configured in storage.options"}})
 	requirements := map[string]string{
@@ -103,10 +85,10 @@ func components(splitPlugins bool) []component {
 		if requirement := requirements[plugin.PluginID]; requirement != "" {
 			required = append(required, requirement)
 		}
-		builtins = append(builtins, component{Program: "musicfs", Execution: "builtin", Protocol: "Go interface v1",
+		builtins = append(builtins, component{Program: "musicfs", Execution: "native", Protocol: "Go interface v1",
 			PluginID: plugin.PluginID, Version: plugin.Version, Capabilities: plugin.Capabilities, Requirements: required})
 	}
-	return append(append(result, builtins...), alternatives...)
+	return builtins
 }
 
 func (b builder) schemaVersion() (int, error) {

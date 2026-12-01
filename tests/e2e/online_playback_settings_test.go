@@ -15,7 +15,7 @@ func TestOnlinePlaybackSettingsPersistAcrossRestart(t *testing.T) {
 	const bilibili = "musicfs.plugin.source.bilibili"
 	cfg, base := yamlServiceConfig(t)
 	for _, id := range []string{netease, bilibili} {
-		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: id, Execution: "builtin", Enabled: true,
+		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: id, Enabled: true,
 			Instances: []config.Instance{{InstanceID: uuid.NewString(), Enabled: true}}})
 	}
 	path := writeYAMLConfiguration(t, cfg)

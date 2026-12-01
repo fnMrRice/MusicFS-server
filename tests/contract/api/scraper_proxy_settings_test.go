@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/scraper/online"
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/onlinescrape"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -16,14 +17,23 @@ import (
 )
 
 func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *testing.T) {
-	server, store, _ := libraryHTTP(t)
+	server, _, _ := libraryHTTP(t)
+	files := config.NewPluginOptionFiles(t.TempDir())
 	cookie := login(t, server)
-	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, online.Credentials{}), store)
+	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, online.Credentials{}), files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.RegisterPluginSettings(settings.New(store, scrapers.SettingsProviders()...))
-	manager, err := plugincontrol.New(t.Context(), config.Config{}, nil, nil)
+	providers := scrapers.SettingsProviders()
+	for i, provider := range providers {
+		identity := &pluginproto.PluginIdentity{ID: provider.ID, Name: provider.Schema.Title}
+		providers[i] = settings.BindDeclaration(provider, identity)
+		if err := files.Register(identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server.RegisterPluginSettings(settings.New(files, providers...))
+	manager, err := plugincontrol.New(t.Context(), config.Config{PluginOptions: files}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +104,8 @@ func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *test
 	if w := request("POST", path+"/actions/execute", map[string]any{}, true, true); w.Code != 404 {
 		t.Fatal("scraper undeclared action accepted")
 	}
-	private, err := settings.New(store, scrapers.SettingsProviders()...).Read(t.Context(), "other", "musicfs.scraper.bangumi")
-	if err != nil || private.Revision != 0 || private.Values["proxyMode"] != "environment" {
-		t.Fatal("proxy settings crossed owner boundary", err)
+	if _, err := settings.New(files, providers...).Read(t.Context(), "other", "musicfs.scraper.bangumi"); err == nil {
+		t.Fatal("another owner could read plugin settings")
 	}
 	managed := request("GET", "/api/v1/admin/plugins", nil, true, false)
 	if managed.Code != 200 {
@@ -123,7 +132,13 @@ func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *test
 			t.Fatal("missing bundled platform scraper", id)
 		}
 	}
-	if strings.Contains(managed.Body.String(), "17890") || strings.Contains(managed.Body.String(), "proxyUrl") {
-		t.Fatal("management snapshot disclosed proxy settings")
+	for _, item := range management.Items {
+		if item.PluginID == "musicfs.scraper.bangumi" {
+			if item.Plugin == nil || len(item.Plugin.Preference) == 0 || item.Runtime == nil || item.Runtime.Preference["proxyUrl"] != valid.Values["proxyUrl"] {
+				t.Fatal("management snapshot omitted declared fields or scoped preference values")
+			}
+		} else if item.Runtime != nil && item.Runtime.Preference["proxyUrl"] == valid.Values["proxyUrl"] {
+			t.Fatal("management snapshot exposed proxy settings under another plugin")
+		}
 	}
 }

@@ -2,7 +2,10 @@ package plugins_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
 	"testing"
 	"time"
@@ -10,19 +13,19 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 )
 
-func TestIndependentOnlinePluginsAndProcessIsolation(t *testing.T) {
+func TestBuiltinOnlineInstancesRejectExecutableOverrides(t *testing.T) {
 	programs := map[string]string{}
 	workers := []*pluginhost.OnlineWorker{}
 	for _, role := range []string{"netease", "qqmusic", "applemusic"} {
 		path := onlineBinary(t, "github.com/fnMrRice/MusicFS-server/plugins/source/online/cmd/musicfs-plugin-"+role, role+" plugin with spaces")
 		programs[role] = path
-		cfg := onlineConfig(t, path, role)
+		cfg := onlineConfig(t, "", role)
 		workers = append(workers, onlineStart(t, cfg))
 	}
 	if err := workers[0].Close(); err != nil {
 		t.Fatal(err)
 	}
-	// Closing one independently built plugin must not stop the other instances.
+	// 关闭一个在线来源后，其余平台的实例仍可工作。
 	for _, w := range workers[1:] {
 		select {
 		case <-w.Done():
@@ -33,8 +36,13 @@ func TestIndependentOnlinePluginsAndProcessIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	path := onlineBinary(t, "./src/app/musicfs-plugins", "all plugins with spaces")
-	cfg := onlineConfig(t, programs["qqmusic"], "netease")
+	cfg := onlineConfig(t, "", "netease")
+	var err error
+	cfg.ApprovedWorker, err = os.ReadFile(programs["qqmusic"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SHA256 = fmt.Sprintf("%x", sha256.Sum256(cfg.ApprovedWorker))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if w, err := pluginhost.StartOnline(ctx, cfg); err == nil {
@@ -47,14 +55,6 @@ func TestIndependentOnlinePluginsAndProcessIsolation(t *testing.T) {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(stdout) != 0 {
 			t.Fatalf("standalone plugin accepted role arguments: %q, %v", stdout, err)
-		}
-	}
-	for _, args := range [][]string{nil, {"--plugin", "unknown"}, {"--plugin", "local", "unexpected"}, {"--plugin", "netease", "--plugin", "qqmusic"}} {
-		cmd := exec.CommandContext(ctx, path, args...)
-		stdout, err := cmd.Output()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(stdout) != 0 {
-			t.Fatalf("invalid arguments polluted protocol stdout: %q, %v", stdout, err)
 		}
 	}
 }

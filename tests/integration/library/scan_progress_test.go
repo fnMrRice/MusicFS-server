@@ -3,6 +3,7 @@ package library_test
 import (
 	"context"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ func TestScanReportsEachPageBeforeSlowMetadataAndPublishesOnlyAtCompletion(t *te
 		t.Fatal(err)
 	}
 	defer store.Close()
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

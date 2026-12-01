@@ -1,12 +1,16 @@
 package e2e_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
+	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
 	"github.com/fnMrRice/MusicFS-server/plugins/scraper/online"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
@@ -14,11 +18,20 @@ import (
 
 func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
-	cfg.PluginBundle = build(t, "musicfs-plugins")
+
 	path := writeYAMLConfiguration(t, cfg)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 省略列表会发现随包插件，显式空列表只启用管理员列出的插件。
+	raw = bytes.Replace(raw, []byte("plugins: []\n"), nil, 1)
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	c := login(t, base, cfg.AccessToken)
-	expectedItems := 13 + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
+	expectedItems := 13 + len(resourceplugins.Builtins()) + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
 	check := func(ncmState string, restartRequired bool) {
 		t.Helper()
 		for deadline := time.Now().Add(10 * time.Second); ; {
@@ -34,7 +47,7 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 					t.Fatalf("server discovered a playback-device effect: %s", p.PluginID)
 				}
 				if p.Builtin != nil {
-					valid = valid && p.Execution == "builtin" && !p.StateMutable && len(p.Instances) == 0
+					valid = valid && p.Execution == "native" && p.StateMutable == config.ResourcePlugin(p.PluginID) && len(p.Instances) == 0
 					continue
 				}
 				if p.Storage != nil {

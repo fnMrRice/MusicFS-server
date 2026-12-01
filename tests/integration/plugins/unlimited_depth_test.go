@@ -2,8 +2,7 @@ package plugins_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,11 +14,6 @@ import (
 )
 
 func TestRealWorkerUnlimitedDepthBeyond64(t *testing.T) {
-	executable := buildWorker(t)
-	body, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
 	root := t.TempDir()
 	relative := strings.Repeat("d/", 70) + "deep.wav"
 	file := filepath.Join(root, filepath.FromSlash(relative))
@@ -27,7 +21,7 @@ func TestRealWorkerUnlimitedDepthBeyond64(t *testing.T) {
 		t.Fatal(err)
 	}
 	wave(t, file)
-	w, err := pluginhost.Start(context.Background(), pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
+	w, err := pluginhost.Start(context.Background(), testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()}))
 	if err != nil {
 		t.Fatal(err)
 	}

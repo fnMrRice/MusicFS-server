@@ -42,8 +42,8 @@ func TestOfficialExampleEnablesBuiltinPluginsAndPreservesDisable(t *testing.T) {
 				t.Fatal("official example changed the bundled plugin selection")
 			}
 			for _, plugin := range document.Config.Plugins {
-				if !plugin.InProcess() || len(plugin.Instances) != 1 {
-					t.Fatalf("official example must use one builtin instance per plugin: %s", plugin.PluginID)
+				if plugin.InProcess() != (plugin.PluginID != "musicfs.plugin.source.localfiles") || len(plugin.Instances) != 1 {
+					t.Fatalf("official example must use the registered implementation and one instance per plugin: %s", plugin.PluginID)
 				}
 				instance := plugin.Instances[0]
 				wantPlugin, wantInstance := true, true

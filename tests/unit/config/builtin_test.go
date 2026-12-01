@@ -2,12 +2,10 @@ package config_test
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
-	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"go.yaml.in/yaml/v3"
 )
@@ -15,8 +13,6 @@ import (
 func TestExplicitPluginListKeepsSelectionAndAccountSettings(t *testing.T) {
 	raw := `plugins:
   - pluginId: musicfs.plugin.source.netease
-    executable: './old-online-worker-must-not-run'
-    args: ['--plugin', 'netease']
     instances:
       - instanceId: existing-account
         name: Saved account
@@ -60,7 +56,6 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
         enabled: true
         config: {}
   - pluginId: musicfs.plugin.source.netease
-    execution: builtin
     enabled: true
     instances:
       - instanceId: a5e47aac-f949-5e45-9709-f28a0d8443df
@@ -88,11 +83,11 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
 	}
 	for _, p := range doc.Config.Plugins {
 		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
-		if !p.InProcess() || p.Executable != "" || len(p.Args) != 0 || p.Pending(p.Instances[0]) != wantPending || p.CanStart(p.Instances[0]) == wantPending {
+		if p.InProcess() != (p.PluginID != "musicfs.plugin.source.localfiles") || len(p.Args) != 0 || p.Pending(p.Instances[0]) != wantPending || p.CanStart(p.Instances[0]) == wantPending {
 			t.Fatalf("builtin readiness confused tools with plugin programs: %+v", p)
 		}
 	}
-	for _, mode := range []string{"process", "unknown"} {
+	for _, mode := range []string{"process", "native", "sandbox", "unknown"} {
 		changed := strings.Replace(raw, "pluginId: musicfs.plugin.decoder.ncm\n", "pluginId: musicfs.plugin.decoder.ncm\n    execution: "+mode+"\n", 1)
 		for _, bundle := range []string{"", "pluginBundle: ''\n"} {
 			if _, err := parse(t, minimalYAML+bundle+changed); err == nil {
@@ -119,52 +114,8 @@ func TestOmittedPluginListDiscoversBuiltinCatalogWithoutFiles(t *testing.T) {
 		t.Fatal("builtin catalog was not discovered")
 	}
 	for _, p := range doc.Config.Plugins {
-		if !p.InProcess() || p.Executable != "" || len(p.Args) != 0 || !p.Enabled || len(p.Instances) != 1 || !p.Instances[0].Enabled {
+		if p.InProcess() != (p.PluginID != "musicfs.plugin.source.localfiles") || len(p.Args) != 0 || !p.Enabled || len(p.Instances) != 1 || !p.Instances[0].Enabled {
 			t.Fatalf("discovered builtin needs a plugin process: %+v", p)
-		}
-	}
-}
-
-func TestOfficialSQLiteAndGainMigrateInProcess(t *testing.T) {
-	for _, executable := range []string{"musicfs-plugin-storage-sqlite", "musicfs-plugin-sqlite.exe", "musicfs-plugins"} {
-		args := "[]"
-		if executable == "musicfs-plugins" {
-			args = "['--plugin', 'storage-sqlite']"
-		}
-		raw := minimalYAML + "plugins: []\nstorage: {backend: plugin, executable: './" + executable + "', sha256: '" + strings.Repeat("a", 64) + "', args: " + args + ", options: {saved: value}}\n" +
-			"audioDSP: {plugins: [{name: musicfs.dsp.gain, executable: './missing-dsp', sha256: '" + strings.Repeat("b", 64) + "'}]}\n"
-		doc, err := parse(t, raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := doc.Config.Storage
-		if s.Backend != "sqlite" || s.Executable != "" || s.SHA256 != "" || len(s.Args) != 0 || s.Options["saved"] != "value" {
-			t.Fatalf("official SQLite did not migrate: %+v", s)
-		}
-		if string(doc.Raw) != raw {
-			t.Fatal("runtime migration rewrote the source document")
-		}
-	}
-}
-
-func TestSQLiteExplicitExternalModeAndCustomBackendRemainExternal(t *testing.T) {
-	for _, tc := range []struct{ executable, execution, args string }{
-		{"musicfs-plugin-storage-sqlite", "process", "[]"},
-		{"musicfs-plugins", "process", "['--plugin', 'storage-sqlite']"},
-		{"custom-storage", "", "[]"},
-		{"musicfs-plugins", "", "['--plugin', 'netease']"},
-	} {
-		mode := ""
-		if tc.execution != "" {
-			mode = ", execution: " + tc.execution
-		}
-		raw := minimalYAML + "plugins: []\nstorage: {backend: plugin, executable: './" + tc.executable + "', sha256: '" + strings.Repeat("a", 64) + "', args: " + tc.args + mode + "}\n"
-		doc, err := parse(t, raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if doc.Config.Storage.Backend != "plugin" || filepath.Base(doc.Config.Storage.Executable) != tc.executable || config.PluginDatabaseBackend(doc.Config).Name != "plugin" {
-			t.Fatal("explicit external backend was silently replaced")
 		}
 	}
 }
@@ -178,10 +129,10 @@ func TestStorageExecutionMatchesEffectiveBackend(t *testing.T) {
 		{"custom worker cannot claim builtin", "{backend: plugin, execution: builtin, executable: './custom-storage', sha256: '" + digest + "'}", false},
 		{"sqlite cannot claim process", "{backend: sqlite, execution: process}", false},
 		{"default sqlite cannot claim process", "{execution: process}", false},
-		{"explicit external worker", "{backend: plugin, execution: process, executable: './custom-storage', sha256: '" + digest + "'}", true},
-		{"explicit builtin sqlite", "{backend: sqlite, execution: builtin}", true},
-		{"official legacy sqlite migration", "{backend: plugin, execution: builtin, executable: './MusicFS-Plugin-Storage-SQLite.EXE', sha256: '" + digest + "'}", true},
-		{"official bundle migration", "{backend: plugin, execution: builtin, executable: './musicfs-plugins', args: ['--plugin=storage-sqlite'], sha256: '" + digest + "'}", true},
+		{"explicit external worker", "{backend: plugin, execution: process, executable: './custom-storage', sha256: '" + digest + "'}", false},
+		{"explicit builtin sqlite", "{backend: sqlite, execution: builtin}", false},
+		{"official legacy sqlite migration", "{backend: plugin, execution: builtin, executable: './MusicFS-Plugin-Storage-SQLite.EXE', sha256: '" + digest + "'}", false},
+		{"official bundle migration", "{backend: plugin, execution: builtin, executable: './musicfs-plugins', args: ['--plugin=storage-sqlite'], sha256: '" + digest + "'}", false},
 		{"wrong bundle selector", "{backend: plugin, execution: builtin, executable: './musicfs-plugins', args: ['--plugin=netease'], sha256: '" + digest + "'}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

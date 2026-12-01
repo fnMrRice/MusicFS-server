@@ -35,7 +35,7 @@ func TestPluginGateOfflineCausePreservesAdmissionAndForceCleanup(t *testing.T) {
 	code(t, err, "RESOURCE_CHANGED")
 }
 
-func TestPluginManagerWorkerExitRemainsOfflineUntilExplicitStateChange(t *testing.T) {
+func TestPluginManagerWorkerExitRemainsOfflineUntilRestart(t *testing.T) {
 	h := setup(t)
 	gate := h.manager.Gate(ncmInstanceID)
 	h.ready.Store(false)
@@ -58,7 +58,8 @@ func TestPluginManagerWorkerExitRemainsOfflineUntilExplicitStateChange(t *testin
 	}
 	enabled := change(t, h, "restart-failed-worker", true, "drain")
 	waitStatus(t, h, enabled, "succeeded")
-	if err := gate.Check(context.Background()); err != nil {
-		t.Fatal("recovered worker retained offline cause", err)
+	code(t, gate.Check(context.Background()), "SOURCE_OFFLINE")
+	if h.starts.Load() != 0 {
+		t.Fatal("saved state unexpectedly restarted the worker")
 	}
 }

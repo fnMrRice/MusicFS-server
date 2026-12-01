@@ -3,6 +3,7 @@ package pluginhost_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ func signedInDisplay() online.AccountView {
 func TestRecommendationBindingAcrossWorkerAndHost(t *testing.T) {
 	w, dir := startOnline(t)
 	host, err := onlinehost.New([]onlinehost.Runtime{{
-		Owner: "owner", InstanceID: "instance", Platform: online.Netease, ConfigRevision: "1", Enabled: true, Provider: w,
+		Owner: "owner", InstanceID: "instance", Platform: testkit.HostFixturePlatform, ConfigRevision: "1", Enabled: true, Provider: w,
 	}})
 	if err != nil {
 		t.Fatal(err)

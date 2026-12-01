@@ -24,7 +24,7 @@ func TestWindowsPlaybackReadsCurrentFileUntilLibraryRefresh(t *testing.T) {
 	}
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "root", Protocol: "file", Root: root}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: build(t, "musicfs-plugin-local"), Enabled: true,
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true,
 		Instances: []config.Instance{{InstanceID: providerID, Enabled: true, Config: config.InstanceConfig{
 			MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "resource://root"}},
 		}}}}}

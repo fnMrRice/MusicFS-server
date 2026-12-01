@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +71,15 @@ func pluginChecksum(p config.Plugin) string {
 	return expectedChecksum(p.SHA256, p.Executable)
 }
 
-func compose(ctx context.Context, c config.Config, log *slog.Logger, instance string, ready func() bool, lifecycleManagers ...*lifecycle.Manager) (*api.Server, func(), error) {
+// 尚未接入沙箱的装配器仅允许其已注册的内置实现。
+func requireBuiltinPlugin(p config.Plugin) error {
+	if !p.InProcess() {
+		return fmt.Errorf("UNSUPPORTED: plugin %s requires builtin execution in this host", p.PluginID)
+	}
+	return nil
+}
+
+func compose(ctx context.Context, c config.Config, log *slog.Logger, instance string, ready func() bool, transport http.RoundTripper, lifecycleManagers ...*lifecycle.Manager) (*api.Server, func(), error) {
 	c.NormalizeIdentities()
 	c.NormalizeRuntime()
 	if err := checkLegacyWritebackJournals(ctx, c.DataRoot); err != nil {
@@ -113,11 +122,20 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 		store.Close()
 		return nil, nil, err
 	}
+	c.PluginOptions = config.NewPluginOptionFiles(c.DataRoot)
 	pluginManager, err := plugincontrol.New(ctx, c, configuration, store, storageDriver.PluginVersion)
 	if err != nil {
 		store.Close()
 		return nil, nil, err
 	}
+	initialProviders := append(codecsettings.Providers(), onlinePlaybackSettings()...)
+	initialProviders = append(initialProviders, settings.Provider{ID: standard.PluginID, Schema: standard.Settings()})
+	if _, err = bindPluginOptions(c.PluginOptions, pluginManager.Snapshot().Items, initialProviders); err != nil {
+		pluginManager.Close()
+		store.Close()
+		return nil, nil, err
+	}
+	store = &pluginOptionBackend{Backend: store, files: c.PluginOptions}
 	mediaFiles, media, closeMedia, err := configureMedia(ctx, c, store)
 	if err != nil {
 		pluginManager.Close()
@@ -174,7 +192,7 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	}
 	closeBeforeMetadata := cleanup
 	cleanup = func() { metadata.Close(); closeBeforeMetadata() }
-	online, onlineRuntimes, closeOnline, err := configureOnline(ctx, c, log, store)
+	online, onlineRuntimes, closeOnline, err := configureOnline(ctx, c, log, store, transport)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -214,6 +232,9 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	handler.RegisterPluginManagement(pluginManager)
 	handler.RegisterOnline(online)
 	onlineArt := onlineartwork.New(lib, online, content, nil)
+	if !c.ResourcePluginEnabled("musicfs.resource.http") {
+		onlineArt.DisableRemoteFiles()
+	}
 	handler.RegisterOnlineArtwork(onlineArt)
 	handler.RegisterPlaylistTrackSources(online, store)
 	handler.RegisterRecommendations(recommendations)
@@ -258,6 +279,12 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	settingsProviders := append(codecsettings.Providers(), matchingAutomation.Provider())
 	settingsProviders = append(settingsProviders, onlinePlaybackSettings()...)
 	settingsProviders = append(settingsProviders, scrapers.SettingsProviders()...)
+	settingsProviders, err = bindPluginOptions(c.PluginOptions, pluginManager.Snapshot().Items, settingsProviders)
+	if err != nil {
+		matchingAutomation.Close()
+		cleanup()
+		return nil, nil, err
+	}
 	handler.RegisterPluginSettings(settings.New(store, settingsProviders...))
 	beforeMatching := cleanup
 	cleanup = func() { matchingAutomation.Close(); beforeMatching() }
@@ -273,7 +300,7 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	handler.RegisterPlayback(player)
 	previousCleanup := cleanup
 	cleanup = func() { player.Close(); previousCleanup() }
-	closeManagedOnline, err = registerOnlineManagement(ctx, c, pluginManager, online, onlineRuntimes, recommendations)
+	closeManagedOnline, err = registerOnlineManagement(ctx, c, pluginManager, online, onlineRuntimes, recommendations, transport)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

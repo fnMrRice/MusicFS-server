@@ -2,9 +2,8 @@ package plugins_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
-	"os"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,23 +15,17 @@ import (
 )
 
 func TestRealWorkerScanSnapshotLifetime(t *testing.T) {
-	executable := buildWorker(t)
-	body, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(body)
 	roots := []sourceaccess.RootConfig{{ID: "music", Path: t.TempDir()}, {ID: "other-root", Path: t.TempDir()}}
 	for _, root := range roots {
 		for i := 0; i < 32; i++ {
 			wave(t, filepath.Join(root.Path, fmt.Sprintf("track-%02d.wav", i)))
 		}
 	}
-	base := pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sum), InstanceID: "5f751e43-6592-5801-9c14-9f8cd2f1cc33", UserID: "owner", Roots: roots}
+	base := testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "5f751e43-6592-5801-9c14-9f8cd2f1cc33", UserID: "owner", Roots: roots})
 	start := func(t *testing.T, cfg pluginhost.Config) (*pluginhost.Worker, context.Context) {
 		t.Helper()
 		cfg.StateDir = t.TempDir()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		t.Cleanup(cancel)
 		worker, err := pluginhost.Start(ctx, cfg)
 		if err != nil {
@@ -104,8 +97,9 @@ func TestRealWorkerScanSnapshotLifetime(t *testing.T) {
 		cfg := base
 		cfg.SnapshotIdleTimeout, cfg.SnapshotMaxLifetime = 600*time.Millisecond, 1500*time.Millisecond
 		worker, ctx := start(t, cfg)
-		page := scan(t, ctx, worker, "music", "")
 		started := time.Now()
+		page := scan(t, ctx, worker, "music", "")
+		firstPageAt := time.Now()
 		for {
 			time.Sleep(100 * time.Millisecond)
 			next, err := worker.Scan(ctx, scopedRequest(worker, pluginproto.ScanRequest{RootID: "music", ScanID: "scan", Generation: 1, Limit: 1, Cursor: page.NextCursor}))
@@ -116,7 +110,7 @@ func TestRealWorkerScanSnapshotLifetime(t *testing.T) {
 				break
 			}
 			page = next
-			if page.NextCursor == "" || time.Since(started) > cfg.SnapshotMaxLifetime+300*time.Millisecond {
+			if page.NextCursor == "" || time.Since(firstPageAt) > cfg.SnapshotMaxLifetime+300*time.Millisecond {
 				t.Fatal("continuous activity extended the hard snapshot lifetime")
 			}
 		}

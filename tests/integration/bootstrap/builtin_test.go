@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -8,10 +9,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"github.com/google/uuid"
 )
 
-func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
+func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 	cfg := serverConfig(t)
 	music := t.TempDir()
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
@@ -20,7 +22,15 @@ func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 		if id == "musicfs.plugin.source.localfiles" || id == "musicfs.plugin.content.cd_album" {
 			instance.Config.MusicRoots = []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}
 		}
-		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: id, Enabled: true, Executable: filepath.Join(t.TempDir(), "must-not-exist.exe"), Instances: []config.Instance{instance}})
+		plugin := config.Plugin{PluginID: id, Enabled: true, Instances: []config.Instance{instance}}
+		if id == "musicfs.plugin.source.localfiles" {
+			image, digest := testkit.LocalFilesArtifact(t)
+			plugin.Executable, plugin.SHA256 = filepath.Join(t.TempDir(), "localfiles.wasm"), digest
+			if err := os.WriteFile(plugin.Executable, image, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg.Plugins = append(cfg.Plugins, plugin)
 	}
 	base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 	defer stop()
@@ -44,12 +54,12 @@ func TestBuiltinServerStartsSourcesWithoutAnyPluginExecutable(t *testing.T) {
 			}
 			continue
 		}
-		if p.Execution != "builtin" {
-			t.Fatal("plugin left the main process", p.PluginID)
+		if p.Execution != "native" && !(p.PluginID == "musicfs.plugin.source.localfiles" && p.Execution == "sandbox") {
+			t.Fatal("unexpected plugin execution declaration", p.PluginID)
 		}
 		for _, i := range p.Instances {
 			if i.RuntimeState != "ready" {
-				t.Fatal("builtin could not start without a worker executable", p.PluginID, i.RuntimeState, i.Reason)
+				t.Fatal("declared plugin implementation did not become ready", p.PluginID, i.RuntimeState, i.Reason)
 			}
 		}
 	}

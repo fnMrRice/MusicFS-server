@@ -1,7 +1,6 @@
 package bootstrap_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
@@ -17,7 +16,7 @@ func TestConfiguredLocalProviderHasPluginIdentityWithoutStartingWorker(t *testin
 	}{{"pending", true, true, true}, {"plugin-disabled", false, true, false}, {"instance-disabled", true, false, false}} {
 		t.Run(scenario.name, func(t *testing.T) {
 			cfg := serverConfig(t)
-			cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: scenario.plugin, Executable: filepath.Join(t.TempDir(), "missing-worker"), Instances: []config.Instance{{InstanceID: instanceid.Canonical("renamed-local-instance"), Name: "Administrator alias", Enabled: scenario.instance, PendingConfiguration: scenario.pending}}}}
+			cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: scenario.plugin, Instances: []config.Instance{{InstanceID: instanceid.Canonical("renamed-local-instance"), Name: "Administrator alias", Enabled: scenario.instance, PendingConfiguration: scenario.pending}}}}
 			for attempt := range 2 {
 				base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 				var response struct{ Items []library.Provider }

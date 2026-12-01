@@ -17,7 +17,7 @@ func TestPersistenceContractFingerprints(t *testing.T) {
 		contract reflect.Type
 		want     string
 	}{
-		{"backend", reflect.TypeFor[storage.Backend](), "bb52b4e87b3aa3acbdba3c4dcffa2698da25146484bb98f115823625828aad9a"},
+		{"backend", reflect.TypeFor[storage.Backend](), "48bcbdc9f3a85ebf5986d77592df91f73f46cf2f3937cecce5551752c94e06ab"},
 		{"maintenance", reflect.TypeFor[storage.Maintenance](), "c2b65a92a0386d7990000f825babaf527dfb541184711fca13d26cc5298fa013"},
 		{"plugin-state", reflect.TypeFor[plugindb.Backend](), "3585f631ae09e5d4694d439d5d2a72e5d8d2f30cf9b64ac2003dd674eb12c401"},
 	} {

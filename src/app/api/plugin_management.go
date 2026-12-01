@@ -16,7 +16,10 @@ func (s *Server) RegisterPluginManagement(manager *plugincontrol.Manager) {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		v := manager.SnapshotFor(r.Context())
+		v, err := manager.Details(r.Context())
+		if err != nil {
+			return err
+		}
 		w.Header().Set("ETag", `"`+v.Revision+`"`)
 		return WriteJSON(w, 200, v)
 	})
@@ -24,7 +27,10 @@ func (s *Server) RegisterPluginManagement(manager *plugincontrol.Manager) {
 		if _, err := onlineQuery(r); err != nil {
 			return err
 		}
-		v := manager.SnapshotFor(r.Context())
+		v, err := manager.Details(r.Context())
+		if err != nil {
+			return err
+		}
 		for _, p := range v.Items {
 			if p.PluginID == r.PathValue("pluginId") {
 				return WriteJSON(w, 200, struct {

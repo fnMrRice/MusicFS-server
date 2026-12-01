@@ -7,10 +7,14 @@ import (
 )
 
 func Identity() *pluginproto.PluginIdentity {
-	return &pluginproto.PluginIdentity{ID: PluginID, Name: "CD Rips",
+	p := &pluginproto.PluginIdentity{ID: PluginID, Name: "CD Rips", Execution: "native",
+		Desc:           "Import CD albums and tracks from authorized disc rip directories.",
+		Types:          []string{"provider", "directory-source", "content-type"},
 		LocalizedNames: map[string]string{"zh": "CD 抓轨", "zh-Hans": "CD 抓轨", "zh-Hant": "CD 擷取", "ja": "CD リッピング"},
 		Features:       []string{"content-type", "music-source", "directory-source"},
 	}
+	p.IdentityOptions = pluginproto.DefaultIdentityOptions(p.ID, p.Types)
+	return p
 }
 
 func Configuration() *pluginproto.Configuration {

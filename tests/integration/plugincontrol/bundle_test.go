@@ -2,6 +2,7 @@ package plugincontrol_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
@@ -34,6 +36,8 @@ plugins:
         name: Plugin instance
         config: {}
 `
+	module, digest := testkit.InstallLocalFilesArtifact(t)
+	raw = strings.Replace(raw, "    enabled: true", fmt.Sprintf("    executable: %q\n    sha256: %s\n    enabled: true", filepath.ToSlash(module), digest), 1)
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}

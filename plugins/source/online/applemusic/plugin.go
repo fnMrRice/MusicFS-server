@@ -22,10 +22,11 @@ func Plugin(options Options) provider.Plugin {
 	descriptor.Resources = policies.Resources(online.AppleMusic)
 	descriptor.Capabilities = policies.Capabilities(online.AppleMusic)
 	descriptor.Login = &online.LoginDescriptor{Method: "musicKit", Validation: "liveAccountPending"}
-	descriptor.Plugin = &pluginproto.PluginIdentity{
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Access the configured Apple Music account and catalog.", Types: []string{"provider", "online-source"},
 		ID: "musicfs.plugin.source.applemusic", Name: "Apple Music",
 		LocalizedNames: map[string]string{}, Features: []string{"music-source"},
 	}
+	descriptor.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(descriptor.Plugin.ID, descriptor.Plugin.Types)
 	return provider.Plugin{
 		Environment: []string{"MUSICFS_APPLE_DEVELOPER_TOKEN"},
 		Descriptor:  descriptor, Version: bundledplugin.AppleMusicVersion,

@@ -26,36 +26,36 @@ import (
 
 const instanceID = "d248bf34-1780-59d3-a557-9cf5d889e977"
 
-func TestBuiltinProvidersStartWithoutExecutablesAndCloseIndependently(t *testing.T) {
+func TestSandboxedProvidersCloseIndependently(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	first, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, StateDir: t.TempDir(), UserID: "owner", InstanceID: instanceID,
+	first, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{StateDir: t.TempDir(), UserID: "owner", InstanceID: instanceID,
 		Roots: []sourceaccess.RootConfig{{ID: "first", Path: t.TempDir()}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { first.Close(); cancel() })
-	second, err := pluginhost.Start(t.Context(), pluginhost.Config{Builtin: true, StateDir: t.TempDir(), UserID: "other-owner", InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea",
+	second, err := testkit.StartLocalFiles(t, t.Context(), pluginhost.Config{StateDir: t.TempDir(), UserID: "other-owner", InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea",
 		Roots: []sourceaccess.RootConfig{{ID: "second", Path: t.TempDir()}, {ID: "third", Path: t.TempDir()}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.Close()
 	if first.DisplayCount() == nil || first.DisplayCount().Value != 1 || second.DisplayCount() == nil || second.DisplayCount().Value != 2 {
-		t.Fatal("builtin provider instances shared startup state")
+		t.Fatal("sandboxed provider instances shared startup state")
 	}
 	cancel()
 	if err = first.Close(); err != nil || first.DisplayCount() != nil {
-		t.Fatal("canceled builtin provider remained active", err)
+		t.Fatal("canceled sandboxed provider remained active", err)
 	}
 	if second.DisplayCount() == nil || second.DisplayCount().Value != 2 {
-		t.Fatal("closing one builtin provider affected another instance")
+		t.Fatal("closing one sandboxed provider affected another instance")
 	}
 }
 
 func TestBuiltinOnlinePlatformsStartWithoutExecutables(t *testing.T) {
 	for _, platform := range []string{online.Netease, online.QQMusic, online.AppleMusic} {
 		t.Run(platform, func(t *testing.T) {
-			w, err := pluginhost.StartOnline(t.Context(), pluginhost.OnlineConfig{Builtin: true, StateDir: t.TempDir(), UserID: "owner", InstanceID: instanceID, Platform: platform})
+			w, err := pluginhost.StartOnline(t.Context(), pluginhost.OnlineConfig{StateDir: t.TempDir(), UserID: "owner", InstanceID: instanceID, Platform: platform})
 			if err != nil {
 				t.Fatal(err)
 			}

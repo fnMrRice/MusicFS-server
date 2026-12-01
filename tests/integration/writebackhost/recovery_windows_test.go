@@ -2,12 +2,9 @@ package writebackhost_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -71,17 +68,6 @@ func TestWritebackHostRecoversFileAndDatabaseBoundary(t *testing.T) {
 	if ffprobe == "" {
 		t.Skip("MUSICFS_FFPROBE is required")
 	}
-	bin := filepath.Join(t.TempDir(), "local.exe")
-	cmd := exec.Command("go", "build", "-mod=readonly", "-o", bin, "./plugins/source/localfiles/cmd/musicfs-plugin-local")
-	cmd.Dir = testkit.RepositoryRoot()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
-	body, err := os.ReadFile(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checksum := fmt.Sprintf("%x", sha256.Sum256(body))
 	for _, scenario := range []struct {
 		name, stage    string
 		after, restart bool
@@ -101,7 +87,7 @@ func TestWritebackHostRecoversFileAndDatabaseBoundary(t *testing.T) {
 			if err = os.WriteFile(filepath.Join(music, "track.flac"), audio, 0600); err != nil {
 				t.Fatal(err)
 			}
-			worker, err := pluginhost.Start(ctx, pluginhost.Config{Executable: bin, SHA256: checksum, InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "admin", StateDir: filepath.Join(dir, "state"), Roots: []sourceaccess.RootConfig{{ID: "music", Path: music}}})
+			worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "admin", StateDir: filepath.Join(dir, "state"), Roots: []sourceaccess.RootConfig{{ID: "music", Path: music}}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -183,6 +183,12 @@ func copyState(ctx context.Context, src, dst *os.Root, directory string, exclusi
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if directory == "plugin-config" && name != directory && !pluginOptionsPath(name) {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		// 远端状态库已随主库导出。排除本机之前使用 SQLite 时留下的库及其日志。
 		if exclusions.exportedDatabase && portableStateFile(name) {
 			if entry.IsDir() {
@@ -226,7 +232,11 @@ func copyState(ctx context.Context, src, dst *os.Root, directory string, exclusi
 				return nil
 			}
 		}
-		file, err := copyFile(ctx, in, dst, "state/"+name, min(maxFileBytes, MaxStateBytes-*total))
+		limit := min(maxFileBytes, MaxStateBytes-*total)
+		if directory == "plugin-config" {
+			limit = min(limit, 1<<20)
+		}
+		file, err := copyFile(ctx, in, dst, "state/"+name, limit)
 		if err != nil {
 			return err
 		}

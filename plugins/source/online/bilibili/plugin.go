@@ -39,7 +39,8 @@ func Plugin(options Options) provider.Plugin {
 	d.Resources = policies.Resources(online.Bilibili)
 	d.Capabilities = policies.Capabilities(online.Bilibili)
 	d.Authentication = "anonymous"
-	d.Plugin = &pluginproto.PluginIdentity{ID: "musicfs.plugin.source.bilibili", Name: "Bilibili", LocalizedNames: map[string]string{"zh": "哔哩哔哩", "zh-Hans": "哔哩哔哩", "zh-Hant": "嗶哩嗶哩"}, Features: []string{"music-source"}}
+	d.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Retrieve music and account information from Bilibili.", Types: []string{"provider", "online-source"}, ID: "musicfs.plugin.source.bilibili", Name: "Bilibili", LocalizedNames: map[string]string{"zh": "哔哩哔哩", "zh-Hans": "哔哩哔哩", "zh-Hant": "嗶哩嗶哩"}, Features: []string{"music-source"}}
+	d.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(d.Plugin.ID, d.Plugin.Types)
 	return provider.Plugin{Descriptor: d, Version: bundledplugin.BilibiliVersion, NewClient: func(scope online.Scope, timeout time.Duration) (provider.Client, error) {
 		opts := options
 		opts.Timeout = timeout

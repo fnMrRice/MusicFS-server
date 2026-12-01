@@ -2,11 +2,8 @@ package e2e_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -15,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -24,8 +20,6 @@ import (
 )
 
 func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
-	decoder := build(t, "musicfs-plugin-ncm")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "vbr-untagged.mp3"))
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +67,8 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 				Hashing:           config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
 				ResourceLocations: config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}},
 				Plugins: []config.Plugin{
-					{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "NCM test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "NCM test", Path: "resource://local"}}}}}},
-					{PluginID: "musicfs.plugin.decoder.ncm", Executable: decoder, Enabled: enabled, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
+					{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "NCM test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "NCM test", Path: "resource://local"}}}}}},
+					{PluginID: "musicfs.plugin.decoder.ncm", Enabled: enabled, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
 				}}
 			disableLocalLyricsImport(&cfg)
 			startNCMServer(t, cfg, base)
@@ -157,42 +151,9 @@ func TestNCMServerRoundTripAndDisabledPlugin(t *testing.T) {
 	}
 }
 
-func startNCMServer(t *testing.T, cfg config.Config, base string) {
+func startNCMServer(t *testing.T, cfg config.Config, base string, transports ...http.RoundTripper) {
 	t.Helper()
-	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- bootstrap.Serve(ctx, loaded, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Error(err)
-			}
-		case <-time.After(8 * time.Second):
-			t.Error("NCM server shutdown timeout")
-		}
-	})
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
-		select {
-		case err := <-done:
-			t.Fatalf("NCM server startup failed: %v", err)
-		default:
-		}
-		response, err := http.Get(base + "/api/v1/health/ready")
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode == 200 {
-				return
-			}
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("NCM server startup timeout")
+	startAudioYAMLServer(t, writeYAMLConfiguration(t, cfg), cfg, base, transports...)
 }
 
 func scanNCM(t *testing.T, c *client) map[string]library.Track {

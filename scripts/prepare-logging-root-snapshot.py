@@ -13,7 +13,7 @@ head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True
 paths = [
     "go.mod", "go.sum", "src/app/api/auth.go", "src/app/api/server.go",
     "src/app/bootstrap/lifecycle.go", "src/app/bootstrap/run.go", "src/app/bootstrap/server.go",
-    "src/app/musicfs-plugins/main.go", "tests/integration/bootstrap/logging_test.go",
+    "tests/testapps/unified-worker/main.go", "tests/integration/bootstrap/logging_test.go",
     "tests/integration/bootstrap/managed_logging_test.go",
 ]
 for directory in ("src/core/logging", "tests/unit/logging"):

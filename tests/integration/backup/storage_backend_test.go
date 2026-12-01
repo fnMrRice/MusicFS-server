@@ -2,13 +2,9 @@ package backup_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
@@ -18,49 +14,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/backup"
 )
 
-func TestRealStorageWorkerBackupRestoresWithoutItsExecutable(t *testing.T) {
-	doc, trackID, _ := installation(t)
-	executable := filepath.Join(t.TempDir(), "storage-worker")
-	if runtime.GOOS == "windows" {
-		executable += ".exe"
-	}
-	command := exec.Command("go", "build", "-o", executable, "./plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite")
-	command.Dir = filepath.Join("..", "..", "..")
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build storage worker: %v %s", err, output)
-	}
-	raw, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(raw)
-	doc.Config.Storage = config.StorageConfig{Backend: "plugin", Executable: executable, SHA256: hex.EncodeToString(digest[:])}
-	ctx := context.Background()
-	bundle, err := backup.Create(ctx, doc, t.TempDir())
-	if err != nil || bundle.Manifest.StorageBackend != "plugin" {
-		t.Fatalf("external maintenance backup: %+v %v", bundle.Manifest, err)
-	}
-	if err = os.Remove(executable); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = backup.Verify(ctx, bundle.Directory); err != nil {
-		t.Fatalf("verification depended on backed-up executable: %v", err)
-	}
-	result, err := backup.Restore(ctx, bundle.Directory, filepath.Join(t.TempDir(), "restored"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.Load(result.Configuration, map[string]string{"ACCESS_TOKEN": domain.NewID()})
-	if err != nil || cfg.Storage.Backend != "sqlite" || len(cfg.AudioDSP.Plugins) != 0 || len(cfg.AudioDSP.Chain) != 0 {
-		t.Fatalf("unsafe restored runtime configuration: %+v %v", cfg.Storage, err)
-	}
-	store, err := storage.Open(ctx, "sqlite", storage.Options{DataRoot: cfg.DataRoot})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	if _, err = store.FindTrack(ctx, "admin", trackID); err != nil {
-		t.Fatalf("external backup lost library: %v", err)
+func TestBackupRejectsUnregisteredExecutableForStorage(t *testing.T) {
+	doc, _, _ := installation(t)
+	doc.Config.Storage = config.StorageConfig{Backend: "plugin", Executable: filepath.Join(t.TempDir(), "alternate-worker")}
+	if _, err := backup.Create(t.Context(), doc, t.TempDir()); err == nil {
+		t.Fatal("backup accepted an unregistered storage implementation")
 	}
 }
 

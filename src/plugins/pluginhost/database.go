@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -17,9 +16,8 @@ func (w *Worker) database(ctx context.Context, method string, raw json.RawMessag
 	if json.Unmarshal(raw, &r) != nil {
 		return nil, pluginproto.Failure("INVALID_ARGUMENT", "Invalid database request")
 	}
-	// Managed settings are readable here but only mutable through the host's
-	// validated lifecycle API. Ordinary plugin keys support independent writes.
-	if method != "host.database.get" && strings.HasPrefix(r.Key, "host-") {
+	// 宿主保留的原始记录可能含部署路径，只经配置接口提供当前插件的可见值。
+	if plugindb.HostKey(r.Key) {
 		return nil, pluginproto.Failure("ACCESS_DENIED", "Protected database key")
 	}
 	path := w.config.DatabasePath

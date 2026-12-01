@@ -78,7 +78,7 @@ func newProcessor(t *testing.T) *audioffmpeg.Processor {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(b)
-	p, err := audioffmpeg.NewProcessor(context.Background(), audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, WorkerSHA256: fmt.Sprintf("%x", sum), WorkDir: t.TempDir(), MaxConcurrent: 1})
+	p, err := audioffmpeg.NewProcessor(context.Background(), audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, ApprovedWorker: b, WorkerSHA256: fmt.Sprintf("%x", sum), WorkDir: t.TempDir(), MaxConcurrent: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

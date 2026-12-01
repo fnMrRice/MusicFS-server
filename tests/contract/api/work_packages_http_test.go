@@ -43,7 +43,7 @@ const cdPackageProvider = "432664dc-7106-5acd-8df7-88c9d0d9baef"
 
 func cdPackageRuntime(t *testing.T, root string) library.Runtime {
 	t.Helper()
-	worker, err := pluginhost.Start(t.Context(), pluginhost.Config{PluginID: cdalbum.PluginID, Builtin: true, UserID: "admin",
+	worker, err := pluginhost.Start(t.Context(), pluginhost.Config{PluginID: cdalbum.PluginID, UserID: "admin",
 		InstanceID: cdPackageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func newPackageHTTP(t *testing.T) *packageHTTPFixture {
 	if err = os.WriteFile(filepath.Join(root, "RJ123456/资料/封面.png"), picture.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, UserID: "admin", InstanceID: packageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{UserID: "admin", InstanceID: packageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

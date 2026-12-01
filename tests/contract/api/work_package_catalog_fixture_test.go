@@ -88,7 +88,7 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 		return library.Observation{Observation: pluginproto.Observation{MIME: "audio/wav", Codec: &codec, DurationMs: &duration},
 			Container: &container, Title: &name, Artists: []string{name + "-artist"}, Album: &album, Genre: &genre, SampleRateHz: &rate}, nil
 	}
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, UserID: "admin", InstanceID: packageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{UserID: "admin", InstanceID: packageProvider, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,7 +75,9 @@ func verify(ctx context.Context, root *os.Root) (checkedBundle, error) {
 		case "manifest.json":
 			limit = maxManifestBytes
 		default:
-			if !strings.HasPrefix(f.Path, "state/providers/") && !strings.HasPrefix(f.Path, "state/online/") && !strings.HasPrefix(f.Path, "state/writeback/") {
+			if pluginOptionsPath(strings.TrimPrefix(f.Path, "state/")) && strings.HasPrefix(f.Path, "state/") {
+				limit = 1 << 20
+			} else if !strings.HasPrefix(f.Path, "state/providers/") && !strings.HasPrefix(f.Path, "state/online/") && !strings.HasPrefix(f.Path, "state/writeback/") {
 				return b, domain.Fail("INVALID_ARGUMENT", "Unrecognized backup state path")
 			}
 			total += f.Size

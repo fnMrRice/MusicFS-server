@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/database/migrationfiles"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/postgres/schema"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/migrations"
@@ -66,22 +67,7 @@ func TestPlaylistTracksMigrationRetainsOnlineMembership(t *testing.T) {
 	})
 	t.Run("PostgreSQL", func(t *testing.T) {
 		db := testkit.PostgresDatabase(t, testkit.PostgresOptions(t))
-		dir := filepath.Join("..", "..", "..", "plugins", "database", "postgres", "schema")
-		files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range append([]string{filepath.Join(dir, "functions.sql")}, files...) {
-			name := filepath.Base(f)
-			if name != "functions.sql" && name >= "010_" {
-				break
-			}
-			raw, err := os.ReadFile(f)
-			if err != nil {
-				t.Fatal(err)
-			}
-			execMigrationSQL(t, db, string(raw))
-		}
+		applyPostgresThrough(t, db, 9)
 		execMigrationSQL(t, db, "CREATE TABLE postgres_schema_migrations(version BIGINT PRIMARY KEY); INSERT INTO postgres_schema_migrations VALUES(9)")
 		seedLegacyPlaylist(t, db)
 		if err := schema.Migrate(t.Context(), db); err != nil {
@@ -89,6 +75,19 @@ func TestPlaylistTracksMigrationRetainsOnlineMembership(t *testing.T) {
 		}
 		checkMigratedPlaylist(t, db)
 	})
+}
+
+// 按原始版本还原 PostgreSQL 夹具，包括已归入批次的旧 SQL。
+func applyPostgresThrough(t *testing.T, db *sql.DB, version int) {
+	t.Helper()
+	dir := filepath.Join(testkit.RepositoryRoot(), "plugins", "database", "postgres", "schema")
+	steps, err := migrationfiles.LoadFrom(os.DirFS(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range steps[:version] {
+		execMigrationSQL(t, db, step.SQL)
+	}
 }
 
 func execMigrationSQL(t *testing.T, db *sql.DB, statement string) {

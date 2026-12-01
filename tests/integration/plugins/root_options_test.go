@@ -2,8 +2,7 @@ package plugins_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,11 +17,6 @@ import (
 
 func TestRootOptionsDriveIndependentEnumerationWatchAndRequestOverrides(t *testing.T) {
 	ctx := context.Background()
-	executable := buildWorker(t)
-	binary, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
 	roots := []sourceaccess.RootConfig{{ID: "flat", Path: t.TempDir()}, {ID: "deep", Path: t.TempDir()}}
 	for _, root := range roots {
 		if err := os.Mkdir(filepath.Join(root.Path, "sub"), 0700); err != nil {
@@ -31,7 +25,7 @@ func TestRootOptionsDriveIndependentEnumerationWatchAndRequestOverrides(t *testi
 		wave(t, filepath.Join(root.Path, "song.wav"))
 		wave(t, filepath.Join(root.Path, "sub", "song.wav"))
 	}
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sha256.Sum256(binary)), InstanceID: "4bac928d-f959-5df3-9077-25730ec700e1", UserID: "owner", Roots: roots, StateDir: t.TempDir()})
+	worker, err := pluginhost.Start(ctx, testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "4bac928d-f959-5df3-9077-25730ec700e1", UserID: "owner", Roots: roots, StateDir: t.TempDir()}))
 	if err != nil {
 		t.Fatal(err)
 	}

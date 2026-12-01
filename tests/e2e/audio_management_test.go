@@ -18,10 +18,6 @@ func TestManagedAudioPendingDisableSeekAndServerRestart(t *testing.T) {
 	if ffmpeg == "" || ffprobe == "" {
 		t.Skip("set MUSICFS_FFMPEG and MUSICFS_FFPROBE for actual audio lifecycle validation")
 	}
-	provider := build(t, "musicfs-plugin-local")
-	audio := build(t, "musicfs-plugin-audio-ffmpeg")
-	decoder := build(t, "musicfs-plugin-ncm")
-	scraper := build(t, "musicfs-plugin-scraper-local")
 	flac, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "lossless.flac"))
 	if err != nil {
 		t.Fatal(err)
@@ -46,10 +42,10 @@ func TestManagedAudioPendingDisableSeekAndServerRestart(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
-		{PluginID: "musicfs.plugin.decoder.ncm", Executable: decoder, Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
-		{PluginID: "musicfs.scraper.local", Executable: scraper, Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+		{PluginID: "musicfs.plugin.decoder.ncm", Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
+		{PluginID: "musicfs.scraper.local", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
 	}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
@@ -166,9 +162,12 @@ func TestManagedAudioPendingDisableSeekAndServerRestart(t *testing.T) {
 		enabled := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/"+id+"/state", map[string]any{"enabled": true})
 		waitLibraryOperation(t, c, enabled.ID)
 	}
+	stop()
+	stop = startAudioYAMLServer(t, path, cfg, base)
+	c = login(t, base, cfg.AccessToken)
 	code, raw, _ = c.request(t, "POST", "/api/v1/playback/sessions", request, "managed-ncm-enabled-after-restart")
 	if code != 201 || json.Unmarshal(raw, &recovered) != nil || recovered.AssetID != decrypted.AssetID {
-		t.Fatalf("dynamic enable did not restore NCM playback: %d %s", code, raw)
+		t.Fatalf("enable after restart did not restore NCM playback: %d %s", code, raw)
 	}
 	verifyRanges(t, c, recovered, mp3)
 	stopManagedAudioPlayback(t, c, recovered.SessionID)

@@ -2,12 +2,8 @@ package enrichment_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -99,20 +95,7 @@ func setup(t *testing.T) fixture {
 	}
 	t.Cleanup(func() { files.Close() })
 	content := mediastore.NewContent(store, store, files, thumbnail.New())
-	workerPath := filepath.Join(dir, "scraper-worker")
-	if runtime.GOOS == "windows" {
-		workerPath += ".exe"
-	}
-	cmd := exec.Command("go", "build", "-mod=readonly", "-o", workerPath, "./plugins/scraper/local/cmd/musicfs-plugin-scraper-local")
-	cmd.Dir = testkit.RepositoryRoot()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build scraper: %v %s", err, out)
-	}
-	worker, err := os.ReadFile(workerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := scraperlocal.NewHost(scraperlocal.Config{WorkerPath: workerPath, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(worker)), WorkDir: dir, InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", MaxConcurrent: 1})
+	host, err := scraperlocal.NewHost(scraperlocal.Config{Builtin: true, WorkDir: dir, InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", MaxConcurrent: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

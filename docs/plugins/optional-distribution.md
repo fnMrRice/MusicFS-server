@@ -9,8 +9,8 @@
 | 已有结构 | 实际边界 |
 | --- | --- |
 | 在线插件有独立 `go.mod`，平台实现共享适配代码 | 独立源码模块，仍由 Server 直接链接；不是独立发行隔离 |
-| 构建提供 `-SplitPlugins` / `--split-plugins` | 额外生成平台程序；原 `musicfs` 和 `musicfs-plugins` 仍含对应实现 |
-| 配置支持 `execution: process` 与 `enabled: false` | 控制运行方式及启停，不从安装包或主程序移除实现 |
+| 默认包包含 Server 和 Local Files Wasm | 在线平台与 NCM 仍编译在 Server 中，运行模式固定为 `native` |
+| 普通插件支持 `enabled: false` | 开关控制实例的运行，不改变制品组成 |
 | NCM 位于独立目录 | 解密核心、Worker 与宿主处理适配混在一个包内，仍依赖部分 `src/` 代码 |
 
 具体事实入口：
@@ -18,7 +18,7 @@
 - [主模块依赖](../../go.mod)、[在线插件模块](../../plugins/source/online/go.mod)、[在线宿主](../../src/plugins/pluginhost/online_process.go)和[统一程序入口](../../plugins/unified/select.go)。
 - [默认插件装配](../../src/core/config/bundle.go)、[构建脚本](../../scripts/build.ps1)和[发行程序清单](../../scripts/release/programs.go)。
 - [NCM 宿主适配](../../plugins/decoder/ncm/processor.go)、[启动装配](../../src/app/bootstrap/plugins.go)、[解码链](../../src/plugins/audiocodecs/chain.go)和[格式注册](../../src/plugins/audiocodecs/formats.go)。
-- 现有 [Server SDK 约定](plugin-sdk.md)与[总体架构](../../../docs/architecture.md)要求官方内置实现运行于主进程；可选外部发行需要同步明确新的分类，不能把进程隔离等同于权限沙箱。
+- 现有 [Server SDK 约定](plugin-sdk.md)与[总体架构](../../../docs/architecture.md)规定每个插件只注册一种执行实现；可选外部发行需要同步明确新的分类，不能把进程隔离等同于权限沙箱。
 
 ## 建议的目标结构
 

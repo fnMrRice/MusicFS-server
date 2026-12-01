@@ -96,11 +96,7 @@ func loadPluginSettings(ctx context.Context, doc *Document) error {
 				return fmt.Errorf("invalid stored plugin configuration")
 			}
 			i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults = settings.Name, settings.MusicRoots, settings.Watch, settings.ImportDefaults
-			i.PendingConfiguration = len(i.Config.MusicRoots) == 0
-			// Revocation takes effect on restart without deleting stored settings.
-			if validateRootAuthority(*i, i.Config.MusicRoots) != nil {
-				i.PendingConfiguration = true
-			}
+			*i = doc.Config.PreparedInstance(*p, *i)
 			doc.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%s:%d", doc.Revision, p.PluginID, i.InstanceID, v.Revision))))
 		}
 	}
@@ -176,13 +172,14 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 				}
 				i.Config.MusicRoots = roots
 			}
-			i.PendingConfiguration = len(i.Config.MusicRoots) == 0
+			*i = next.PreparedInstance(*p, *i)
 			if err := validateRootAuthority(*i, i.Config.MusicRoots); err != nil {
 				return Config{}, LocalSettings{}, err
 			}
 			if err := next.Validate(); err != nil {
 				return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Invalid plugin configuration")
 			}
+			next.BindPluginPermissions()
 			return next, localSettings(*i), nil
 		}
 	}

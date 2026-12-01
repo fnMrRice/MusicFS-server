@@ -98,7 +98,6 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	}
 	source := filepath.Join(music, "中文 music.wav")
 	os.WriteFile(source, fixture, 0600)
-	pluginPath := build(t, "musicfs-plugin-local")
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +108,7 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	cfg := config.Config{ConfigVersion: 1, Listen: address, DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), AccessToken: domain.NewID(), AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 64 << 20,
 		Hashing:           config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
 		ResourceLocations: config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}},
-		Plugins:           []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: pluginPath, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: "resource://local"}}}}}}}}
+		Plugins:           []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: "resource://local"}}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	configPath := writeYAMLConfiguration(t, cfg)
 	start := func() func() {
@@ -261,6 +260,7 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	stopped = true
 	cfg.Plugins[0].Enabled = false
 	cfg.Plugins[0].Executable = filepath.Join(dir, "missing-disabled-worker")
+	_, cfg.Plugins[0].SHA256 = testkit.LocalFilesArtifact(t)
 	configPath = writeYAMLConfiguration(t, cfg)
 	stop = start()
 	stopped = false

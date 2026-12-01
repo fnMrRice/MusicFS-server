@@ -3,13 +3,18 @@ package pluginhost
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,18 +23,24 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/inprocess"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginlog"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	coreconfig "github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/core/logging"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/accountstore"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/extensionruntime"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
 type OnlineConfig struct {
-	Builtin                                                    bool
-	Args                                                       []string
-	Executable, SHA256, StateDir, Platform, UserID, InstanceID string
-	Disabled                                                   bool
-	Timeout                                                    time.Duration
+	HTTPFilesDisabled                              bool
+	Transport                                      http.RoundTripper
+	ApprovedWorker                                 []byte
+	HostServices                                   pluginproto.Handler
+	Unsandboxed                                    *coreconfig.NativeApproval
+	Args                                           []string
+	SHA256, StateDir, Platform, UserID, InstanceID string
+	Disabled                                       bool
+	Timeout                                        time.Duration
 }
 
 type OnlineWorker struct {
@@ -61,9 +72,28 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 	if pluginproto.OnlinePluginID(config.Platform) == "" || !pluginproto.OnlineIdentity(config.UserID) || !pluginproto.OnlineIdentity(config.InstanceID) || config.Timeout < time.Second || config.Timeout > 30*time.Second {
 		return nil, domain.Fail("INVALID_ARGUMENT", "Invalid online worker configuration")
 	}
-	base := Config{Builtin: config.Builtin, Executable: config.Executable, SHA256: config.SHA256, StateDir: config.StateDir, UserID: config.UserID, InstanceID: config.InstanceID, Disabled: config.Disabled}
-	if err := base.Validate(); err != nil {
-		return nil, err
+	if config.Disabled || !filepath.IsAbs(config.StateDir) {
+		return nil, domain.Fail("ACCESS_DENIED", "Invalid online worker state")
+	}
+	declaration, ok := pluginconfig.Lookup(pluginproto.OnlinePluginID(config.Platform))
+	if !ok || declaration.Platform != config.Platform || declaration.Execution != "native" {
+		return nil, domain.Fail("ACCESS_DENIED", "Online plugin has no registered native implementation")
+	}
+	if !declaration.ExternalNative && (len(config.ApprovedWorker) != 0 || config.SHA256 != "" || len(config.Args) != 0 || config.Unsandboxed != nil) {
+		return nil, domain.Fail("ACCESS_DENIED", "Builtin online plugins reject external artifacts and arguments")
+	}
+	if declaration.ExternalNative {
+		if config.Unsandboxed == nil || config.Unsandboxed.PluginID != declaration.ID || !strings.EqualFold(config.Unsandboxed.SHA256, config.SHA256) {
+			return nil, domain.Fail("ACCESS_DENIED", "External online plugin approval does not match this identity and digest")
+		}
+		if len(config.ApprovedWorker) == 0 || len(config.ApprovedWorker) > 128<<20 {
+			return nil, domain.Fail("ACCESS_DENIED", "Explicit approval for the native online worker is required")
+		}
+		config.ApprovedWorker = slices.Clone(config.ApprovedWorker)
+		digest := sha256.Sum256(config.ApprovedWorker)
+		if !strings.EqualFold(hex.EncodeToString(digest[:]), config.SHA256) {
+			return nil, domain.Fail("ACCESS_DENIED", "Approved online worker digest differs")
+		}
 	}
 	if err := os.MkdirAll(config.StateDir, 0700); err != nil {
 		return nil, domain.Fail("TEMPORARY_FAILURE", "Online worker directory is unavailable")
@@ -73,30 +103,43 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 		return nil, domain.Fail("TEMPORARY_FAILURE", "Cannot create online worker directory")
 	}
 	cleanup := true
+	var privateImage string
+	removeWorker := func() {
+		if privateImage != "" {
+			_ = os.Remove(privateImage)
+		}
+		_ = os.Remove(privateDir)
+	}
 	defer func() {
 		if cleanup {
-			_ = os.Remove(privateDir)
+			removeWorker()
 		}
 	}()
 	ctx, cancel := context.WithCancel(parent)
 	w := &OnlineWorker{config: config, cancel: cancel, done: make(chan struct{})}
 	// 插件进程退出时，其账号代次授权的缓存读取也必须结束。
 	context.AfterFunc(ctx, w.accountDisplay.invalidate)
-	if config.Builtin {
+	if !declaration.ExternalNative {
 		local := inprocess.Start(ctx, func(ctx context.Context, input io.ReadCloser, output io.WriteCloser) error {
-			return onlineplugins.Run(ctx, config.Platform, input, output)
+			return onlineplugins.Serve(ctx, config.Platform, input, output, config.Transport)
 		})
-		w.peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", w.authorizeResource)
+		w.peer = pluginproto.NewPluginHostPeer(ctx, local.Output, local.Input, w.authorizeResource)
 		go func() { <-w.peer.Done(); cancel() }()
 		go func() {
 			<-local.Done
 			cancel()
 			_ = w.peer.Close()
-			_ = os.Remove(privateDir)
+			removeWorker()
 			close(w.done)
 		}()
 	} else {
-		cmd := exec.CommandContext(ctx, config.Executable, config.Args...)
+		privateImage, err = extensionruntime.NativeExecutable(privateDir, config.ApprovedWorker)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		w.config.ApprovedWorker = nil
+		cmd := exec.CommandContext(ctx, privateImage, config.Args...)
 		onlineConfigureProcess(cmd)
 		stderr := logging.PluginStderr(pluginproto.OnlinePluginID(config.Platform), config.InstanceID)
 		cmd.Dir, cmd.Stderr, cmd.WaitDelay = privateDir, stderr, time.Second
@@ -144,7 +187,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 			stderr.Close()
 			return nil, domain.Fail("UNSUPPORTED", "Online process containment is unavailable")
 		}
-		w.peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", w.authorizeResource)
+		w.peer = pluginproto.NewPluginHostPeer(ctx, stdout, stdin, w.authorizeResource)
 		go func() { <-w.peer.Done(); cancel() }()
 		go func() {
 			_ = cmd.Wait()
@@ -152,7 +195,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 			cancel()
 			_ = w.peer.Close()
 			contain()
-			_ = os.Remove(privateDir)
+			removeWorker()
 			close(w.done)
 		}()
 	}
@@ -178,6 +221,9 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 	if pluginproto.DecodeOnline(raw, &ready) != nil || ready.Nonce != nonce || ready.InstanceID != config.InstanceID || pluginconfig.ValidateManifest(ready.Manifest, "provider") != nil || pluginproto.ValidateOnlineManifest(ready.Manifest, config.Platform) != nil || !slices.Contains(ready.Manifest.Systems, runtime.GOOS) || !slices.Contains(ready.Manifest.Architectures, runtime.GOARCH) {
 		return nil, domain.Fail("PROTOCOL_MISMATCH", "Online worker handshake mismatch")
 	}
+	if err = pluginservices.Activate(startup, w.peer, ready.Manifest.Plugin, config.HostServices); err != nil {
+		return nil, err
+	}
 	w.manifest = ready.Manifest
 	w.descriptor, err = w.Describe(startup)
 	if err != nil {
@@ -195,7 +241,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 		return nil, err
 	}
 	failed = false
-	pluginlog.Logger(parent).InfoContext(parent, "Plugin worker ready", "builtin", config.Builtin, "event", "plugin.lifecycle.started")
+	pluginlog.Logger(parent).InfoContext(parent, "Plugin worker ready", "builtin", !declaration.ExternalNative, "event", "plugin.lifecycle.started")
 	return w, nil
 }
 

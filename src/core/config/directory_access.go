@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -75,6 +76,9 @@ func DirectoryBoundary(i Instance, path string) (string, string, error) {
 }
 
 func OpenAllowedDirectory(i Instance, path string) (*os.Root, error) {
+	if slices.Contains(i.disabledResourcePlugins, (local.Plugin{}).Descriptor().ID) {
+		return nil, domain.Fail("UNSUPPORTED", "Local resource provider is disabled")
+	}
 	boundary, _, err := DirectoryBoundary(i, path)
 	if err != nil {
 		return nil, err

@@ -3,9 +3,7 @@ package e2e_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -21,21 +19,12 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/backup"
 )
 
-func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
+func TestSQLiteServerRestartAndPortableRestore(t *testing.T) {
 	ffmpeg, ffprobe := os.Getenv("MUSICFS_FFMPEG"), os.Getenv("MUSICFS_FFPROBE")
 	if ffmpeg == "" || ffprobe == "" {
-		t.Skip("set MUSICFS_FFMPEG and MUSICFS_FFPROBE for external storage validation")
+		t.Skip("set MUSICFS_FFMPEG and MUSICFS_FFPROBE for storage validation")
 	}
 	ctx := context.Background()
-	provider, decoder := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-audio-ffmpeg")
-	storageWorker := build(t, "musicfs-plugin-storage-sqlite")
-	hashFile := func(path string) string {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprintf("%x", sha256.Sum256(raw))
-	}
 	music := t.TempDir()
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
@@ -46,11 +35,11 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 	}
 	cfg, base := yamlServiceConfig(t)
 	const instance = "b1548e96-3081-5c9c-8376-bf290e369d51"
-	cfg.Storage = config.StorageConfig{Execution: "process", Backend: "plugin", Executable: storageWorker, SHA256: hashFile(storageWorker)}
+	cfg.Storage = config.StorageConfig{Backend: "sqlite"}
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: decoder, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
@@ -64,7 +53,7 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 	c := login(t, base, cfg.AccessToken)
 	track := scanNCM(t, c)["external.wav"]
 	if track.ID == "" {
-		t.Fatal("external storage did not publish the scanned source")
+		t.Fatal("SQLite storage did not publish the scanned source")
 	}
 	request := playback.CreateRequest{SourceTrackID: track.ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}, {MIME: "audio/mpeg", CanPlay: "probably"}}}}
 	code, raw, _ := c.request(t, "POST", "/api/v1/playback/sessions", request, "external-storage-dsp-create")
@@ -73,7 +62,7 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 		t.Fatalf("unexpected effects on original output: HTTP %d %s", code, raw)
 	}
 	if data := readOriginalStream(t, c, description.StreamURL); !bytes.Equal(data, payload) {
-		t.Fatal("external storage changed the source audio")
+		t.Fatal("SQLite storage changed the source audio")
 	}
 	stopManagedAudioPlayback(t, c, description.SessionID)
 	op := libraryManagementChange(t, c, "/api/v1/admin/plugin-instances/"+instance+"/configuration", map[string]any{"name": "Persisted external provider"})
@@ -106,22 +95,18 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 	code, raw, _ = c.request(t, "GET", "/api/v1/source-tracks", nil, "")
 	var page library.Page
 	if code != 200 || json.Unmarshal(raw, &page) != nil || len(page.Items) != 1 || page.Items[0].ID != track.ID {
-		t.Fatalf("external storage lost source identity after restart: %d %s", code, raw)
+		t.Fatalf("SQLite storage lost source identity after restart: %d %s", code, raw)
 	}
 	code, raw, _ = c.request(t, "GET", "/api/v1/admin/plugins", nil, "")
 	var managed plugincontrol.Snapshot
-	if code != 200 || json.Unmarshal(raw, &managed) != nil || strings.Contains(string(raw), filepath.Base(storageWorker)) {
-		t.Fatalf("management snapshot exposed executable settings: %d %s", code, raw)
+	if code != 200 || json.Unmarshal(raw, &managed) != nil {
+		t.Fatalf("management snapshot is unavailable: %d %s", code, raw)
 	}
 	assertStorageCannotBeDisabled(t, c, managed)
 	stop()
 
 	bundle, err := backup.Create(ctx, doc, t.TempDir())
 	if err != nil {
-		t.Fatal(err)
-	}
-	// 完成后的备份必须能在插件移除后独立恢复。
-	if err = os.Rename(storageWorker, storageWorker+".disabled"); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := backup.Restore(ctx, bundle.Directory, filepath.Join(t.TempDir(), "restored"))
@@ -133,7 +118,7 @@ func TestExternalStorageServerRestartAndPortableRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if loaded.Storage.Backend != "sqlite" || loaded.Storage.Executable != "" {
-		t.Fatal("restore retained authority to execute external storage")
+		t.Fatal("restore retained authority to execute SQLite storage")
 	}
 }
 
@@ -143,7 +128,7 @@ func assertStorageCannotBeDisabled(t *testing.T, c *client, managed plugincontro
 	for _, plugin := range managed.Items {
 		if plugin.Storage != nil {
 			storageID = plugin.PluginID
-			if !plugin.Required || plugin.StateMutable || plugin.Storage.Mode != "process" || plugin.Storage.RuntimeState != "ready" || plugin.Version != bundledplugin.SQLiteVersion || len(plugin.Instances) != 0 {
+			if !plugin.Required || plugin.StateMutable || plugin.Storage.Mode != "builtin" || plugin.Storage.RuntimeState != "ready" || plugin.Version != bundledplugin.SQLiteVersion || len(plugin.Instances) != 0 {
 				t.Fatalf("mandatory storage metadata is invalid: %+v", plugin)
 			}
 		}

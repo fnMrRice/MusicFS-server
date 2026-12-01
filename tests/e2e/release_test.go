@@ -52,8 +52,8 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 	}
 	assertInstallationPersistence(t, installed, cfg)
 	for _, p := range cfg.Plugins {
-		if !p.InProcess() {
-			t.Fatal("packaged plugin does not default to the server process")
+		if p.InProcess() == (p.PluginID == "musicfs.plugin.source.localfiles") {
+			t.Fatal("packaged plugin uses the wrong execution mode")
 		}
 		if p.PluginID == "musicfs.plugin.source.localfiles" {
 			for _, instance := range p.Instances {
@@ -63,10 +63,13 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 			}
 		}
 	}
-	// 移开测试副本中的兼容程序，验证默认运行不依赖外部插件可执行文件。
-	compatibility := filepath.Join(installed, "bin", "musicfs-plugins"+suffix)
-	if err = os.Rename(compatibility, compatibility+".disabled"); err != nil {
-		t.Fatal(err)
+	// 启动安装包内的 Server，由其使用同目录模块和编入的摘要。
+	for i := range cfg.Plugins {
+		p := &cfg.Plugins[i]
+		if p.PluginID != "musicfs.plugin.source.localfiles" {
+			continue
+		}
+		p.Executable, p.SHA256 = "", ""
 	}
 	music := filepath.Join(installed, "music")
 	if err = os.Mkdir(music, 0700); err != nil {
@@ -103,6 +106,10 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 	for i := range cfg.Plugins {
 		p := &cfg.Plugins[i]
 		switch p.PluginID {
+		case "musicfs.plugin.content.cd_album":
+			for j := range p.Instances {
+				p.Instances[j].Permissions = nil
+			}
 		case "musicfs.plugin.source.localfiles", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local":
 			p.Enabled = true
 			for j := range p.Instances {
@@ -171,7 +178,8 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 		select {
 		case e := <-done:
 			finished = true
-			t.Fatalf("installed server startup failed: %v", e)
+			detail, _ := os.ReadFile(log.Name())
+			t.Fatalf("installed server startup failed: %v\n%s", e, detail)
 		default:
 		}
 		if time.Now().After(deadline) {

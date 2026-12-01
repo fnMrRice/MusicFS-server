@@ -18,6 +18,7 @@ require (
 	github.com/jfjallid/go-smb v0.12.0
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+	github.com/tetratelabs/wazero v1.12.0
 	github.com/willscott/go-nfs v0.0.4
 	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/net v0.59.0

@@ -13,7 +13,7 @@ import (
 type Plugin struct{}
 
 func (Plugin) Descriptor() resource.Descriptor {
-	return resource.Descriptor{ID: "musicfs.resource.local", Name: "本地文件读取", Protocols: []string{"file"}}
+	return resource.Descriptor{ID: PluginID, Name: "本地文件读取", Protocols: []string{"file"}}
 }
 
 func (Plugin) ValidateLocation(loc resource.Location) error {

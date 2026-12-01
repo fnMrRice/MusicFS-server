@@ -2,6 +2,7 @@ package plugins_test
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"sync"
 	"testing"
 	"time"
@@ -11,8 +12,7 @@ import (
 )
 
 func TestActualAccountWorkerPersistsRestoresAndLogsOut(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "account-fixture")
-	cfg := onlineConfig(t, path, online.Netease)
+	cfg := onlineConfig(t, "", online.Netease)
 	ctx := context.Background()
 	w := onlineStart(t, cfg)
 	begin, err := w.PlatformAccount(ctx, online.AccountRequest{Action: "begin"})
@@ -85,15 +85,14 @@ func TestActualAccountWorkerPersistsRestoresAndLogsOut(t *testing.T) {
 }
 
 func TestRestoredNeteaseAccountRetriesTemporaryFailureAndClearsExpiredCredentials(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "account-fixture")
-	cfg := onlineConfig(t, path, online.Netease)
+	cfg := onlineConfig(t, "", online.Netease)
 	w := onlineStart(t, cfg)
 	loginOnlineFixture(t, w)
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	cfg.Args = []string{"account-offline"}
+	cfg.Transport = &testkit.OnlineTransport{Args: []string{"account-offline"}}
 	w = onlineStart(t, cfg)
 	host, err := onlinehost.New([]onlinehost.Runtime{{
 		Owner: cfg.UserID, InstanceID: cfg.InstanceID, Platform: cfg.Platform, ConfigRevision: "1", Enabled: true, Provider: w,
@@ -127,7 +126,7 @@ func TestRestoredNeteaseAccountRetriesTemporaryFailureAndClearsExpiredCredential
 		t.Fatal(err)
 	}
 
-	cfg.Args = []string{"account-expired"}
+	cfg.Transport = &testkit.OnlineTransport{Args: []string{"account-expired"}}
 	w = onlineStart(t, cfg)
 	_, err = w.Search(ctx, online.SearchRequest{Query: "fixture", Limit: 1})
 	onlineExpect(t, err, "PLATFORM_AUTH_REQUIRED")
@@ -138,7 +137,7 @@ func TestRestoredNeteaseAccountRetriesTemporaryFailureAndClearsExpiredCredential
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	cfg.Args = nil
+	cfg.Transport = &testkit.OnlineTransport{}
 	w = onlineStart(t, cfg)
 	view, err = w.PlatformAccount(ctx, online.AccountRequest{Action: "state"})
 	if err != nil || view.State != "signedOut" || view.AccountID != "" {

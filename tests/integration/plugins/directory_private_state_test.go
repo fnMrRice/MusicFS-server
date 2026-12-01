@@ -16,8 +16,9 @@ import (
 
 func TestDirectoryProviderWithoutRebindCapabilityKeepsPrivateState(t *testing.T) {
 	const id = "test.source.private-state"
-	identity := &pluginproto.PluginIdentity{ID: id, Name: "Private state provider", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
-	if err := pluginconfig.Register(pluginconfig.Declaration{ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
+	types := []string{"provider", "directory-source"}
+	identity := &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DefaultIdentityOptions(id, types), ID: id, Desc: "Test directory provider.", Types: types, Execution: "native", Name: "Private state provider", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
 		t.Fatal(err)
 	}
 	if err := pluginhost.RegisterBuiltin(id, func(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
@@ -48,7 +49,7 @@ func TestDirectoryProviderWithoutRebindCapabilityKeepsPrivateState(t *testing.T)
 	if err := os.WriteFile(journal, value, 0600); err != nil {
 		t.Fatal(err)
 	}
-	worker, err := pluginhost.Start(t.Context(), pluginhost.Config{PluginID: id, Builtin: true, InstanceID: "c847845e-d6fb-5368-b0fe-47783ad6a765", UserID: "owner", StateDir: state, Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := pluginhost.Start(t.Context(), pluginhost.Config{PluginID: id, InstanceID: "c847845e-d6fb-5368-b0fe-47783ad6a765", UserID: "owner", StateDir: state, Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

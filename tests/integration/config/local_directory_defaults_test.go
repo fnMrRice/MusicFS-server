@@ -3,6 +3,7 @@ package config_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library/musicdirs"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 const cdDirectorySource = "musicfs.plugin.content.cd_album"
@@ -30,13 +32,16 @@ allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
   - pluginId: ` + pluginID + `
-    executable: './local-worker'
     enabled: true
     instances:
       - instanceId: local
         enabled: true
         config: {}
 ` + permissions
+	if pluginID == "musicfs.plugin.source.localfiles" {
+		module, digest := testkit.InstallLocalFilesArtifact(t)
+		raw = strings.Replace(raw, "    enabled: true", fmt.Sprintf("    executable: %q\n    sha256: %s\n    enabled: true", filepath.ToSlash(module), digest), 1)
+	}
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}

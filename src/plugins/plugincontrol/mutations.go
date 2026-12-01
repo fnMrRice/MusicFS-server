@@ -14,7 +14,7 @@ import (
 func (m *Manager) Change(ctx context.Context, owner string, change config.Change) (Operation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.algorithmPlugin(change.PluginID) || change.PluginID == m.storagePluginID() || change.PluginID == "musicfs.plugin.storage.sqlite" {
+	if m.algorithmPlugin(change.PluginID) && !config.ResourcePlugin(change.PluginID) || change.PluginID == m.storagePluginID() || change.PluginID == "musicfs.plugin.storage.sqlite" {
 		return Operation{}, domain.Fail("UNSUPPORTED", "Infrastructure plugins are controlled by startup configuration")
 	}
 	if m.store == nil || m.repo == nil {
@@ -34,7 +34,7 @@ func (m *Manager) Change(ctx context.Context, owner string, change config.Change
 		kind = "configuration"
 	}
 	change.IdempotencyKey = fmt.Sprintf("%x", sha256.Sum256([]byte(owner+"\x00"+change.PluginID+"\x00"+change.InstanceID+"\x00"+kind+"\x00"+change.IdempotencyKey)))
-	found := false
+	found := m.algorithmPlugin(change.PluginID) && config.ResourcePlugin(change.PluginID) && change.InstanceID == "" && change.Settings == nil
 	for _, p := range m.desired.Plugins {
 		if p.PluginID == change.PluginID {
 			found = change.InstanceID == ""
@@ -60,7 +60,7 @@ func (m *Manager) Change(ctx context.Context, owner string, change config.Change
 		}
 	}
 	now := time.Now().UTC()
-	op := Operation{ID: saved.ID, Owner: owner, Revision: saved.NextRevision, PluginID: change.PluginID, InstanceID: change.InstanceID, Mode: change.Mode, Status: "applying", CreatedAt: now, UpdatedAt: now, Targets: map[string]int64{}}
+	op := Operation{AffectedPlugins: saved.AffectedPlugins, ID: saved.ID, Owner: owner, Revision: saved.NextRevision, PluginID: change.PluginID, InstanceID: change.InstanceID, Mode: change.Mode, Status: "applying", CreatedAt: now, UpdatedAt: now, Targets: map[string]int64{}}
 	current := m.store.Snapshot()
 	if saved.NextRevision != current.Revision {
 		op.Status = "superseded"
@@ -71,12 +71,11 @@ func (m *Manager) Change(ctx context.Context, owner string, change config.Change
 	}
 	m.desired = m.store.Current()
 	m.revision = current.Revision
-	if change.Settings == nil && !change.Enabled {
-		// Both legacy modes now only save intent. Do not drain or cancel work,
-		// and do not supersede a configuration application already in progress.
+	if change.Settings == nil {
+		// 开关状态统一在下次启动装配，进行中的租约和设置更新继续完成。
 		op.Status = "succeeded"
 	} else {
-		m.applyChangeLocked(change, &op)
+		m.applySettingsLocked(change, &op)
 	}
 	op.RestartRequired = m.restartRequiredLocked()
 	pending := &pendingOperation{Operation: op, dirty: true}
@@ -89,7 +88,7 @@ func (m *Manager) Change(ctx context.Context, owner string, change config.Change
 	return op, nil
 }
 
-func (m *Manager) applyChangeLocked(change config.Change, op *Operation) {
+func (m *Manager) applySettingsLocked(change config.Change, op *Operation) {
 	for _, p := range m.desired.Plugins {
 		if p.PluginID != change.PluginID {
 			continue
@@ -103,18 +102,9 @@ func (m *Manager) applyChangeLocked(change config.Change, op *Operation) {
 			// on either level, including a disable on the other level.
 			activePlugin, activeInstance := p, i
 			activePlugin.Enabled, activeInstance.Enabled = r.plugin.Enabled, r.instance.Enabled
-			if change.Settings == nil {
-				if change.InstanceID == "" {
-					activePlugin.Enabled = true
-				} else {
-					activeInstance.Enabled = true
-				}
-			}
+			activePlugin.PermissionsResolved = r.plugin.PermissionsResolved
+			activeInstance = m.activeConfig().PreparedInstance(activePlugin, activeInstance)
 			r.plugin, r.instance = activePlugin, activeInstance
-			if change.Settings == nil && r.state == "ready" {
-				op.Targets[i.InstanceID] = r.generation
-				continue
-			}
 			r.generation++
 			r.reason = nil
 			r.attempted = false

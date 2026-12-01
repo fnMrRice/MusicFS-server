@@ -59,7 +59,7 @@ func TestConfigurationSchema(t *testing.T) {
 		"enabled string":              {strings.Replace(minimalYAML+pluginYAML, "enabled: true", "enabled: 'false'", 1), false},
 		"ncm config":                  {strings.Replace(minimalYAML+pluginYAML, "config: {}", "config: {musicRoots: []}", 1), false},
 		"configured role":             {strings.Replace(minimalYAML+pluginYAML, "instanceId: b1548e96-3081-5c9c-8376-bf290e369d51\n", "instanceId: b1548e96-3081-5c9c-8376-bf290e369d51\n        role: provider\n", 1), false},
-		"missing dependency":          {strings.Replace(minimalYAML+pluginYAML, "ffprobePath: '../tools/ffprobe'", "ffprobePath: ''", 1), false},
+		"pending tool configuration":  {strings.Replace(minimalYAML+pluginYAML, "ffprobePath: '../tools/ffprobe'", "ffprobePath: ''", 1), true},
 		"disabled missing dependency": {strings.ReplaceAll(strings.Replace(minimalYAML+pluginYAML, "ffprobePath: '../tools/ffprobe'", "ffprobePath: ''", 1), "enabled: true", "enabled: false"), true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -124,6 +124,7 @@ func TestLocalPendingConfigurationMatchesLoaderAndSchema(t *testing.T) {
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: './local-worker'
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     enabled: true
     instances:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51

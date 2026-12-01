@@ -3,17 +3,22 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 )
 
-const configOperationColumns = "id,idempotency_key,digest,config_path,previous_revision,next_revision,plugin_id,instance_id,enabled,status"
+const configOperationColumns = "id,idempotency_key,digest,config_path,previous_revision,next_revision,plugin_id,instance_id,enabled,status,affected_plugins"
 
 func readConfigOperation(row rowScanner) (config.Operation, error) {
 	var op config.Operation
+	var affected string
 	err := row.Scan(&op.ID, &op.Key, &op.Digest, &op.ConfigPath, &op.PreviousRevision,
-		&op.NextRevision, &op.PluginID, &op.InstanceID, &op.Enabled, &op.Status)
+		&op.NextRevision, &op.PluginID, &op.InstanceID, &op.Enabled, &op.Status, &affected)
+	if err == nil {
+		err = json.Unmarshal([]byte(affected), &op.AffectedPlugins)
+	}
 	return op, err
 }
 
@@ -26,8 +31,12 @@ func (s *Store) FindConfigOperation(ctx context.Context, path, key string) (conf
 }
 
 func (s *Store) BeginConfigOperation(ctx context.Context, op config.Operation) error {
-	_, err := s.DB.ExecContext(ctx, "INSERT INTO config_operations ("+configOperationColumns+") VALUES(?,?,?,?,?,?,?,?,?,?)",
-		op.ID, op.Key, op.Digest, op.ConfigPath, op.PreviousRevision, op.NextRevision, op.PluginID, op.InstanceID, op.Enabled, op.Status)
+	affected, err := json.Marshal(op.AffectedPlugins)
+	if err != nil {
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, "INSERT INTO config_operations ("+configOperationColumns+") VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+		op.ID, op.Key, op.Digest, op.ConfigPath, op.PreviousRevision, op.NextRevision, op.PluginID, op.InstanceID, op.Enabled, op.Status, string(affected))
 	return err
 }
 

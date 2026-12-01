@@ -4,7 +4,7 @@ package rpcbackend
 
 import (
 	"context"
-	"encoding/json/jsontext"
+	"encoding/json"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
@@ -127,7 +127,7 @@ func (c *Client) Enqueue(a0 context.Context, a1 string, a2 string, a3 pluginprot
 	return r0, r1, err
 }
 
-func (c *Client) EnqueueOperation(a0 context.Context, a1 string, a2 string, a3 string, a4 jsontext.Value) (r0 tasks.Task, err error) {
+func (c *Client) EnqueueOperation(a0 context.Context, a1 string, a2 string, a3 string, a4 json.RawMessage) (r0 tasks.Task, err error) {
 	err = c.Invoke(a0, "EnqueueOperation", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }

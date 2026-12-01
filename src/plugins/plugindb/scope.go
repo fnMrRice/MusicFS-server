@@ -15,3 +15,6 @@ func ValidateScope(plugin, instance string) error {
 	}
 	return nil
 }
+
+// HostKey 标记宿主管理数据，其中可能包含真实目录及授权范围。
+func HostKey(key string) bool { return strings.HasPrefix(key, "host-") }

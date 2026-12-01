@@ -3,12 +3,14 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,13 @@ import (
 
 func writeYAMLConfiguration(t *testing.T, cfg config.Config) string {
 	t.Helper()
+	cfg.Plugins = slices.Clone(cfg.Plugins)
+	for i := range cfg.Plugins {
+		p := &cfg.Plugins[i]
+		if p.PluginID == "musicfs.plugin.source.localfiles" && p.Executable == "" {
+			p.Executable, p.SHA256 = testkit.InstallLocalFilesArtifact(t)
+		}
+	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -35,10 +44,10 @@ func writeYAMLConfiguration(t *testing.T, cfg config.Config) string {
 }
 
 func TestYAMLCLIStartsWithDisabledPlugin(t *testing.T) {
-	server, provider := build(t, "musicfs"), build(t, "musicfs-plugin-local")
+	server := build(t, "musicfs")
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: t.TempDir()}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: false, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}}}}}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: false, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}}}}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, server, "serve", "--config", writeYAMLConfiguration(t, cfg))
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
@@ -102,7 +111,6 @@ func TestYAMLAudioPluginEnableBoundaries(t *testing.T) {
 	if ffmpeg == "" || ffprobe == "" {
 		t.Skip("set MUSICFS_FFMPEG and MUSICFS_FFPROBE for YAML audio runtime validation")
 	}
-	provider, audio := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-audio-ffmpeg")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "lossless.flac"))
 	if err != nil {
 		t.Fatal(err)
@@ -119,8 +127,8 @@ func TestYAMLAudioPluginEnableBoundaries(t *testing.T) {
 			cfg, base := yamlServiceConfig(t)
 			cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 			cfg.Plugins = []config.Plugin{
-				{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
-				{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: test.plugin, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: test.instance, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+				{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+				{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: test.plugin, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: test.instance, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 			}
 			disableLocalLyricsImport(&cfg)
 			startNCMServer(t, cfg, base)
@@ -167,7 +175,6 @@ func yamlServiceConfig(t *testing.T) (config.Config, string) {
 }
 
 func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +190,7 @@ func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
 		roots = append(roots, config.MusicRoot{ID: id, Name: id, Path: "resource://" + id})
 	}
 	const id = "b1548e96-3081-5c9c-8376-bf290e369d51"
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true,
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true,
 		Instances: []config.Instance{{InstanceID: id, Enabled: true, Config: config.InstanceConfig{MusicRoots: roots}}}}}
 	disableLocalLyricsImport(&cfg)
 	// 即使第二个实例被禁用，也违反插件的单实例声明。

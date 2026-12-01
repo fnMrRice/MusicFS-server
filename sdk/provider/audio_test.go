@@ -34,7 +34,7 @@ func (c *audioFixtureClient) OpenAudio(ctx context.Context, id string) (pluginpr
 func startAudioWorker(t *testing.T, ctx context.Context, client *audioFixtureClient) (*pluginproto.Peer, pluginproto.Context) {
 	t.Helper()
 	descriptor := pluginproto.OnlinePolicy(online.Bilibili)
-	descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(online.Bilibili), Name: "Audio fixture", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"provider"}, ID: pluginproto.OnlinePluginID(online.Bilibili), Name: "Audio fixture", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
 	descriptor.Capabilities = []online.Capability{
 		{Name: "stream.resolve", Supported: true, Reason: "Fixture audio"},
 		{Name: "metadata.track", Supported: true, Reason: "Fixture metadata"},

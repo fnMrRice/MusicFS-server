@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/ftp"
@@ -41,6 +42,13 @@ func TestCDPackageReadsFTPAndSMBDirectories(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(disc, "track.bin"), wave, 0600); err != nil {
 		t.Fatal(err)
+	}
+	// 固定已发布目录的时间戳。Windows 可能在首次按路径读取目录时刷新父目录项的时间。
+	stamp := time.Unix(1700000000, 0)
+	for _, directory := range []string{disc, filepath.Dir(disc), filepath.Join(share, "rips")} {
+		if err := os.Chtimes(directory, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
 	}
 	check := func(t *testing.T, reader resource.Plugin, loc resource.Location) {
 		t.Helper()
@@ -115,7 +123,7 @@ func TestCDAlbumImportsGrantedWebDAVDirectory(t *testing.T) {
 	}}}}
 	expectedImportReads := int64(2)
 	if ffmpeg, ffprobe := os.Getenv("MUSICFS_FFMPEG"), os.Getenv("MUSICFS_FFPROBE"); ffmpeg != "" && ffprobe != "" {
-		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: "musicfs.plugin.decoder.ffmpeg", Execution: "builtin", Enabled: true, Instances: []config.Instance{{
+		cfg.Plugins = append(cfg.Plugins, config.Plugin{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{
 			InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe},
 		}}})
 		expectedImportReads++

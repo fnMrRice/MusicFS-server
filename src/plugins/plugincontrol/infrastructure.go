@@ -62,11 +62,12 @@ func (m *Manager) storagePluginLocked() Plugin {
 	id := m.storagePluginID()
 	identity := pluginconfig.Identity(id)
 	if identity == nil {
-		identity = &pluginproto.PluginIdentity{ID: id, Name: "Database (" + backend + ")", LocalizedNames: map[string]string{"zh": "数据库（" + backend + "）"}, Features: []string{"database"}}
+		identity = &pluginproto.PluginIdentity{ID: id, Execution: "native", Desc: "Store the MusicFS library using the registered database driver.", Types: []string{"database"}, Name: "Database (" + backend + ")", LocalizedNames: map[string]string{"zh": "数据库（" + backend + "）"}, Features: []string{"database"}}
+		identity.IdentityOptions = pluginproto.DefaultIdentityOptions(identity.ID, identity.Types)
 		if backend == "plugin" {
 			identity.Name = "External Database"
 			identity.LocalizedNames = map[string]string{"zh": "外部数据库", "zh-Hans": "外部数据库", "zh-Hant": "外部資料庫"}
 		}
 	}
-	return Plugin{PluginID: id, Plugin: identity, Version: m.storageVersion, Required: true, ConfiguredEnabled: true, Storage: status, Instances: []Instance{}}
+	return Plugin{PluginID: id, Plugin: identity, Execution: "native", Version: m.storageVersion, Required: true, ConfiguredEnabled: true, Storage: status, Instances: []Instance{}}
 }

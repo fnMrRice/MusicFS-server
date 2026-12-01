@@ -15,15 +15,13 @@
 sh scripts/release.sh --os linux --output ./build/releases/linux-amd64 --web-root ../web/dist
 ```
 
-Web 先在独立仓库按自己的工具链构建。`--web-root` 可省略；只复制静态制品，拒绝隐藏文件、链接、源码映射和超限文件，不复制 Web 源码或 Git。默认 `bin` 保留 `musicfs` 和 `musicfs-plugins` 两个文件（Windows 带 `.exe`），运行时只启动 `musicfs`，官方内置插件全部在主进程。后一个程序仅是显式外部进程模式的兼容入口，通过 `--plugin <用途>` 选择对应角色。
+Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicfs`（Windows 为 `musicfs.exe`）和本地音乐模块 `musicfs-plugin-local.wasm`。运行时只启动宿主。
 
-需要外部兼容程序时，在 PowerShell 构建或发布命令加 `-SplitPlugins`，Shell 命令加 `--split-plugins`。此时额外输出 `musicfs-plugin-netease`、`musicfs-plugin-qqmusic`、`musicfs-plugin-applemusic`、`musicfs-plugin-bilibili`、`musicfs-plugin-online`、`musicfs-plugin-storage-sqlite`，合计八个程序；默认配置仍使用内置实现，构建文件本身不会启动插件进程。
-
-发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、三个源码模块和实际编译依赖，并在 `components[].args` 中记录角色；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
+发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、三个源码模块和实际编译依赖，并在 `components[].execution` 中记录插件的唯一执行模式；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
 
 安装包不包含 `docs/` 目录，运行、配置和协议文档保留在对应版本的源码仓库中。
 
-三个在线平台由 Server 编译内的独立平台模块装配，每个在线来源实例保持独立的平台账号。普通插件默认 `execution: builtin`，不依赖旧路径是否存在；显式 `execution: process` 才使用统一或独立入口及摘要校验。发现范围和旧配置的 UUID、账号、禁用状态保留规则见[发现与迁移](configuration.md#内置插件程序与自动发现)。
+在线来源按注册的原生实现运行，每个实例保持独立账号。插件发现范围和启停约定见[运行配置](configuration.md#内置插件程序与自动发现)。
 
 SQLite 是必需基础设施，`release.json` 标记 `required: true`；生成配置默认 `storage.backend: sqlite`，在 Server 主进程打开主库与实例状态库，不需要数据库插件程序。数据库初始化失败仍拒绝启动，不提供禁用或旁路开关。只有显式外部配置才校验程序和摘要，旧官方 Worker 配置的迁移及外部身份见[存储插件](../plugins/storage-plugins.md)。
 
@@ -63,7 +61,7 @@ docker build -f deploy/Dockerfile -t musicfs-server:local build/releases/linux-a
 
 Dockerfile 默认基础镜像为 `debian:bookworm-slim`；正式使用前将 `BASE_IMAGE` 固定到审核的镜像摘要，记录 FFmpeg 的实际包版本/配置并运行同样的音频验收。本仓库未拉取或验证该镜像。镜像只复制程序、发布清单和许可证，不复制开发库、音乐、测试目录或凭据；不包含 Web，需要时把单独 Web 制品以只读卷挂载，并设置 `webRoot`。受限用户为 UID/GID 10001，Docker 的 USER/HEALTHCHECK/停止信号语义参考[官方文档](https://docs.docker.com/reference/dockerfile/)。
 
-Linux 发布流程会将包内 `deploy/server.container.example.yaml` 改为 `storage.backend: plugin`，程序为 `/opt/musicfs/bin/musicfs-plugins`，参数为 `['--plugin', 'storage-sqlite']`，摘要取该 Linux 包的实际程序文件；缺少文件时拒绝打包。源码与 Windows 包内的容器示例保留内置 SQLite 兼容，不能替代 Linux 发布配置。这里的生成与摘要测试不代表已经运行 Docker。
+容器也使用配套的宿主与 Wasm，默认以 SQLite 作为存储后端。
 
 把 `deploy/compose.example.yaml` 复制到独立安装目录。创建 `configuration/server.yaml`（取自容器 YAML 示例）、`music` 和 `tls` 目录；配置目录须允许 10001 写入，私钥只授予服务用户读取。`musicfs.env` 在该安装目录创建，只包含自己的 `MUSICFS_ACCESS_TOKEN`，不要加入 Git。TLS 证书须匹配浏览器使用的名字；示例健康检查使用 `localhost`，其证书也须包含该名称，CA 放 `tls/ca.pem`。端口仅发布到宿主 loopback。
 

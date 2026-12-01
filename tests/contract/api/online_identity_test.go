@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlinehost"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
@@ -32,15 +31,15 @@ func TestOnlineHTTPRelaysWorkerOwnedPluginIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	worker, err := pluginhost.StartOnline(context.Background(), pluginhost.OnlineConfig{Executable: path, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), StateDir: t.TempDir(), Platform: online.Netease, UserID: "admin", InstanceID: "ba8e4265-7617-542b-8ac7-fa5fbdff5c2e"})
+	worker, err := pluginhost.StartOnline(context.Background(), pluginhost.OnlineConfig{Unsandboxed: testkit.OnlineFixtureApproval(t, testkit.IdentityFixturePlatform, fmt.Sprintf("%x", sha256.Sum256(body))), ApprovedWorker: body, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), StateDir: t.TempDir(), Platform: testkit.IdentityFixturePlatform, UserID: "admin", InstanceID: "ba8e4265-7617-542b-8ac7-fa5fbdff5c2e"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = worker.Close() })
 	server, _, _ := libraryHTTP(t)
 	cookie := login(t, server)
-	r := onlinehost.Runtime{Owner: "admin", InstanceID: "ba8e4265-7617-542b-8ac7-fa5fbdff5c2e", Name: "Operator instance label", Platform: online.Netease, ConfigRevision: "r1", Enabled: true, Provider: worker}
-	service, err := onlinehost.New([]onlinehost.Runtime{r, {Owner: "admin", InstanceID: "5c49ff37-ff10-5500-837a-93479e4d7528", Platform: online.Netease, ConfigRevision: "r1"}})
+	r := onlinehost.Runtime{Owner: "admin", InstanceID: "ba8e4265-7617-542b-8ac7-fa5fbdff5c2e", Name: "Operator instance label", Platform: testkit.IdentityFixturePlatform, ConfigRevision: "r1", Enabled: true, Provider: worker}
+	service, err := onlinehost.New([]onlinehost.Runtime{r, {Owner: "admin", InstanceID: "5c49ff37-ff10-5500-837a-93479e4d7528", Platform: testkit.IdentityFixturePlatform, ConfigRevision: "r1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +73,7 @@ func TestOnlineHTTPRelaysWorkerOwnedPluginIdentity(t *testing.T) {
 			}
 			found = true
 			plugin := item.Plugin
-			if plugin == nil || plugin.ID != "musicfs.plugin.source.netease" || plugin.Name != "Fixture Music" || plugin.LocalizedNames["zh-Hans"] != "测试音乐" || plugin.LocalizedNames["fr"] != "Musique de test" || len(plugin.Features) != 1 || plugin.Features[0] != "music-source" || item.Name != plugin.Name {
+			if plugin == nil || plugin.ID != "musicfs.plugin.source.identity-fixture" || plugin.Name != "Fixture Music" || plugin.LocalizedNames["zh-Hans"] != "测试音乐" || plugin.LocalizedNames["fr"] != "Musique de test" || len(plugin.Features) != 1 || plugin.Features[0] != "music-source" || item.Name != plugin.Name {
 				t.Fatal("worker metadata was not preserved", item)
 			}
 		}

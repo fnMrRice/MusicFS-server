@@ -17,7 +17,7 @@ func TestBuiltinLoginOptionsRemainPluginOwnedAndOwnerScoped(t *testing.T) {
 		configured       bool
 	}{{online.Netease, "qr", true}, {online.AppleMusic, "musicKit", true}, {online.Bilibili, "none", false}} {
 		t.Run(tc.platform, func(t *testing.T) {
-			cfg := pluginhost.OnlineConfig{Builtin: true, StateDir: t.TempDir(), Platform: tc.platform, UserID: "owner", InstanceID: "a82dbe7f-4bf7-5101-9317-70c7890b19d7", Timeout: 3 * time.Second}
+			cfg := pluginhost.OnlineConfig{StateDir: t.TempDir(), Platform: tc.platform, UserID: "owner", InstanceID: "a82dbe7f-4bf7-5101-9317-70c7890b19d7", Timeout: 3 * time.Second}
 			worker := onlineStart(t, cfg)
 			host, err := onlinehost.New([]onlinehost.Runtime{{Owner: cfg.UserID, InstanceID: cfg.InstanceID, Platform: tc.platform, ConfigRevision: "1", Enabled: true, Provider: worker}})
 			if err != nil {

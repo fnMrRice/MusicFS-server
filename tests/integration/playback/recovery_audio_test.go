@@ -36,7 +36,7 @@ func recoveryAudioProcessor(t *testing.T) (*audioffmpeg.Processor, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := audioffmpeg.NewProcessor(context.Background(), audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(body)), WorkDir: t.TempDir(), MaxConcurrent: 1})
+	p, err := audioffmpeg.NewProcessor(context.Background(), audioffmpeg.Config{FFmpegPath: ffmpeg, FFprobePath: ffprobe, WorkerPath: worker, ApprovedWorker: body, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(body)), WorkDir: t.TempDir(), MaxConcurrent: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

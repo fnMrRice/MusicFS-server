@@ -2,6 +2,8 @@ package pluginhost_test
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -27,7 +29,16 @@ func TestDatabaseRPCScopeAndProtectedConfiguration(t *testing.T) {
 	if v, err := call(b, "get:preferences"); err != nil || v.SizeBytes != 0 {
 		t.Fatal("RPC crossed instance boundary", err)
 	}
-	if _, err := call(a, "compareAndSet:host-configuration"); err == nil {
-		t.Fatal("RPC bypassed directory permission and lifecycle validation")
+	readonly := pluginservices.ReadOnly{PluginID: cfg.PluginID, InstanceID: cfg.InstanceID, DatabasePath: cfg.DatabasePath}
+	for _, key := range []string{"host-configuration", "host-default-read-directories"} {
+		for _, op := range []string{"get:", "compareAndSet:"} {
+			if _, err := call(a, op+key); pluginproto.ErrorCode(err) != "ACCESS_DENIED" {
+				t.Fatal("Directory RPC accessed protected database key", key, op, err)
+			}
+		}
+		query, _ := json.Marshal(map[string]string{"key": key})
+		if _, err := readonly.Handle(t.Context(), "host.database.get", query); pluginproto.ErrorCode(err) != "ACCESS_DENIED" {
+			t.Fatal("Readonly RPC accessed protected database key", key, err)
+		}
 	}
 }

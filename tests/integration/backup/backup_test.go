@@ -89,6 +89,18 @@ func installation(t *testing.T) (*config.Document, string, string) {
 
 func TestOfflineBackupRestorePreservesManualFilesAndDropsPlaybackReceipts(t *testing.T) {
 	doc, trackID, objectID := installation(t)
+	optionDir := filepath.Join(doc.Config.DataRoot, "plugin-config")
+	if err := os.MkdirAll(optionDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const filename = "musicfs.plugin.decoder.ffmpeg.yaml"
+	const contents = "revision: 1\npreference:\n  decodeOutput: pcm_f32le\nconfiguration: {}\n"
+	if err := os.WriteFile(filepath.Join(optionDir, filename), []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(optionDir, "unreviewed.plugin.yaml"), []byte("excluded"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	result, err := backup.Create(ctx, doc, t.TempDir())
 	if err != nil {
@@ -147,6 +159,12 @@ func TestOfflineBackupRestorePreservesManualFilesAndDropsPlaybackReceipts(t *tes
 		t.Fatal(err)
 	}
 	stream.Close()
+	if raw, err := os.ReadFile(filepath.Join(loaded.DataRoot, "plugin-config", filename)); err != nil || string(raw) != contents {
+		t.Fatal("plugin settings were not restored", err)
+	}
+	if _, err := os.Stat(filepath.Join(result.Directory, "state", "plugin-config", "unreviewed.plugin.yaml")); !os.IsNotExist(err) {
+		t.Fatal("unreviewed plugin settings in backup", err)
+	}
 	state, err := os.ReadFile(filepath.Join(loaded.DataRoot, "providers", "local", "identity.json"))
 	if err != nil || string(state) != "{\"stable\":\"identity\"}" {
 		t.Fatal("provider state lost", err)

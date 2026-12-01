@@ -138,6 +138,7 @@ resourceLocations: [{id: music, protocol: file, root: ` + strconv.Quote(private)
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: './private-provider-worker'
+    sha256: '0000000000000000000000000000000000000000000000000000000000000000'
     enabled: false
     instances:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
@@ -149,7 +150,6 @@ plugins:
               name: Music
               path: 'resource://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
-    executable: './private-audio-worker'
     enabled: false
     instances:
       - instanceId: 7edbaa88-7094-5657-ac43-37c118ef4f77
@@ -159,7 +159,6 @@ plugins:
           ffmpegPath: './private-ffmpeg'
           ffprobePath: './private-ffprobe'
   - pluginId: musicfs.plugin.decoder.ncm
-    executable: './private-ncm-worker'
     enabled: false
     instances:
       - instanceId: d1971de9-e153-57c6-ac53-82dfb631da0b

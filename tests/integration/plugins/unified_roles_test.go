@@ -2,6 +2,9 @@ package plugins_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
@@ -10,18 +13,21 @@ import (
 )
 
 func TestUnifiedDatabaseAndOnlineProcessesRemainIndependent(t *testing.T) {
-	path := onlineBinary(t, "./src/app/musicfs-plugins", "unified plugins")
-	cfg := onlineConfig(t, path, online.Netease)
+	path := onlineBinary(t, "./tests/testapps/unified-worker", "unified plugins")
+	cfg := onlineConfig(t, "", online.Netease)
+	binary, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	store, err := storage.Open(ctx, "plugin", storage.Options{
-		DataRoot: t.TempDir(), Executable: path, SHA256: cfg.SHA256,
+		DataRoot: t.TempDir(), Executable: path, SHA256: fmt.Sprintf("%x", sha256.Sum256(binary)),
 		Args: []string{"--plugin", "storage-sqlite"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	cfg.Args = []string{"--plugin", online.Netease}
 	source := onlineStart(t, cfg)
 	if err = source.Close(); err != nil {
 		t.Fatal(err)

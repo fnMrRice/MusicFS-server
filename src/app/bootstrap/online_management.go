@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"time"
@@ -24,14 +25,15 @@ import (
 type managedOnline struct {
 	mu              sync.Mutex
 	run             context.Context
-	dataRoot        string
+	config          config.Config
 	host            *onlinehost.Service
 	recommendations *recommendations.Service
 	runtime         onlinehost.Runtime
 	worker          *pluginhost.OnlineWorker
+	transport       http.RoundTripper
 }
 
-func registerOnlineManagement(ctx context.Context, c config.Config, manager *plugincontrol.Manager, host *onlinehost.Service, runtimes []onlinehost.Runtime, recs *recommendations.Service) (func(), error) {
+func registerOnlineManagement(ctx context.Context, c config.Config, manager *plugincontrol.Manager, host *onlinehost.Service, runtimes []onlinehost.Runtime, recs *recommendations.Service, transport http.RoundTripper) (func(), error) {
 	states := []*managedOnline{}
 	closeAll := func() {
 		for _, s := range states {
@@ -47,7 +49,7 @@ func registerOnlineManagement(ctx context.Context, c config.Config, manager *plu
 			return closeAll, err
 		}
 		worker, _ := r.Provider.(*pluginhost.OnlineWorker)
-		s := &managedOnline{run: ctx, dataRoot: c.DataRoot, host: host, recommendations: recs, runtime: r, worker: worker}
+		s := &managedOnline{transport: transport, run: ctx, config: c, host: host, recommendations: recs, runtime: r, worker: worker}
 		states = append(states, s)
 		if err := s.updateRecommendations(); err != nil {
 			return closeAll, err
@@ -148,11 +150,11 @@ func (s *managedOnline) start(ctx context.Context, p config.Plugin, i config.Ins
 	owner := domain.LibraryScope
 	binding, _ := json.Marshal(struct{ Plugin, Instance, Owner, Binary, Schema string }{p.PluginID, i.InstanceID, owner, hash, pluginproto.OnlineRevision})
 	r := onlinehost.Runtime{Owner: owner, InstanceID: i.InstanceID, Name: name, Platform: config.OnlinePlatform(p.PluginID), ConfigRevision: fmt.Sprintf("%x", sha256.Sum256(binding)), Enabled: true, Gate: s.runtime.Gate}
-	stateDir, err := instanceid.StateDirectory(filepath.Join(s.dataRoot, "online"), i.InstanceID)
+	stateDir, err := instanceid.StateDirectory(filepath.Join(s.config.DataRoot, "online"), i.InstanceID)
 	if err != nil {
 		return err
 	}
-	w, err := pluginhost.StartOnline(s.run, pluginhost.OnlineConfig{Builtin: p.InProcess(), Executable: p.Executable, Args: p.Args, SHA256: hash, StateDir: stateDir, Platform: r.Platform, UserID: r.Owner, InstanceID: r.InstanceID})
+	w, err := startOnlinePlugin(s.run, p, pluginhost.OnlineConfig{HTTPFilesDisabled: !s.config.ResourcePluginEnabled("musicfs.resource.http"), Transport: s.transport, HostServices: pluginReads(s.config, p, i), StateDir: stateDir, Platform: r.Platform, UserID: r.Owner, InstanceID: r.InstanceID})
 	if err != nil {
 		return err
 	}

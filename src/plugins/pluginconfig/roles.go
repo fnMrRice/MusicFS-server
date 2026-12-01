@@ -1,6 +1,10 @@
 package pluginconfig
 
-import "github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+import (
+	"bytes"
+	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+)
 
 func Role(pluginID string) string {
 	d, _ := Lookup(pluginID)
@@ -36,6 +40,14 @@ func ValidateManifest(manifest pluginproto.Manifest, role string) error {
 	d, ok := Lookup(manifest.PluginID)
 	if !ok || d.Role != role || manifest.SupportsMultipleInstances != d.SupportsMultipleInstances || manifest.SourceType != d.SourceType {
 		return pluginproto.Failure("PROTOCOL_MISMATCH", "Plugin instance support does not match its declaration")
+	}
+	declared, err := json.Marshal(d.Identity)
+	if err != nil {
+		return err
+	}
+	actual, err := json.Marshal(manifest.Plugin)
+	if err != nil || !bytes.Equal(declared, actual) {
+		return pluginproto.Failure("PROTOCOL_MISMATCH", "Worker identity does not match its trusted declaration")
 	}
 	return nil
 }

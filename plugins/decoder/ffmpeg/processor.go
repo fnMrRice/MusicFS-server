@@ -6,11 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"io"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -29,6 +29,8 @@ import (
 )
 
 type Config struct {
+	HostServices                                               pluginproto.Handler
+	ApprovedWorker                                             []byte
 	Builtin                                                    bool
 	InstanceID                                                 string
 	WorkerArgs                                                 []string
@@ -238,10 +240,14 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 	var peer *pluginproto.Peer
 	if p.config.Builtin {
 		local := inprocess.Start(ctx, RunWorker)
-		peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, local.Output, local.Input, p.config.HostServices)
 		defer func() { peer.Close(); local.Close(); <-local.Done }()
 	} else {
-		cmd := exec.CommandContext(ctx, p.config.WorkerPath, p.config.WorkerArgs...)
+		cmd, releaseImage, err := p.workerCommand(ctx)
+		if err != nil {
+			return err
+		}
+		defer releaseImage()
 		configureProcess(cmd)
 		cmd.Dir = p.config.WorkDir
 		stderr := logging.PluginStderr("musicfs.plugin.decoder.ffmpeg", p.config.InstanceID)
@@ -277,7 +283,7 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 			return fmt.Errorf("UNSUPPORTED: process cleanup containment unavailable")
 		}
 		defer cleanupTree()
-		peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, stdout, stdin, p.config.HostServices)
 		done := make(chan struct{})
 		go func() { cmd.Wait(); stderr.Close(); peer.Close(); close(done) }()
 		defer func() {
@@ -311,6 +317,9 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 			return fmt.Errorf("PROTOCOL_MISMATCH: audio worker does not support builtin DSP")
 		}
 	}
+	if err = pluginservices.Activate(startup, peer, ready.Manifest.Plugin, p.config.HostServices); err != nil {
+		return err
+	}
 	version := ready.Manifest.PluginVersion
 	p.runtime().version.Store(&version)
 	if err = operation(peer, base+"/input", base+"/output"); err != nil {
@@ -327,6 +336,10 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 func workerHash(cfg Config) (string, error) {
 	if cfg.Builtin {
 		hash := sha256.Sum256([]byte("musicfs.plugin.decoder.ffmpeg:builtin:" + audioPluginVersion))
+		return hex.EncodeToString(hash[:]), nil
+	}
+	if len(cfg.ApprovedWorker) != 0 {
+		hash := sha256.Sum256(cfg.ApprovedWorker)
 		return hex.EncodeToString(hash[:]), nil
 	}
 	return executableHash(cfg.WorkerPath)

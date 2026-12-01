@@ -69,7 +69,6 @@ func waitScanOptions(t *testing.T, c *client, id string) jobs.Job {
 }
 
 func TestYAMLPluginImportOptionsHTTPAndScopedLibrary(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -87,12 +86,13 @@ func TestYAMLPluginImportOptionsHTTPAndScopedLibrary(t *testing.T) {
 	disabled := false
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "one", Protocol: "file", Root: first}, {ID: "two", Protocol: "file", Root: second}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Safe display name", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{Recursive: &disabled, ImportLyrics: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "第一目录", Path: "resource://one"}, {ID: "two", Name: "第二目录", Path: "resource://two"}}}}}}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Safe display name", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{Recursive: &disabled, ImportLyrics: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "第一目录", Path: "resource://one"}, {ID: "two", Name: "第二目录", Path: "resource://two"}}}}}}}
+	cfg.Plugins[0].Executable, cfg.Plugins[0].SHA256 = testkit.InstallLocalFilesArtifact(t)
 	startNCMServer(t, cfg, base)
 	c := login(t, base, cfg.AccessToken)
 	request := providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51")
 	_, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
-	for _, secret := range []string{first, second, provider, cfg.AccessToken, "rootIdentity", "configRevision", "stateDir"} {
+	for _, secret := range []string{first, second, cfg.Plugins[0].Executable, cfg.AccessToken, "rootIdentity", "configRevision", "stateDir"} {
 		encoded, _ := json.Marshal(secret)
 		if strings.Contains(string(raw), string(encoded[1:len(encoded)-1])) {
 			t.Fatal("provider descriptor exposed private detail")

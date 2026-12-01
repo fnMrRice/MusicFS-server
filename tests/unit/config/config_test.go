@@ -21,7 +21,7 @@ plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: '../workers/local files'
     enabled: true
-    execution: process
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     instances:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
         enabled: true
@@ -32,9 +32,7 @@ plugins:
               name: 中文音乐
               path: 'resource://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
-    executable: '../workers/audio'
     enabled: true
-    execution: process
     instances:
       - instanceId: 7edbaa88-7094-5657-ac43-37c118ef4f77
         enabled: true
@@ -42,9 +40,7 @@ plugins:
           ffmpegPath: '../tools/ffmpeg'
           ffprobePath: '../tools/ffprobe'
   - pluginId: musicfs.plugin.decoder.ncm
-    executable: '../workers/ncm'
     enabled: true
-    execution: process
     instances:
       - instanceId: d1971de9-e153-57c6-ac53-82dfb631da0b
         enabled: true
@@ -53,7 +49,18 @@ plugins:
 
 func parse(t *testing.T, raw string) (*config.Document, error) {
 	t.Helper()
-	return config.ParseDocument([]byte(raw), filepath.Join(t.TempDir(), "配置.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	root := t.TempDir()
+	for _, dir := range []string{"config", "中文 音乐", "workers", "tools"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"workers/local files", "tools/ffmpeg", "tools/ffprobe"} {
+		if err := os.WriteFile(filepath.Join(root, file), []byte("configuration readiness fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return config.ParseDocument([]byte(raw), filepath.Join(root, "config", "配置.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 }
 
 func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
@@ -124,7 +131,6 @@ func TestDisabledPluginsAndSingleLocalInstance(t *testing.T) {
       - instanceId: first
         config: {}
   - pluginId: musicfs.plugin.decoder.ffmpeg
-    executable: missing-worker
     instances:
       - instanceId: audio-one
         enabled: true
@@ -179,10 +185,17 @@ func TestConfigSemanticBoundaries(t *testing.T) {
 		"duplicate instances": func(c *config.Config) { c.Plugins[1].Instances[0].InstanceID = c.Plugins[0].Instances[0].InstanceID },
 		"checksum":            func(c *config.Config) { c.Plugins[0].SHA256 = "not-a-checksum" },
 		"missing executable":  func(c *config.Config) { c.Plugins[0].Executable = "" },
-		"missing roots":       func(c *config.Config) { c.Plugins[0].Instances[0].Config.MusicRoots = nil },
-		"missing tools":       func(c *config.Config) { c.Plugins[1].Instances[0].Config.FFprobePath = "" },
+		"missing roots": func(c *config.Config) {
+			c.Plugins[0].Instances[0].PendingConfiguration = false
+			c.Plugins[0].Instances[0].Config.MusicRoots = nil
+		},
+		"missing tools": func(c *config.Config) {
+			c.Plugins[1].Instances[0].PendingConfiguration = false
+			c.Plugins[1].Instances[0].Config.FFprobePath = ""
+		},
 		"cross-role settings": func(c *config.Config) { c.Plugins[2].Instances[0].Config.FFmpegPath = "tool" },
 		"multiple active audio": func(c *config.Config) {
+			c.Plugins[1].Instances[0].PendingConfiguration = false
 			extra := c.Plugins[1].Instances[0]
 			extra.InstanceID = instanceid.Canonical("audio-extra")
 			c.Plugins[1].Instances = append(c.Plugins[1].Instances, extra)
@@ -206,12 +219,12 @@ func TestConfigSemanticBoundaries(t *testing.T) {
 
 func TestChecksumNormalizationPreservesDocument(t *testing.T) {
 	hash := strings.Repeat("A1", 32)
-	raw := strings.Replace(minimalYAML+pluginYAML, "    executable: '../workers/ncm'", "    executable: '../workers/ncm'\n    sha256: "+hash, 1)
+	raw := strings.Replace(minimalYAML+pluginYAML, strings.Repeat("a", 64), hash, 1)
 	doc, err := parse(t, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc.Config.Plugins[2].SHA256 != strings.ToLower(hash) || !bytes.Contains(doc.Raw, []byte(hash)) {
+	if doc.Config.Plugins[0].SHA256 != strings.ToLower(hash) || !bytes.Contains(doc.Raw, []byte(hash)) {
 		t.Fatal("checksum was not normalized without changing source")
 	}
 }

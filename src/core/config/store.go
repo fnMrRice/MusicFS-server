@@ -21,6 +21,7 @@ type Journal interface {
 }
 
 type Operation struct {
+	AffectedPlugins                []string
 	ID, Key, Digest, ConfigPath    string
 	PreviousRevision, NextRevision string
 	PluginID, InstanceID, Status   string
@@ -116,6 +117,7 @@ func (s *Store) Current() Config {
 
 func cloneConfig(c Config) Config {
 	c.ResourceLocations = slices.Clone(c.ResourceLocations)
+	c.DisabledResourcePlugins = slices.Clone(c.DisabledResourcePlugins)
 	c.Logging.Plugins = maps.Clone(c.Logging.Plugins)
 	c.Storage.Options = maps.Clone(c.Storage.Options)
 	c.Storage.Args = slices.Clone(c.Storage.Args)
@@ -130,10 +132,17 @@ func cloneConfig(c Config) Config {
 	c.AllowedOrigins = append([]string(nil), c.AllowedOrigins...)
 	c.Plugins = append([]Plugin(nil), c.Plugins...)
 	for i := range c.Plugins {
+		clonePluginAuthority(&c.Plugins[i])
+		if permissions := c.Plugins[i].PermissionsResolved; permissions != nil {
+			cloned := permissions.Clone()
+			c.Plugins[i].PermissionsResolved = &cloned
+		}
 		c.Plugins[i].Args = append([]string(nil), c.Plugins[i].Args...)
 		c.Plugins[i].Instances = append([]Instance(nil), c.Plugins[i].Instances...)
 		for j := range c.Plugins[i].Instances {
 			instance := &c.Plugins[i].Instances[j]
+			instance.FileAccess.ReadRoots = slices.Clone(instance.FileAccess.ReadRoots)
+			instance.FileAccess.WriteRoots = slices.Clone(instance.FileAccess.WriteRoots)
 			*instance = c.BindDirectoryInstance(c.Plugins[i].PluginID, *instance)
 			if instance.Permissions != nil {
 				instance.Permissions = &Permissions{ReadDirectories: append([]string{}, instance.Permissions.ReadDirectories...)}

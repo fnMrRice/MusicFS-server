@@ -40,7 +40,7 @@ func TestOnlineDescriptorRejectsInvalidIdentityAndPreservesCapabilityPolicy(t *t
 		"long feature": func(d *pluginproto.OnlineDescriptor) {
 			d.Plugin.Features = []string{"music-source", strings.Repeat("a", 65)}
 		},
-		"invalid locale":    func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["zh_CN"] = "名称" },
+		"invalid locale":    func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["zh//CN"] = "名称" },
 		"invalid language":  func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["invalidlanguage"] = "Name" },
 		"empty translation": func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["fr"] = "" },
 		"duplicate locale":  func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["ZH"] = "名称" },

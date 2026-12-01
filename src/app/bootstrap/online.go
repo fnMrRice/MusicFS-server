@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
@@ -17,7 +18,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 )
 
-func configureOnline(ctx context.Context, c config.Config, log *slog.Logger, origins onlinehost.PlaylistOriginReader) (*onlinehost.Service, []onlinehost.Runtime, func(), error) {
+func configureOnline(ctx context.Context, c config.Config, log *slog.Logger, origins onlinehost.PlaylistOriginReader, transport http.RoundTripper) (*onlinehost.Service, []onlinehost.Runtime, func(), error) {
 	runtimes := []onlinehost.Runtime{}
 	workers := []*pluginhost.OnlineWorker{}
 	closeAll := func() {
@@ -47,7 +48,7 @@ func configureOnline(ctx context.Context, c config.Config, log *slog.Logger, ori
 				stateDir, err := instanceid.StateDirectory(filepath.Join(c.DataRoot, "online"), instance.InstanceID)
 				var worker *pluginhost.OnlineWorker
 				if err == nil {
-					worker, err = pluginhost.StartOnline(ctx, pluginhost.OnlineConfig{Builtin: plugin.InProcess(), Executable: plugin.Executable, Args: plugin.Args, SHA256: hash, StateDir: stateDir, Platform: platform, UserID: owner, InstanceID: instance.InstanceID})
+					worker, err = startOnlinePlugin(ctx, plugin, pluginhost.OnlineConfig{HTTPFilesDisabled: !c.ResourcePluginEnabled("musicfs.resource.http"), Transport: transport, HostServices: pluginReads(c, plugin, instance), StateDir: stateDir, Platform: platform, UserID: owner, InstanceID: instance.InstanceID})
 				}
 				if err != nil {
 					log.Warn("online plugin instance unavailable", "pluginId", plugin.PluginID, "instanceId", instance.InstanceID, "errorCode", pluginproto.ErrorCode(err))
@@ -65,4 +66,17 @@ func configureOnline(ctx context.Context, c config.Config, log *slog.Logger, ori
 		return nil, nil, nil, err
 	}
 	return service, runtimes, closeAll, nil
+}
+
+// 在线插件也只装配已审核的实现，外部原生制品复用相同的部署审批和摘要验证。
+func startOnlinePlugin(ctx context.Context, p config.Plugin, cfg pluginhost.OnlineConfig) (*pluginhost.OnlineWorker, error) {
+	cfg.Unsandboxed, cfg.Args, cfg.SHA256 = p.Unsandboxed, p.Args, p.SHA256
+	if p.Executable != "" {
+		artifact, err := p.LoadArtifact()
+		if err != nil {
+			return nil, err
+		}
+		cfg.ApprovedWorker = artifact
+	}
+	return pluginhost.StartOnline(ctx, cfg)
 }

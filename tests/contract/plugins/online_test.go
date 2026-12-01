@@ -150,7 +150,7 @@ func TestOnlineWireRequiresPluginOwnedDisplayMetadata(t *testing.T) {
 	for _, mutate := range []func(map[string]any){
 		func(v map[string]any) { delete(v, "plugin") },
 		func(v map[string]any) { v["plugin"] = nil },
-		func(v map[string]any) { delete(v["plugin"].(map[string]any), "localizedNames") },
+		func(v map[string]any) { delete(v["plugin"].(map[string]any)["name"].(map[string]any), "common") },
 		func(v map[string]any) { delete(v["plugin"].(map[string]any), "features") },
 		func(v map[string]any) { v["plugin"].(map[string]any)["name"] = "" },
 		func(v map[string]any) {

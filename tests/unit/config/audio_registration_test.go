@@ -15,7 +15,7 @@ func TestAudioRolesAllowReplacementAndRejectAmbiguousActiveInstances(t *testing.
 	}{
 		{"test.decoder.first", false}, {"test.decoder.second", false}, {"test.processor.first", true}, {"test.processor.second", true},
 	} {
-		if err := pluginconfig.Register(pluginconfig.Declaration{ID: item.id, Role: "audio", Version: "1.0.0", AudioProcessing: item.processing, Identity: &pluginproto.PluginIdentity{ID: item.id, Name: item.id, LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}}); err != nil {
+		if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: item.id, Role: "audio", Version: "1.0.0", AudioProcessing: item.processing, Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio implementation.", Types: []string{"audio"}, ID: item.id, Name: item.id, LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -23,14 +23,12 @@ func TestAudioRolesAllowReplacementAndRejectAmbiguousActiveInstances(t *testing.
 		raw := minimalYAML + `plugins:
   - pluginId: test.` + role + `.first
     enabled: true
-    execution: builtin
     instances:
       - instanceId: 074883fb-66af-40ac-9a02-feb45df6af4f
         enabled: true
         config: {}
   - pluginId: test.` + role + `.second
     enabled: false
-    execution: builtin
     instances:
       - instanceId: 1b2c03f9-7d7b-4933-9759-b3c68c3b1f0d
         enabled: true

@@ -29,8 +29,8 @@ func (p *registeredProcessor) SetGate(g *plugincontrol.Gate) { p.gate = g }
 
 func TestRegisteredAudioFactoryOwnsRuntimeAndGate(t *testing.T) {
 	const id = "test.bootstrap.audio"
-	identity := &pluginproto.PluginIdentity{ID: id, Name: "Independent audio", LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}
-	if err := pluginconfig.Register(pluginconfig.Declaration{ID: id, Role: "audio", Version: "3.2.1", Identity: identity, AudioProcessing: true}); err != nil {
+	identity := &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio processor.", Types: []string{"audio"}, ID: id, Name: "Independent audio", LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}
+	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Role: "audio", Version: "3.2.1", Identity: identity, AudioProcessing: true}); err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int64

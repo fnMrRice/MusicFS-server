@@ -125,8 +125,8 @@ func (c Config) validatePlugins(writable []string) error {
 				return errors.New("at most 16 online instances are supported")
 			}
 		}
-		if plugin.Execution != "" && plugin.Execution != "builtin" && plugin.Execution != "process" {
-			return errors.New("plugin execution must be builtin or process")
+		if err := plugin.validateExecution(); err != nil {
+			return err
 		}
 		if plugin.SHA256 != "" {
 			hash, err := hex.DecodeString(plugin.SHA256)
@@ -146,6 +146,9 @@ func (c Config) validatePlugins(writable []string) error {
 			}
 		}
 		for _, instance := range plugin.Instances {
+			if !instance.FileAccess.valid() {
+				return errors.New("invalid instance file access roots")
+			}
 			if instance.Permissions != nil {
 				if !pluginconfig.SupportsDirectories(plugin.PluginID) || len(instance.Permissions.ReadDirectories) > 256 {
 					return errors.New("invalid filesystem permissions")
@@ -186,7 +189,7 @@ func (c Config) validatePlugins(writable []string) error {
 					return errors.New("at most 8 enabled watch instances are supported")
 				}
 			}
-			if plugin.Enabled && instance.Enabled && !plugin.InProcess() && plugin.Executable == "" {
+			if enabled && !plugin.InProcess() && plugin.Executable == "" {
 				return errors.New("enabled plugin instance requires an executable path")
 			}
 			if err := validateSettings(plugin.PluginID, instance.Config, enabled, writable); err != nil {

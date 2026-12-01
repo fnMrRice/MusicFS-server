@@ -36,14 +36,12 @@ storage:
 webRoot: ''
 plugins:
   - pluginId: 'musicfs.plugin.source.localfiles'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: 'b1548e96-3081-5c9c-8376-bf290e369d51'
         enabled: true
         config: {}
   - pluginId: 'musicfs.plugin.content.cd_album'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
@@ -52,7 +50,6 @@ plugins:
         # permissions: {readDirectories: ['resource://library/rips']}
         config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: '16b003e5-1bab-52bb-be10-0e83ec1c40ea'
@@ -61,42 +58,36 @@ plugins:
           ffmpegPath: ''
           ffprobePath: ''
   - pluginId: 'musicfs.plugin.decoder.ncm'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: '96412f52-9ff4-5a82-9eaa-7644a5837cda'
         enabled: true
         config: {}
   - pluginId: 'musicfs.scraper.local'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: 'd248bf34-1780-59d3-a557-9cf5d889e977'
         enabled: true
         config: {}
   - pluginId: 'musicfs.plugin.source.netease'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: 'a5e47aac-f949-5e45-9709-f28a0d8443df'
         enabled: true
         config: {}
   - pluginId: 'musicfs.plugin.source.qqmusic'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: 'fc2264bd-13bc-5dc6-be83-6c4428cf4d40'
         enabled: true
         config: {}
   - pluginId: 'musicfs.plugin.source.applemusic'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: '701b805f-494f-5509-897f-17c934b1a8ed'
         enabled: true
         config: {}
   - pluginId: 'musicfs.plugin.source.bilibili'
-    execution: builtin
     enabled: true
     instances:
       - instanceId: '1e17e31f-4b87-54d9-9bef-d25f86a34277'

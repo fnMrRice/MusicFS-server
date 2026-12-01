@@ -13,6 +13,9 @@ var declarations []byte
 // 构建工具以 -ldflags 注入当前提交与工作树对应的插件版本。
 var buildVersions string
 
+// LocalFilesWasmSHA256 由发行构建在编译宿主时写入，与同目录的本地音乐 Wasm 文件绑定。
+var LocalFilesWasmSHA256 string
+
 var releases = loadVersions()
 
 func loadVersions() map[string]string {

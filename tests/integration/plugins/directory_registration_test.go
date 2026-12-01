@@ -24,11 +24,12 @@ func TestRegisteredDirectoryProviderUsesHostConfigurationAndPackageAccess(t *tes
 	ctx := context.Background()
 	const id = "test.source.directory"
 	const instance = "b1548e96-3081-5c9c-8376-bf290e369d51"
-	identity := &pluginproto.PluginIdentity{ID: id, Name: "Test directory", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	types := []string{"provider", "directory-source"}
+	identity := &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DefaultIdentityOptions(id, types), ID: id, Desc: "Test directory provider.", Types: types, Execution: "native", Name: "Test directory", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
 	declaration := pluginconfig.LocalFiles()
 	declaration.SchemaRevision = "test-directory-v1"
 	declaration.ImportDefaults.MaxDepth = 2
-	err := pluginconfig.Register(pluginconfig.Declaration{ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: func() *pluginproto.Configuration { return declaration }})
+	err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: func() *pluginproto.Configuration { return declaration }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestRegisteredDirectoryProviderUsesHostConfigurationAndPackageAccess(t *tes
 	if err := os.Mkdir(filepath.Join(root, "album"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{PluginID: id, Builtin: true, InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := pluginhost.Start(ctx, pluginhost.Config{PluginID: id, InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

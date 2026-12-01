@@ -1,10 +1,10 @@
 # 持久化后端插件
 
-提供受信任后端接口、内置 SQLite、内置 PostgreSQL 及独立 SQLite Worker。MySQL、远程对象存储和跨语言存储 SDK 尚未实现。外部存储属于拥有全部核心数据访问能力的基础设施插件，不使用普通 Provider 的角色或权限。
+Server 提供受信任后端接口，SQLite 和 PostgreSQL 驱动均固定为 `native`，负责主库与插件实例私有状态。
 
 **数据库是必需的基础设施，不能被禁用。** `storage` 没有 `enabled` 开关；`enabled: false` 属于非法配置。管理插件列表展示已选择的数据库并标记 `required=true`、`stateMutable=false`，但不提供普通插件的启停操作。选择独立 SQLite 插件后，程序缺失、校验失败或退出都不能用停用/旁路继续提供正常存储服务，也不自动切换数据库。已有部署更换数据库引擎时，需停服并迁移数据，不能把“无数据库”作为运行模式。
 
-内置 SQLite 使用 `musicfs.plugin.storage.sqlite` 身份；`storage.backend=plugin` 的协议目前只验证发行号而未声明具体后端身份，因此展示为 `musicfs.plugin.storage.plugin` /“外部数据库”，即使使用官方 SQLite Worker 也不从程序路径或参数猜测名称。`version` 使用实际成功握手的后端版本，绝不使用宿主传输适配器版本代替；其他受信任内置驱动使用其注册发行声明。`storage` 投影仅包含 `backend`、`mode=builtin/process` 和 `runtimeState=ready/unavailable/unknown`，可用性来自已打开后端的宿主内存信号，不在读取列表时探测数据库。基础设施没有普通管理实例，`instances=[]`；修改其状态返回 `UNSUPPORTED`，既不保存开关也不关闭数据库。
+SQLite 使用 `musicfs.plugin.storage.sqlite` 身份，PostgreSQL 使用 `musicfs.plugin.storage.postgres`。管理接口返回原生执行模式、后端名称、发行版本及健康状态。必需存储没有普通启停实例。
 
 ## 1. 配置与启动
 
@@ -38,33 +38,15 @@ storage:
 
 开发验证时，将 `MUSICFS_TEST_POSTGRES_DSN` 设置为测试 PostgreSQL 的连接 URL，使用有 `CREATEDB` 权限的测试账号。在 Server 仓库运行 `go test -count=1 -run Postgres ./tests/integration/storage ./tests/integration/backup ./tests/e2e`。每个用例独立创建数据库并在结束时清理。
 
-### 外部存储进程
+### 运行边界
 
-需要显式外部存储模式时，再构建兼容入口并计算实际程序摘要：
-
-```powershell
-go build -o build/musicfs-plugins.exe ./src/app/musicfs-plugins
-(Get-FileHash build/musicfs-plugins.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-```
-
-将输出摘要填入部署 YAML。以下占位值必须替换：
-
-```yaml
-storage:
-  backend: plugin
-  execution: process
-  executable: '../build/musicfs-plugins.exe'
-  sha256: '<实际的64位SHA-256>'
-  args: ['--plugin', 'storage-sqlite']
-```
-
-旧官方 SQLite Worker 配置未显式选择 `execution: process` 时在内存中映射到内置后端，不改写磁盘配置或数据库布局。路径相对于配置文件解析。选择、程序、摘要和参数来自启动配置，不从尚未启动的数据库读取。显式外部模式下，主库和 `host.database.*` 的实例私有状态读写进入持久化 Worker；主库保持一个受管进程，私有状态按作用域连接创建短期进程。两种模式的配置预加载都只读，不创建或迁移数据库；写入初始化仍在取得 Server 数据锁之后进行。
+Server 只接受已注册的数据库驱动。`storage.backend: plugin` 和部署层的旧执行选择器会被拒绝。配置预加载为只读，获得 Server 数据锁后才允许写入初始化。
 
 主库建库 SQL、内嵌资源和迁移加载器由 [`plugins/database/sqlite/migrations`](../../plugins/database/sqlite/migrations/README.md) 维护；实例配置及私有状态库的建表、迁移与只读读取由 `plugins/database/sqlite/state` 维护。插件在打开可写后端时自动完成初始化，成功后才返回 Backend 或发送 ready，部署时无需另行执行建库脚本。初始化失败拒绝该连接，不将部分就绪的数据库交给宿主。只读工厂不创建目录、数据库或表，也不执行迁移。
 
-独立入口 `plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite` 保留，可显式单独构建并使用空 `args`；它不再是默认安装包中的单独文件。切换已固定的程序路径时需同步审核并更新摘要。
+独立 SQLite Worker 用于验证持久化协议。
 
-未知后端、摘要不符、协议不兼容或初始化失败均拒绝启动，不回退到空库。内置 SQLite 与官方 SQLite Worker 使用同一数据布局，可在正常停服后切换；其他数据库实现需要自行完成一致的数据迁移，不能只修改名称假装转换成功。
+未知后端和初始化错误会阻止启动。更换引擎需先完成一致的数据迁移。
 
 `storage.options` 为受信任后端的字符串选项；官方 SQLite 不接受额外选项。管理快照不包含后端连接选项、外部程序参数或路径。数据库凭据应由插件自己的受保护凭据机制提供，不提交到 Git；普通 YAML 及备份也不应用于存放明文数据库密码。
 
@@ -95,7 +77,7 @@ Driver 同时提供主库、维护、实例状态初始化 `OpenPluginState` 及
 
 ## 3. 通信与故障
 
-内置 SQLite 通过直接 Go 后端接口调用，和 Server 共享地址空间；取消依赖上下文与实现协作，不能安全强杀数据库线程。崩溃或内存破坏可能影响整个 Server。下面的 stdio、进程摘要和进程回收规则只适用于显式外部模式。
+内置 SQLite 通过直接 Go 后端接口调用，和 Server 共享地址空间；取消依赖上下文与实现协作，不能安全强杀数据库线程。崩溃或内存破坏可能影响整个 Server。下面的 stdio、进程摘要和回收规则用于内部协议验证。
 
 持久化协议标识为 `musicfs-persistence/1`，使用独立 stdio 连接、随机握手 nonce 和完整 Go 接口/导出字段形状摘要。`persistence.hello` 的 ready 响应必填 `pluginVersion`，宿主在接纳连接前校验其有效 SemVer；缺失或无效时拒绝握手并回收进程。该字段独立于协议标识和接口形状摘要，适用于 Backend、Maintenance 及实例状态模式。Server、统一插件程序及独立 SQLite 入口须配套升级并更新固定摘要；旧 Worker 即使协议和合同仍匹配，也会因未提供发行版本被拒绝。底层入口签名为 `pluginrpc.Serve(ctx, input, output, version, contracts, factory)`。
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -66,9 +67,28 @@ func (l ResourceLocations) MarshalYAML() (any, error) {
 
 func IsResourcePath(path string) bool { return strings.HasPrefix(path, resourcePrefix) }
 
+// LocalResourcePath 供离线维护核对本机目录重叠，只解析部署映射，不打开目录或授予访问。
+func (c Config) LocalResourcePath(value string) (string, error) {
+	id, subdir, err := splitResourcePath(value)
+	if err != nil {
+		return "", err
+	}
+	for _, loc := range c.ResourceLocations {
+		if loc.ID == id && loc.Protocol == "file" {
+			relative, err := filepath.Localize(subdir)
+			if err != nil {
+				return "", err
+			}
+			return filepath.Join(loc.Root, relative), nil
+		}
+	}
+	return "", nil
+}
+
 // BindDirectoryInstance 让管理器与运行时按同一份部署位置核对目录来源的扫描选择。
 func (c Config) BindDirectoryInstance(pluginID string, i Instance) Instance {
 	i.resourceLocations = c.ResourceLocations
+	i.disabledResourcePlugins = c.DisabledResourcePlugins
 	i.resourceLocationsOnly = pluginID == localFilesPluginID
 	if i.resourceLocationsOnly && (i.Permissions != nil || len(i.Config.MusicRoots) == 0 || validateRootAuthority(i, i.Config.MusicRoots) != nil) {
 		i.PendingConfiguration = true
@@ -138,12 +158,15 @@ func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
 		return DirectoryBinding{}, err
 	}
 	if !IsResourcePath(target) {
+		if slices.Contains(i.disabledResourcePlugins, (local.Plugin{}).Descriptor().ID) {
+			return DirectoryBinding{}, domain.Fail("UNSUPPORTED", "Local resource provider is disabled")
+		}
 		return DirectoryBinding{Reader: local.Plugin{}, Location: resource.Location{Protocol: "file", Root: boundary}, Path: target, Boundary: boundary}, nil
 	}
 	id, subdir, _ := splitResourcePath(target)
 	loc, _ := i.location(id)
 	reader, ok := resourceplugins.ForProtocol(loc.Protocol)
-	if !ok {
+	if !ok || slices.Contains(i.disabledResourcePlugins, reader.Descriptor().ID) {
 		return DirectoryBinding{}, domain.Fail("UNSUPPORTED", "Resource protocol unavailable")
 	}
 	b := DirectoryBinding{Reader: reader, Location: loc, Subdirectory: subdir, Path: target, Boundary: boundary}
@@ -173,21 +196,19 @@ func OpenDirectory(ctx context.Context, i Instance, target string) (resource.Roo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if IsResourcePath(target) {
-		b, err := BindDirectory(i, target)
-		if err != nil {
+	b, err := BindDirectory(i, target)
+	if err != nil {
+		return nil, err
+	}
+	if b.Location.Protocol != "file" {
+		r, err := b.Reader.OpenRoot(ctx, b.Location, b.Subdirectory)
+		if err == nil {
+			return r, nil
+		}
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if b.Location.Protocol != "file" {
-			r, err := b.Reader.OpenRoot(ctx, b.Location, b.Subdirectory)
-			if err == nil {
-				return r, nil
-			}
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return nil, domain.Fail("SOURCE_UNAVAILABLE", "Resource directory is unavailable")
-		}
+		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Resource directory is unavailable")
 	}
 	r, err := OpenAllowedDirectory(i, target)
 	if err != nil {
@@ -197,6 +218,13 @@ func OpenDirectory(ctx context.Context, i Instance, target string) (resource.Roo
 }
 
 func (c Config) validateLocations(writable []string) error {
+	disabled := map[string]bool{}
+	for _, id := range c.DisabledResourcePlugins {
+		if !ResourcePlugin(id) || disabled[id] {
+			return errors.New("invalid or duplicated disabled resource plugin")
+		}
+		disabled[id] = true
+	}
 	if len(c.ResourceLocations) > 256 {
 		return errors.New("too many resource locations")
 	}

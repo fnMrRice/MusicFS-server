@@ -16,7 +16,6 @@ import (
 )
 
 func TestMatchingActualServerManualRoundTripRestartAndPlayback(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
 	wave, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +28,7 @@ func TestMatchingActualServerManualRoundTripRestartAndPlayback(t *testing.T) {
 	}
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Matching fixture", Path: "resource://local"}}}}}}}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Matching fixture", Path: "resource://local"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	var sources []string
 	var originalRecording, newRecording, linkOperation string

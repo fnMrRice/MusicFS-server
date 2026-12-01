@@ -140,16 +140,20 @@ func yamlField(node *yaml.Node, key string) *yaml.Node {
 
 func validateDocumentShape(root *yaml.Node) error {
 	instance := mappingShape(map[string]fieldShape{
+		"fileAccess": mappingShape(map[string]fieldShape{"readRoots": sequenceShape(stringShape), "writeRoots": sequenceShape(stringShape)}),
 		"instanceId": stringShape, "name": stringShape,
 		"enabled": boolShape, "config": {tag: "!!map"}, "importDefaults": importDefaultsShape(),
 		"permissions": mappingShape(map[string]fieldShape{"readDirectories": sequenceShape(stringShape)}, "readDirectories"),
 	}, "instanceId", "config")
 	plugin := mappingShape(map[string]fieldShape{
-		"pluginId": stringShape, "executable": stringShape, "sha256": stringShape, "execution": stringShape,
-		"args":    sequenceShape(stringShape),
-		"enabled": boolShape, "instances": sequenceShape(instance),
+		"pluginId": stringShape, "executable": stringShape, "sha256": stringShape,
+		"unsandboxed": mappingShape(map[string]fieldShape{"pluginId": stringShape, "sha256": stringShape}, "pluginId", "sha256"),
+		"network":     mappingShape(map[string]fieldShape{"http": sequenceShape(stringShape), "websocket": sequenceShape(stringShape), "tcp": sequenceShape(stringShape), "udp": sequenceShape(stringShape)}),
+		"args":        sequenceShape(stringShape),
+		"enabled":     boolShape, "instances": sequenceShape(instance),
 	}, "pluginId", "instances")
 	shape := mappingShape(map[string]fieldShape{
+		"disabledResourcePlugins": sequenceShape(stringShape),
 		"resourceLocations": sequenceShape(mappingShape(map[string]fieldShape{
 			"id": stringShape, "protocol": stringShape, "root": stringShape, "host": stringShape,
 			"port": intShape, "username": stringShape, "passwordEnv": stringShape, "domain": stringShape,

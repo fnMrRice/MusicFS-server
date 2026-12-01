@@ -8,8 +8,7 @@ import (
 )
 
 func TestAccountPlaylistsCrossWorkerBoundary(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "account-playlists")
-	w := onlineStart(t, onlineConfig(t, path, online.Netease))
+	w := onlineStart(t, onlineConfig(t, "", online.Netease))
 	request := online.PlaylistsRequest{Limit: 20}
 	_, err := w.Playlists(context.Background(), request)
 	onlineExpect(t, err, "PLATFORM_AUTH_REQUIRED")

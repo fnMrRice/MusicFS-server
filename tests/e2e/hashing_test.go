@@ -86,7 +86,6 @@ func hashTrack(t *testing.T, c *client, id string) library.Track {
 }
 
 func TestYAMLHashJobsOriginalBytesCancelAndPlayback(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +99,7 @@ func TestYAMLHashJobsOriginalBytesCancelAndPlayback(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.Hashing.BytesPerSecond = 1 << 20
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true,
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true,
 		Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Hash fixtures", Path: "resource://music"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)

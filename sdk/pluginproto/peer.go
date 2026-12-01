@@ -14,23 +14,26 @@ import (
 
 type Handler func(context.Context, string, json.RawMessage) (any, error)
 type Peer struct {
-	framer   *Framer
-	reader   io.ReadCloser
-	writer   io.WriteCloser
-	prefix   string
-	handler  Handler
-	mu       sync.Mutex
-	pending  map[string]chan Envelope
-	active   map[string]context.CancelFunc
-	terminal map[string]bool
-	count    atomic.Uint64
-	done     chan struct{}
-	readDone chan struct{}
-	requests sync.WaitGroup
-	once     sync.Once
-	err      error
-	ctx      context.Context
-	cancel   context.CancelFunc
+	framer         *Framer
+	reader         io.ReadCloser
+	writer         io.WriteCloser
+	prefix         string
+	handler        Handler
+	runtimeValues  json.RawMessage
+	guardCallbacks bool
+	callbacksReady atomic.Bool
+	mu             sync.Mutex
+	pending        map[string]chan Envelope
+	active         map[string]context.CancelFunc
+	terminal       map[string]bool
+	count          atomic.Uint64
+	done           chan struct{}
+	readDone       chan struct{}
+	requests       sync.WaitGroup
+	once           sync.Once
+	err            error
+	ctx            context.Context
+	cancel         context.CancelFunc
 }
 
 func NewPeer(ctx context.Context, r io.ReadCloser, w io.WriteCloser, prefix string, handler Handler) *Peer {
@@ -38,8 +41,18 @@ func NewPeer(ctx context.Context, r io.ReadCloser, w io.WriteCloser, prefix stri
 }
 
 func NewPeerWithLimit(ctx context.Context, r io.ReadCloser, w io.WriteCloser, prefix string, handler Handler, limit int) *Peer {
+	return newPeer(ctx, r, w, prefix, handler, limit, false)
+}
+
+// NewPluginHostPeer 用于需核验身份并激活的插件。完成身份核验前，反向 RPC 无权使用宿主服务。
+func NewPluginHostPeer(ctx context.Context, r io.ReadCloser, w io.WriteCloser, handler Handler) *Peer {
+	return newPeer(ctx, r, w, "h-", handler, MaxMessageBytes, true)
+}
+
+func newPeer(ctx context.Context, r io.ReadCloser, w io.WriteCloser, prefix string, handler Handler, limit int, guardCallbacks bool) *Peer {
 	ctx, cancel := context.WithCancel(ctx)
-	p := &Peer{framer: NewFramerWithLimit(r, w, limit), reader: r, writer: w, prefix: prefix, handler: handler, pending: map[string]chan Envelope{}, active: map[string]context.CancelFunc{}, terminal: map[string]bool{}, done: make(chan struct{}), readDone: make(chan struct{}), ctx: ctx, cancel: cancel}
+	p := &Peer{guardCallbacks: guardCallbacks, reader: r, writer: w, prefix: prefix, handler: handler, pending: map[string]chan Envelope{}, active: map[string]context.CancelFunc{}, terminal: map[string]bool{}, done: make(chan struct{}), readDone: make(chan struct{}), ctx: ctx, cancel: cancel}
+	p.framer = NewFramerWithLimit(p.frameReader(r), w, limit)
 	go p.readLoop()
 	go func() {
 		select {
@@ -193,16 +206,20 @@ func (p *Peer) readLoop() {
 		p.active[e.ID] = cancel
 		p.mu.Unlock()
 		p.requests.Add(1)
-		go p.respond(ctx, cancel, e)
+		go p.respond(ctx, cancel, e, !p.guardCallbacks || p.callbacksReady.Load())
 	}
 }
 
-func (p *Peer) respond(ctx context.Context, cancel context.CancelFunc, e Envelope) {
+func (p *Peer) respond(ctx context.Context, cancel context.CancelFunc, e Envelope, allowed bool) {
 	defer p.requests.Done()
 	defer cancel()
 	var result any
 	var err error
-	if p.handler == nil {
+	if !allowed {
+		err = Failure("ACCESS_DENIED", "Plugin handshake is incomplete")
+	} else if p.prefix == "w-" && e.Method == "host.activate" {
+		result, err = p.receiveActivation(e.Params)
+	} else if p.handler == nil {
 		err = Failure("UNSUPPORTED", "unknown method")
 	} else {
 		result, err = p.handler(ctx, e.Method, e.Params)

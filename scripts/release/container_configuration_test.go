@@ -46,7 +46,7 @@ func TestLinuxContainerConfigurationUsesBuiltinPlugins(t *testing.T) {
 			if c.Storage.Backend != "sqlite" || c.Storage.Executable != "" || c.Storage.SHA256 != "" || len(c.Storage.Args) != 0 {
 				t.Fatal("container configuration did not select builtin SQLite")
 			}
-			if c.DataRoot != "/var/lib/musicfs/data" || !c.Plugins[0].InProcess() || c.Plugins[0].Executable != "" {
+			if c.DataRoot != "/var/lib/musicfs/data" || c.Plugins[0].ExecutionMode() != "sandbox" || c.Plugins[0].Executable != "" {
 				t.Fatal("container storage rewrite changed unrelated deployment paths")
 			}
 		})

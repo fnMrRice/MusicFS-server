@@ -17,7 +17,6 @@ import (
 )
 
 func TestMetadataActualServerCandidatesApplyCancelAndRestart(t *testing.T) {
-	provider, scraper, decoder := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-scraper-local"), build(t, "musicfs-plugin-ncm")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "vbr-untagged.mp3"))
 	if err != nil {
 		t.Fatal(err)
@@ -44,9 +43,9 @@ func TestMetadataActualServerCandidatesApplyCancelAndRestart(t *testing.T) {
 	importArtwork := false
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportArtwork: &importArtwork, ImportLyrics: &importArtwork}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Metadata fixture", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.scraper.local", Executable: scraper, Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Name: "Local metadata", Enabled: true}, {InstanceID: "4d8409cd-1d37-5e46-8e79-1b8b48e78020", Enabled: false}}},
-		{PluginID: "musicfs.plugin.decoder.ncm", Executable: decoder, Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportArtwork: &importArtwork, ImportLyrics: &importArtwork}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Metadata fixture", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.scraper.local", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Name: "Local metadata", Enabled: true}, {InstanceID: "4d8409cd-1d37-5e46-8e79-1b8b48e78020", Enabled: false}}},
+		{PluginID: "musicfs.plugin.decoder.ncm", Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
 	}
 	var trackID, jobID string
 	completed := false

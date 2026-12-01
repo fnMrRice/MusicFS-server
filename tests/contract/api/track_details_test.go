@@ -32,7 +32,7 @@ func TestSourceTrackDetailsUsesOwnedPluginObservationAndRejectsStaleFiles(t *tes
 		t.Fatal(err)
 	}
 	const instance = "316664dc-7106-5acd-8df7-88c9d0d9baef"
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, UserID: "admin", InstanceID: instance, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{UserID: "admin", InstanceID: instance, StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

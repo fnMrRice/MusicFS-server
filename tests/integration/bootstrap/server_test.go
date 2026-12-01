@@ -56,7 +56,8 @@ func serve(t *testing.T, cfg config.Config, options bootstrap.ServeOptions) (str
 	t.Cleanup(stop)
 	base := "http://" + cfg.Listen
 	client := &http.Client{Timeout: time.Second}
-	deadline := time.Now().Add(10 * time.Second)
+	// 首次启动包括数据库迁移和随包 WASI 的编译。就绪后立即继续。
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:

@@ -2,11 +2,8 @@ package settings
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginsettings"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-	"math"
-	"unicode/utf8"
 )
 
 type Service struct {
@@ -42,35 +39,15 @@ func Normalize(schema pluginsettings.Schema, supplied Values) (Values, error) {
 		if !ok {
 			return nil, domain.Fail("INVALID_ARGUMENT", "Unknown settings field")
 		}
-		valid := false
-		switch f.Type {
-		case "checkbox":
-			_, valid = v.(bool)
-		case "text":
-			str, ok := v.(string)
-			valid = ok && utf8.ValidString(str) && utf8.RuneCountInString(str) <= 4096
-		case "select":
-			str, ok := v.(string)
-			if ok {
-				for _, o := range f.Options {
-					if str == o.Value {
-						valid = true
-					}
-				}
-			}
-		case "number":
-			raw, err := json.Marshal(v)
-			var n float64
-			valid = err == nil && json.Unmarshal(raw, &n) == nil && v != nil && !math.IsNaN(n) && !math.IsInf(n, 0)
-			if valid {
-				valid = (f.Min == nil || n >= *f.Min) && (f.Max == nil || n <= *f.Max)
-				v = n
-			}
+		d := Declaration(f)
+		value, valid := d.NormalizeValue(v)
+		if n, number := value.(float64); number {
+			valid = valid && (f.Min == nil || n >= *f.Min) && (f.Max == nil || n <= *f.Max)
 		}
 		if !valid {
 			return nil, domain.Fail("INVALID_ARGUMENT", "Invalid settings field value")
 		}
-		values[k] = v
+		values[k] = value
 	}
 	return values, nil
 }
@@ -110,6 +87,11 @@ func (s *Service) Update(ctx context.Context, owner, id string, r Request) (Page
 	if r.ExpectedRevision == nil || *r.ExpectedRevision < 0 || r.SchemaRevision != p.Schema.Revision {
 		return Page{}, domain.Fail("INVALID_ARGUMENT", "Settings revision is required")
 	}
+	for _, f := range p.Schema.Fields {
+		if _, supplied := r.Values[f.Key]; supplied && f.ReadOnly {
+			return Page{}, domain.Fail("ACCESS_DENIED", "Plugin configuration is read-only")
+		}
+	}
 	values, err := Normalize(p.Schema, r.Values)
 	if err != nil {
 		return Page{}, err
@@ -117,6 +99,11 @@ func (s *Service) Update(ctx context.Context, owner, id string, r Request) (Page
 	if p.Validate != nil {
 		if err := p.Validate(values); err != nil {
 			return Page{}, err
+		}
+	}
+	for _, f := range p.Schema.Fields {
+		if f.ReadOnly {
+			delete(values, f.Key)
 		}
 	}
 	if _, err = s.repo.PutPluginSettings(ctx, owner, id, *r.ExpectedRevision, values); err != nil {

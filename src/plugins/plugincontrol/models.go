@@ -22,9 +22,10 @@ type Hooks struct {
 }
 
 type Instance struct {
-	PluginID   string `json:"pluginId"`
-	InstanceID string `json:"instanceId"`
-	Name       string `json:"name"`
+	Runtime    *pluginproto.Runtime `json:"runtime,omitempty"`
+	PluginID   string               `json:"pluginId"`
+	InstanceID string               `json:"instanceId"`
+	Name       string               `json:"name"`
 
 	AccountName       string   `json:"accountName,omitempty"`
 	Role              string   `json:"role"`
@@ -38,6 +39,8 @@ type Instance struct {
 	Reason            *string  `json:"reason"`
 }
 type Plugin struct {
+	MissingPermissions        []config.MissingPermission  `json:"missingPermissions,omitempty"`
+	Runtime                   *pluginproto.Runtime        `json:"runtime,omitempty"`
 	SettingsAvailable         bool                        `json:"settingsAvailable,omitempty"`
 	PluginID                  string                      `json:"pluginId"`
 	Plugin                    *pluginproto.PluginIdentity `json:"plugin"`
@@ -61,6 +64,7 @@ type Snapshot struct {
 	Items           []Plugin `json:"items"`
 }
 type Operation struct {
+	AffectedPlugins []string         `json:"affectedPlugins,omitempty"`
 	ID              string           `json:"operationId"`
 	Owner           string           `json:"-"`
 	Revision        string           `json:"revision"`

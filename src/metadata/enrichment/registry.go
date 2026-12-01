@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 )
 
 // HostConfig 只包含实例运行约束；不包含插件业务实现。
 type HostConfig struct {
+	HostServices                                  pluginproto.Handler
 	Builtin                                       bool
 	WorkerArgs                                    []string
 	WorkerPath, WorkerSHA256, WorkDir, InstanceID string

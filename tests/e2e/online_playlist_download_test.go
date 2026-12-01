@@ -1,6 +1,7 @@
 package e2e_test
 
 import (
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"testing"
 	"time"
 
@@ -14,11 +15,11 @@ func TestOnlinePlaylistDownloadWithExplicitQuality(t *testing.T) {
 	const instance = "7fe223d0-a3bd-5e87-87f8-305dc26d9041"
 	const basePath = "/online-instances/" + instance
 	cfg, base := yamlServiceConfig(t)
-	plugin := onlinePlugin(online.Netease, managedOnlineFixture(t), instance)
-	plugin.Args = []string{"playlist-download"}
+	plugin := onlinePlugin(online.Netease, instance)
+
 	cfg.Plugins = []config.Plugin{plugin}
 	path := writeYAMLConfiguration(t, cfg)
-	stop := startAudioYAMLServer(t, path, cfg, base)
+	stop := startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{Args: []string{"playlist-download"}})
 	c := login(t, base, cfg.AccessToken)
 	account := authenticatePlaylistFixture(t, c)
 	options := albumRequest[pluginproto.QualityOptions](t, c, "GET", basePath+"/download-qualities", nil, "", 200, "OnlineDownloadQualities")
@@ -83,7 +84,7 @@ func TestOnlinePlaylistDownloadWithExplicitQuality(t *testing.T) {
 		t.Fatalf("expected an active download before shutdown: %+v", pending)
 	}
 	stop()
-	startAudioYAMLServer(t, path, cfg, base)
+	startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{Args: []string{"playlist-download"}})
 	c = login(t, base, cfg.AccessToken)
 	if resumed := wait(read(pending.JobID)); resumed.Completed != 1 || resumed.Items[0].Version == nil || resumed.Items[0].Version.Quality != "lossless" {
 		t.Fatalf("unfinished download did not resume with the original login: %+v", resumed)

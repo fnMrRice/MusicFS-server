@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"os"
 	"path/filepath"
@@ -32,7 +33,7 @@ func packageLibrary(t *testing.T, probe library.Probe) (*library.Service, *plugi
 	if err := os.WriteFile(filepath.Join(root, "RJ123", "说明.txt"), []byte("package notes"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := pluginhost.Start(context.Background(), pluginhost.Config{Builtin: true, InstanceID: packageProvider, UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
+	w, err := testkit.StartLocalFiles(t, context.Background(), pluginhost.Config{InstanceID: packageProvider, UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

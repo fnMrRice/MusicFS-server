@@ -5,14 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 )
@@ -37,31 +38,11 @@ func wave(t *testing.T, path string) {
 	}
 }
 
-func buildWorker(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "worker")
-	if runtime.GOOS == "windows" {
-		path += ".exe"
-	}
-	cmd := exec.Command("go", "build", "-o", path, "./plugins/source/localfiles/cmd/musicfs-plugin-local")
-	cmd.Dir = filepath.Join("..", "..", "..")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, out)
-	}
-	return path
-}
-
 func TestRealWorkerScanRestartRenameResolveAndIsolation(t *testing.T) {
-	executable := buildWorker(t)
-	b, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(b)
 	root := t.TempDir()
 	wave(t, filepath.Join(root, "中文.wav"))
 	wave(t, filepath.Join(root, "copy.wav"))
-	cfg := pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sum), InstanceID: "4bac928d-f959-5df3-9077-25730ec700e1", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()}
+	cfg := testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "4bac928d-f959-5df3-9077-25730ec700e1", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	w, err := pluginhost.Start(ctx, cfg)
@@ -137,12 +118,42 @@ func TestRealWorkerScanRestartRenameResolveAndIsolation(t *testing.T) {
 }
 
 func TestWorkerRegistryRejectsUntrustedBinary(t *testing.T) {
-	cfg := pluginhost.Config{Executable: os.Args[0], SHA256: "wrong", InstanceID: "2ce25731-bf3a-5a9e-8e59-47b2221feeb0", UserID: "u", StateDir: t.TempDir()}
+	cfg := pluginhost.Config{PluginID: "musicfs.plugin.source.localfiles", Artifact: []byte{0, 97, 115, 109, 1, 0, 0, 0}, SHA256: "wrong", InstanceID: "2ce25731-bf3a-5a9e-8e59-47b2221feeb0", UserID: "u", StateDir: t.TempDir()}
 	if cfg.Validate() == nil {
 		t.Fatal("wrong checksum accepted")
 	}
 	cfg.Disabled = true
 	if cfg.Validate() == nil {
 		t.Fatal("disabled worker accepted")
+	}
+}
+
+func TestDirectoryExecutionIsFixedBeforeStartingCode(t *testing.T) {
+	const local = "musicfs.plugin.source.localfiles"
+	if err := pluginhost.RegisterBuiltin(local, func(context.Context, io.ReadCloser, io.WriteCloser) error { return nil }); err == nil {
+		t.Fatal("sandboxed plugin accepted an in-process runner")
+	}
+	artifact := []byte("native fixture")
+	digest := fmt.Sprintf("%x", sha256.Sum256(artifact))
+	cfg := pluginhost.Config{PluginID: local, Artifact: artifact, SHA256: digest, InstanceID: "one", UserID: "user", StateDir: t.TempDir()}
+	if cfg.Validate() == nil {
+		t.Fatal("sandboxed plugin accepted native bytes")
+	}
+	approved := testkit.NativeFixtureApproval(t, digest)
+	cfg.PluginID = testkit.NativeFixtureID
+	if cfg.Validate() == nil {
+		t.Fatal("native program accepted without deployment approval")
+	}
+	cfg.Unsandboxed = &config.NativeApproval{PluginID: local, SHA256: digest}
+	if cfg.Validate() == nil {
+		t.Fatal("native program accepted approval for another plugin")
+	}
+	cfg.Unsandboxed = approved
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Artifact = []byte("changed")
+	if cfg.Validate() == nil {
+		t.Fatal("replaced native program retained approval")
 	}
 }

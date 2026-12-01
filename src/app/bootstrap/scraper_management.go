@@ -35,7 +35,10 @@ func registerScraperManagement(manager *plugincontrol.Manager, c config.Config, 
 						if err := ctx.Err(); err != nil {
 							return err
 						}
-						host, err := registration.Open(enrichment.HostConfig{Builtin: p.InProcess(), WorkerPath: p.Executable, WorkerArgs: p.Args, WorkerSHA256: pluginChecksum(p), WorkDir: c.DataRoot, InstanceID: id, MaxConcurrent: 1})
+						if err := requireBuiltinPlugin(p); err != nil {
+							return err
+						}
+						host, err := registration.Open(enrichment.HostConfig{HostServices: pluginReads(c, p, i), Builtin: true, WorkDir: c.DataRoot, InstanceID: id, MaxConcurrent: 1})
 						if err != nil {
 							return err
 						}

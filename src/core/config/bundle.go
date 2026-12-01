@@ -3,8 +3,6 @@ package config
 import (
 	"context"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
@@ -12,43 +10,21 @@ import (
 )
 
 // Discovery uses a fixed catalog, never PATH or arbitrary directory entries.
-var bundledPlugins = []struct{ id, selector, instance, program string }{
-	{"musicfs.plugin.source.localfiles", "local", "local", ""},
-	{"musicfs.plugin.content.cd_album", "cdrip", "cdrip", ""},
-	{"musicfs.plugin.decoder.ffmpeg", "audio-ffmpeg", "audio-default", ""},
-	{"musicfs.plugin.decoder.ncm", "ncm", "ncm-default", ""},
-	{"musicfs.scraper.local", "scraper-local", "scraper-local", ""},
-	{"musicfs.plugin.source.netease", "netease", "netease-public", "musicfs-plugin-netease"},
-	{"musicfs.plugin.source.qqmusic", "qqmusic", "qq-public", "musicfs-plugin-qqmusic"},
-	{"musicfs.plugin.source.applemusic", "applemusic", "apple-public", "musicfs-plugin-applemusic"},
-	{"musicfs.plugin.source.bilibili", "bilibili", "bilibili-public", "musicfs-plugin-bilibili"},
-}
-
-func bundlePath(root *yaml.Node, base string) string {
-	if node := mappingValue(root, "pluginBundle"); node != nil {
-		if node.Tag != "!!str" || node.Value == "" {
-			return ""
-		}
-		if filepath.IsAbs(node.Value) {
-			return filepath.Clean(node.Value)
-		}
-		return filepath.Join(base, node.Value)
-	}
-	executable, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	name := "musicfs-plugins"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	return filepath.Join(filepath.Dir(executable), name)
+var bundledPlugins = []struct{ id, instance string }{
+	{"musicfs.plugin.source.localfiles", "local"},
+	{"musicfs.plugin.content.cd_album", "cdrip"},
+	{"musicfs.plugin.decoder.ffmpeg", "audio-default"},
+	{"musicfs.plugin.decoder.ncm", "ncm-default"},
+	{"musicfs.scraper.local", "scraper-local"},
+	{"musicfs.plugin.source.netease", "netease-public"},
+	{"musicfs.plugin.source.qqmusic", "qq-public"},
+	{"musicfs.plugin.source.applemusic", "apple-public"},
+	{"musicfs.plugin.source.bilibili", "bilibili-public"},
 }
 
 // Expand only the in-memory YAML tree. Reading does not write a configuration;
 // a later explicit settings change persists the expanded tree with its flags.
-func discoverBundle(root *yaml.Node, base string) error {
-	bundle := bundlePath(root, base)
+func discoverBundle(root *yaml.Node) error {
 	list := mappingValue(root, "plugins")
 	discoverAll := list == nil || mappingValue(root, "pluginBundle") != nil
 	if list == nil {
@@ -82,84 +58,10 @@ func discoverBundle(root *yaml.Node, base string) error {
 		if node == nil && !discoverAll {
 			continue
 		}
-		execution := mappingValue(node, "execution")
-		if execution == nil || execution.Value != "process" {
-			node, err := discoverBuiltin(list, node, entry.id)
-			if err != nil {
-				return err
-			}
-			if err := discoverDefaultInstance(node, entry.instance, used); err != nil {
-				return err
-			}
-			continue
-		}
-		path := bundle
-		args := []string{"--plugin", entry.selector}
-		if entry.program != "" && !regularExecutable(path) {
-			path = standalonePath(bundle, entry.program)
-			args = []string{}
-			if !regularExecutable(path) {
-				path = standalonePath(bundle, "musicfs-plugin-online")
-				args = []string{"--plugin", entry.selector}
-			}
-		}
-		if !regularExecutable(path) {
-			continue
-		}
-		configuredPath := path
-		if relative, err := filepath.Rel(base, path); err == nil {
-			configuredPath = relative
-		}
-		if executable := mappingValue(node, "executable"); executable != nil {
-			candidate := executable.Value
-			if !filepath.IsAbs(candidate) {
-				candidate = filepath.Join(base, candidate)
-			}
-			fallback := entry.program != "" && canonicalPath(candidate) == canonicalPath(standalonePath(bundle, entry.program)) &&
-				!regularExecutable(candidate)
-			if fallback {
-				// A digest pins the selected program, not its replacement.
-				rawArgs := mappingValue(node, "args")
-				approvedArgs := rawArgs == nil || (rawArgs.Kind == yaml.SequenceNode && len(rawArgs.Content) == 0)
-				if digest := mappingValue(node, "sha256"); (digest != nil && digest.Value != "") || !approvedArgs {
-					continue
-				}
-				if err := setNode(node, "executable", configuredPath); err != nil {
-					return err
-				}
-				if err := setNode(node, "args", args); err != nil {
-					return err
-				}
-			} else if canonicalPath(candidate) != canonicalPath(path) {
-				fullBundle := canonicalPath(candidate) == canonicalPath(bundle)
-				standalone := entry.program != "" && canonicalPath(candidate) == canonicalPath(standalonePath(bundle, entry.program))
-				unified := entry.program != "" && canonicalPath(candidate) == canonicalPath(standalonePath(bundle, "musicfs-plugin-online"))
-				if !regularExecutable(candidate) || (!fullBundle && !standalone && !unified) {
-					continue // Explicit external executables retain their old semantics.
-				}
-				// Explicit official executables retain their chosen form.
-				configuredPath = candidate
-				if relative, err := filepath.Rel(base, candidate); err == nil {
-					configuredPath = relative
-				}
-				args = []string{}
-				if fullBundle || unified {
-					args = []string{"--plugin", entry.selector}
-				}
-			}
-		}
-		defaults := []struct {
-			key   string
-			value any
-		}{
-			{"executable", configuredPath}, {"args", args},
-		}
-		for _, field := range defaults {
-			if mappingValue(node, field.key) == nil {
-				if err := setNode(node, field.key, field.value); err != nil {
-					return err
-				}
-			}
+		var err error
+		node, err = discoverBuiltin(list, node, entry.id)
+		if err != nil {
+			return err
 		}
 		if err := discoverDefaultInstance(node, entry.instance, used); err != nil {
 			return err
@@ -168,69 +70,55 @@ func discoverBundle(root *yaml.Node, base string) error {
 	return nil
 }
 
-func markPendingConfiguration(c *Config, bundle string) {
+func markPendingConfiguration(c *Config) {
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]
-		isBundle := canonicalPath(p.Executable) == canonicalPath(bundle)
-		platform := OnlinePlatform(p.PluginID)
-		isStandalone := platform != "" && canonicalPath(p.Executable) == canonicalPath(standalonePath(bundle, "musicfs-plugin-"+platform))
-		isOnlineBundle := platform != "" && canonicalPath(p.Executable) == canonicalPath(standalonePath(bundle, "musicfs-plugin-online"))
-		if !p.InProcess() && !isBundle && !isStandalone && !isOnlineBundle {
-			continue
+		for ii, i := range p.Instances {
+			p.Instances[ii] = c.PreparedInstance(*p, i)
 		}
-		for ii := range p.Instances {
-			i := &p.Instances[ii]
-			i.PendingConfiguration = !p.InProcess() && !regularExecutable(p.Executable)
-			if !p.InProcess() && platform != "" && (isBundle || isOnlineBundle) && !onlineSelectorArgs(p.Args, platform) {
+	}
+}
+
+// PreparedInstance 以这次装配的资源开关和实际部署制品重新核对实例设置。
+func (c Config) PreparedInstance(p Plugin, i Instance) Instance {
+	i.PendingConfiguration = !p.InProcess() && (!regularExecutable(p.Executable) || p.awaitingBundledWasm())
+	i = c.BindDirectoryInstance(p.PluginID, i)
+	switch {
+	case pluginconfig.SupportsDirectories(p.PluginID):
+		if len(i.Config.MusicRoots) == 0 {
+			i.PendingConfiguration = true
+		}
+		for _, root := range i.Config.MusicRoots {
+			b, err := BindDirectory(i, root.Path)
+			if err != nil {
+				i.PendingConfiguration = true
+			} else if b.Location.Protocol == "file" {
+				handle, openErr := OpenDirectory(context.Background(), i, root.Path)
+				if openErr != nil {
+					i.PendingConfiguration = true
+				} else {
+					handle.Close()
+				}
+			}
+		}
+	case pluginconfig.NeedsAudioTools(p.PluginID):
+		for _, path := range []string{i.Config.FFmpegPath, i.Config.FFprobePath} {
+			if !regularExecutable(path) {
 				i.PendingConfiguration = true
 			}
-			switch {
-			case pluginconfig.SupportsDirectories(p.PluginID):
-				i.PendingConfiguration = i.PendingConfiguration || len(i.Config.MusicRoots) == 0
-				for _, root := range i.Config.MusicRoots {
-					b, err := BindDirectory(*i, root.Path)
-					if err != nil {
-						i.PendingConfiguration = true
-					} else if b.Location.Protocol == "file" {
-						handle, openErr := OpenDirectory(context.Background(), *i, root.Path)
-						if openErr != nil {
-							i.PendingConfiguration = true
-						} else {
-							handle.Close()
-						}
-					}
-				}
-			case pluginconfig.NeedsAudioTools(p.PluginID):
-				for _, path := range []string{i.Config.FFmpegPath, i.Config.FFprobePath} {
-					info, err := os.Stat(path)
-					i.PendingConfiguration = i.PendingConfiguration || err != nil || !info.Mode().IsRegular()
-				}
-			}
 		}
 	}
+	return i
 }
-
-func standalonePath(bundle, program string) string {
-	if strings.EqualFold(filepath.Ext(bundle), ".exe") {
-		program += ".exe"
-	}
-	return filepath.Join(filepath.Dir(bundle), program)
-}
-
 func regularExecutable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 
-func onlineSelectorArgs(args []string, platform string) bool {
-	return (len(args) == 1 && args[0] == "--plugin="+platform) ||
-		(len(args) == 2 && args[0] == "--plugin" && args[1] == platform)
-}
-
 func (p Plugin) CanStart(i Instance) bool {
-	return p.Enabled && i.Enabled && !i.PendingConfiguration
+	return p.Enabled && i.Enabled && !i.PendingConfiguration && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
 }
 
 func (p Plugin) Pending(i Instance) bool {
-	return p.Enabled && i.Enabled && i.PendingConfiguration
+	return p.Enabled && i.Enabled && i.PendingConfiguration && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
 }

@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestRefreshTaskCancellationWaitsForProbeAndPreventsPublication(t *testing.T
 		t.Fatal(err)
 	}
 	defer store.Close()
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, InstanceID: instance, UserID: "owner", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{InstanceID: instance, UserID: "owner", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 	if err != nil {
 		t.Fatal(err)
 	}

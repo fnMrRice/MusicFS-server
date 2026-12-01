@@ -15,6 +15,9 @@ type Field struct {
 	Label                 string            `json:"label"`
 	Description           string            `json:"description"`
 	DefaultValue          any               `json:"defaultValue"`
+	ReadOnly              bool              `json:"readOnly,omitempty"`
+	Step                  *float64          `json:"step,omitempty"`
+	Decimal               bool              `json:"-"`
 	Min                   *float64          `json:"min,omitempty"`
 	Max                   *float64          `json:"max,omitempty"`
 	Options               []Option          `json:"options,omitempty"`

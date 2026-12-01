@@ -9,7 +9,7 @@ import (
 
 func TestSelectAcceptsOneKnownRole(t *testing.T) {
 	for _, role := range []string{
-		"local", "cdrip", "audio-ffmpeg", "ncm", "scraper-local", "netease",
+		"cdrip", "audio-ffmpeg", "ncm", "scraper-local", "netease",
 		"qqmusic", "applemusic", "storage-sqlite",
 	} {
 		for _, args := range [][]string{{"--plugin", role}, {"--plugin=" + role}} {
@@ -25,7 +25,7 @@ func TestSelectAcceptsOneKnownRole(t *testing.T) {
 
 func TestSelectRejectsMissingUnknownAndAmbiguousArguments(t *testing.T) {
 	for _, args := range [][]string{
-		nil, {"local"}, {"--plugin"}, {"--plugin="}, {"--plugin", ""},
+		nil, {"local"}, {"--plugin", "local"}, {"--plugin"}, {"--plugin="}, {"--plugin", ""},
 		{"--plugin", "unknown"}, {"--plugin", "SQLITE"}, {"--unknown", "local"},
 		{"--plugin", "local", "extra"}, {"--plugin=netease", "extra"},
 		{"--plugin", "local", "--plugin", "dsp-gain"},

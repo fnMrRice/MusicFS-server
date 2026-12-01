@@ -22,7 +22,6 @@ allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
   - pluginId: musicfs.plugin.decoder.ncm
-    executable: './worker with spaces'
     enabled: true # Keep the plugin comment.
     instances:
       - instanceId: 96412f52-9ff4-5a82-9eaa-7644a5837cda
@@ -100,7 +99,7 @@ func TestStorePreservesCommentsAndNeverWritesEffectiveOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"# Keep this header.", "# Keep this comment.", "# Keep the plugin comment.", "# Keep the instance comment.", "中文 实例", "127.0.0.1:8080", "./worker with spaces"} {
+	for _, expected := range []string{"# Keep this header.", "# Keep this comment.", "# Keep the plugin comment.", "# Keep the instance comment.", "中文 实例", "127.0.0.1:8080"} {
 		if !strings.Contains(string(raw), expected) {
 			t.Fatalf("unrelated YAML content was lost: %s", expected)
 		}

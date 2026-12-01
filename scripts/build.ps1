@@ -1,4 +1,4 @@
-param([ValidateSet('windows', 'linux')][string]$TargetOS = 'windows', [switch]$SplitPlugins)
+param([ValidateSet('windows', 'linux')][string]$TargetOS = 'windows')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $env:GOWORK = 'off'
@@ -17,40 +17,14 @@ foreach ($directory in @((Join-Path $repositoryRoot 'build'), $outputRoot)) {
         throw "Build output must not be a link: $directory"
     }
 }
-$splitNames = @('musicfs-plugin-storage-sqlite', 'musicfs-plugin-netease', 'musicfs-plugin-qqmusic', 'musicfs-plugin-applemusic', 'musicfs-plugin-bilibili', 'musicfs-plugin-online')
-$programs = [ordered]@{
-    'musicfs' = './src/app/musicfs'
-    'musicfs-plugins' = './src/app/musicfs-plugins'
-}
-if ($SplitPlugins) {
-    $programs['musicfs-plugin-storage-sqlite'] = './plugins/database/sqlite/cmd/musicfs-plugin-storage-sqlite'
-}
-foreach ($program in $programs.Keys) {
-    $packagePath = $programs[$program]
-    go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o "build/$TargetOS/$program$suffix" $packagePath
-    if ($LASTEXITCODE) { throw "Build failed: $program" }
-}
-$obsoleteNames = @('musicfs-plugin-dsp-gain', 'musicfs-plugin-local', 'musicfs-plugin-audio-ffmpeg', 'musicfs-plugin-ncm', 'musicfs-plugin-scraper-local')
-if (-not $SplitPlugins) { $obsoleteNames += $splitNames }
-foreach ($program in $obsoleteNames) {
-        $obsoletePath = [System.IO.Path]::GetFullPath((Join-Path $outputRoot "$program$suffix"))
-        if ([System.IO.Path]::GetDirectoryName($obsoletePath) -ne $outputRoot) { throw 'Invalid generated file path' }
-        if (Test-Path -LiteralPath $obsoletePath) {
-            $item = Get-Item -LiteralPath $obsoletePath
-            if (-not $item.PSIsContainer -and -not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-                Remove-Item -LiteralPath $obsoletePath -Force
-            }
-        }
-}
-if (-not $SplitPlugins) {
-    return
-}
-Push-Location plugins/source/online
-try {
-    foreach ($program in @('musicfs-plugin-netease', 'musicfs-plugin-qqmusic', 'musicfs-plugin-applemusic', 'musicfs-plugin-bilibili', 'musicfs-plugin-online')) {
-        go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o "$outputRoot/$program$suffix" "./cmd/$program"
-        if ($LASTEXITCODE) { throw "Build failed: $program" }
-    }
-} finally {
-    Pop-Location
-}
+$env:GOOS = 'wasip1'
+$env:GOARCH = 'wasm'
+$modulePath = Join-Path $outputRoot 'musicfs-plugin-local.wasm'
+go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o $modulePath ./plugins/source/localfiles/cmd/musicfs-plugin-local
+if ($LASTEXITCODE) { throw 'Failed to build the Local Files sandbox' }
+$digest = (Get-FileHash -LiteralPath $modulePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$pluginFlags += " -X github.com/fnMrRice/MusicFS-server/sdk/bundledplugin.LocalFilesWasmSHA256=$digest"
+$env:GOOS = $TargetOS
+$env:GOARCH = 'amd64'
+go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o "$outputRoot/musicfs$suffix" ./src/app/musicfs
+if ($LASTEXITCODE) { throw 'Failed to build MusicFS' }

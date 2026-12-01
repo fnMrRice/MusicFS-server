@@ -3,9 +3,7 @@ package e2e_test
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -19,16 +17,6 @@ import (
 )
 
 func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) {
-	provider := build(t, "musicfs-plugin-local")
-	program := filepath.Join(t.TempDir(), "playlist-fixture")
-	if runtime.GOOS == "windows" {
-		program += ".exe"
-	}
-	command := exec.Command("go", "build", "-mod=readonly", "-o", program, "./tests/testkit/playlist-worker")
-	command.Dir = testkit.RepositoryRoot()
-	if raw, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build playlist worker: %v %s", err, raw)
-	}
 	wave, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +29,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 	}
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic playlist", Path: "resource://local"}}}}}}, onlinePlugin(online.Netease, program, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")}
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic playlist", Path: "resource://local"}}}}}}, onlinePlugin(online.Netease, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")}
 	disableLocalLyricsImport(&cfg)
 	var parent playlists.Playlist
 	var first playlists.AggregatePage
@@ -49,7 +37,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 	var ruleID string
 	complete := false
 	t.Run("compose-and-confirm-hidden-intent", func(t *testing.T) {
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.PlaylistTransport{})
 		c := login(t, base, cfg.AccessToken)
 		accountID := authenticatePlaylistFixture(t, c)
 		tracks := scanNCM(t, c)
@@ -121,7 +109,7 @@ func TestPlaylistsActualServerLocalRemoteHiddenMatchingAndRestart(t *testing.T) 
 			t.Skip("initial phase failed")
 		}
 		cfg.Plugins[1].Enabled = false
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.PlaylistTransport{})
 		c := login(t, base, cfg.AccessToken)
 		path := "/playlists/" + parent.ID
 		restored := albumRequest[playlists.Playlist](t, c, "GET", path, nil, "", 200, "Playlist")

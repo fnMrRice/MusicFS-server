@@ -33,7 +33,6 @@ allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
   - pluginId: musicfs.localfiles
     enabled: true
-    executable: './local-worker'
     instances:
       - instanceId: local
         enabled: true

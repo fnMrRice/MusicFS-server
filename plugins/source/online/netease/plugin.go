@@ -26,11 +26,12 @@ func Plugin(options Options) provider.Plugin {
 	descriptor.Resources = policies.Resources(online.Netease)
 	descriptor.Capabilities = policies.Capabilities(online.Netease)
 	descriptor.Login = &online.LoginDescriptor{Method: "qr", Validation: "liveAccountPending"}
-	descriptor.Plugin = &pluginproto.PluginIdentity{
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Search and stream music from NetEase Cloud Music.", Types: []string{"provider", "online-source"},
 		ID: "musicfs.plugin.source.netease", Name: "NetEase Cloud Music",
 		LocalizedNames: map[string]string{"zh": "网易云音乐", "zh-Hans": "网易云音乐", "zh-Hant": "網易雲音樂"},
 		Features:       []string{"music-source"},
 	}
+	descriptor.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(descriptor.Plugin.ID, descriptor.Plugin.Types)
 	return provider.Plugin{
 		Descriptor: descriptor, Version: bundledplugin.NetEaseVersion,
 		PlaybackSettings: []pluginsettings.Field{field},

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"io"
 	"os"
 	"os/exec"
@@ -128,7 +129,7 @@ func (h *Host) Open(parent context.Context, scope pluginproto.Context, target en
 	contain := func() {}
 	if h.config.Builtin {
 		local := inprocess.Start(ctx, RunWorker)
-		peer = pluginproto.NewPeer(ctx, local.Output, local.Input, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, local.Output, local.Input, h.config.HostServices)
 		go func() { <-local.Done; cancel(); _ = peer.Close(); close(processDone) }()
 	} else {
 		cmd := exec.CommandContext(ctx, h.config.WorkerPath, h.config.WorkerArgs...)
@@ -167,7 +168,7 @@ func (h *Host) Open(parent context.Context, scope pluginproto.Context, target en
 			stderr.Close()
 			return nil, fmt.Errorf("UNSUPPORTED: scraper process containment unavailable")
 		}
-		peer = pluginproto.NewPeer(ctx, stdout, stdin, "h-", nil)
+		peer = pluginproto.NewPluginHostPeer(ctx, stdout, stdin, h.config.HostServices)
 		go func() { _ = cmd.Wait(); _ = stderr.Close(); cancel(); _ = peer.Close(); close(processDone) }()
 	}
 	cleaned := make(chan struct{})
@@ -198,6 +199,9 @@ func (h *Host) Open(parent context.Context, scope pluginproto.Context, target en
 		return nil, fmt.Errorf("PROTOCOL_MISMATCH: scraper worker identity mismatch")
 	}
 	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err = pluginservices.Activate(startup, peer, ready.Manifest.Plugin, h.config.HostServices); err != nil {
 		return nil, err
 	}
 	failed = false

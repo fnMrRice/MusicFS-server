@@ -18,6 +18,7 @@ import (
 )
 
 var fixtureBinary, fixtureSHA string
+var onlineFixture []byte
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "musicfs-host-fixture-")
@@ -38,6 +39,7 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, readErr)
 		} else {
 			fixtureSHA = fmt.Sprintf("%x", sha256.Sum256(body))
+			onlineFixture = body
 			code = m.Run()
 		}
 	}
@@ -68,7 +70,7 @@ func setControl(t *testing.T, dir string, c fixtureControl) {
 func onlineConfig(t *testing.T) (pluginhost.OnlineConfig, string) {
 	t.Helper()
 	dir := t.TempDir()
-	return pluginhost.OnlineConfig{Executable: fixtureBinary, SHA256: fixtureSHA, Args: []string{"online", dir}, StateDir: t.TempDir(), Platform: online.Netease, UserID: "admin", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Timeout: 3 * time.Second}, dir
+	return pluginhost.OnlineConfig{Unsandboxed: testkit.OnlineFixtureApproval(t, testkit.HostFixturePlatform, fixtureSHA), ApprovedWorker: onlineFixture, SHA256: fixtureSHA, Args: []string{"online", dir}, StateDir: t.TempDir(), Platform: testkit.HostFixturePlatform, UserID: "admin", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Timeout: 3 * time.Second}, dir
 }
 
 func startOnline(t *testing.T) (*pluginhost.OnlineWorker, string) {
@@ -88,7 +90,7 @@ func startOnline(t *testing.T) (*pluginhost.OnlineWorker, string) {
 
 func localConfig(t *testing.T, mode string) pluginhost.Config {
 	t.Helper()
-	return pluginhost.Config{Executable: fixtureBinary, SHA256: fixtureSHA, Args: []string{mode, t.TempDir()}, StateDir: t.TempDir(), DatabasePath: filepath.Join(t.TempDir(), "plugins.sqlite"), UserID: "admin", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51",
+	return pluginhost.Config{PluginID: testkit.NativeFixtureID, Unsandboxed: testkit.NativeFixtureApproval(t, fixtureSHA), Artifact: testkit.NativeWorkerArtifact(t, fixtureBinary), SHA256: fixtureSHA, Args: []string{mode, t.TempDir()}, StateDir: t.TempDir(), DatabasePath: filepath.Join(t.TempDir(), "plugins.sqlite"), UserID: "admin", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51",
 		Roots: []sourceaccess.RootConfig{{ID: "one", Path: t.TempDir()}, {ID: "two", Path: t.TempDir()}}}
 }
 

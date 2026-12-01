@@ -2,10 +2,6 @@ package e2e_test
 
 import (
 	"encoding/json"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -16,40 +12,21 @@ import (
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
-func onlinePlugin(platform, program string, ids ...string) config.Plugin {
+func onlinePlugin(platform string, ids ...string) config.Plugin {
 	instances := []config.Instance{}
 	for _, id := range ids {
 		instances = append(instances, config.Instance{InstanceID: id, Enabled: true})
 	}
-	return config.Plugin{PluginID: "musicfs.plugin.source." + platform, Execution: "process", Executable: program, Enabled: true, Instances: instances}
+	return config.Plugin{PluginID: "musicfs.plugin.source." + platform, Enabled: true, Instances: instances}
 }
 
 func TestOnlineActualServerRequiresPlatformLoginAndDisabledRestart(t *testing.T) {
-	suffix := ""
-	if runtime.GOOS == "windows" {
-		suffix = ".exe"
-	}
-	dir := t.TempDir()
-	fixture := filepath.Join(dir, "netfixture"+suffix)
-	cmd := exec.Command("go", "build", "-mod=readonly", "-o", fixture, "./tests/testkit/online-worker")
-	cmd.Dir = testkit.RepositoryRoot()
-	if raw, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build online fixture: %v %s", err, raw)
-	}
-	qqFixture := filepath.Join(dir, "qqfixture"+suffix)
-	body, err := os.ReadFile(fixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(qqFixture, body, 0700); err != nil {
-		t.Fatal(err)
-	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, fixture, "7fe223d0-a3bd-5e87-87f8-305dc26d9041", "db019d81-1fbb-528c-a9f7-9c47006844a2"), onlinePlugin(online.QQMusic, qqFixture, "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80"), onlinePlugin(online.AppleMusic, build(t, "musicfs-plugin-applemusic"), "2e2b7962-89d2-5815-9804-0d395497f906")}
+	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, "7fe223d0-a3bd-5e87-87f8-305dc26d9041", "db019d81-1fbb-528c-a9f7-9c47006844a2"), onlinePlugin(online.QQMusic, "b5e86bbe-524b-53fc-bde9-bbe3cbb02a80"), onlinePlugin(online.AppleMusic, "2e2b7962-89d2-5815-9804-0d395497f906")}
 	cfg.Plugins[0].Instances = append(cfg.Plugins[0].Instances, config.Instance{InstanceID: "9d986e6a-04fd-522e-b5b5-eb9f28ac4ce6"})
 	var resolvedID string
 	t.Run("authenticated-source-scope", func(t *testing.T) {
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.OnlineTransport{})
 		c := login(t, base, cfg.AccessToken)
 		instances := albumRequest[struct {
 			Items []onlinehost.Instance `json:"items"`
@@ -149,7 +126,7 @@ func TestOnlineActualServerRequiresPlatformLoginAndDisabledRestart(t *testing.T)
 		for i := range cfg.Plugins {
 			cfg.Plugins[i].Enabled = false
 		}
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.OnlineTransport{})
 		c := login(t, base, cfg.AccessToken)
 		code, raw, _ := c.request(t, "GET", "/api/v1/online-instances/7fe223d0-a3bd-5e87-87f8-305dc26d9041/search?q=Synthetic", nil, "")
 		if code != 503 {

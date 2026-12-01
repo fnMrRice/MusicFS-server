@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/hex"
 	"fmt"
 	"maps"
 	"reflect"
@@ -49,17 +48,15 @@ func SameStartupSettings(a, b Config) bool {
 		b.Storage.Backend = "sqlite"
 	}
 	return a.DataRoot == b.DataRoot && a.MediaRoot == b.MediaRoot && a.CacheRoot == b.CacheRoot &&
+		samePluginAuthorities(a.Plugins, b.Plugins) &&
 		reflect.DeepEqual(a.ResourceLocations, b.ResourceLocations) &&
 		reflect.DeepEqual(a.Storage, b.Storage) &&
 		reflect.DeepEqual(a.Logging.normalized(a.DataRoot), b.Logging.normalized(b.DataRoot))
 }
 
 func (s StorageConfig) Validate() error {
-	if s.Execution != "" && s.Execution != "builtin" && s.Execution != "process" {
-		return fmt.Errorf("storage execution must be builtin or process")
-	}
-	if s.Execution == "process" && s.Backend != "plugin" || s.Execution == "builtin" && s.Backend == "plugin" {
-		return fmt.Errorf("storage execution does not match the selected backend")
+	if s.Backend == "plugin" || s.Execution != "" || s.Executable != "" || s.SHA256 != "" || len(s.Args) != 0 {
+		return fmt.Errorf("storage requires a trusted registered database driver")
 	}
 	if s.Backend != "" && !regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`).MatchString(s.Backend) {
 		return fmt.Errorf("invalid storage backend identifier")
@@ -77,28 +74,11 @@ func (s StorageConfig) Validate() error {
 			return err
 		}
 	}
-	if len(s.Args) > 64 {
-		return fmt.Errorf("too many storage plugin arguments")
-	}
-	for _, arg := range s.Args {
-		if len(arg) > 4096 || strings.ContainsRune(arg, 0) {
-			return fmt.Errorf("invalid storage plugin argument")
-		}
-	}
-	if s.Backend == "plugin" {
-		hash, err := hex.DecodeString(s.SHA256)
-		if s.Executable == "" || strings.ContainsRune(s.Executable, 0) || err != nil || len(hash) != 32 {
-			return fmt.Errorf("storage plugin requires an executable and SHA-256")
-		}
-	} else if s.Executable != "" || s.SHA256 != "" || len(s.Args) != 0 {
-		return fmt.Errorf("storage executable settings require the plugin backend")
-	}
 	return nil
 }
 
 func storageShape() fieldShape {
 	return mappingShape(map[string]fieldShape{
-		"backend": stringShape, "executable": stringShape, "sha256": stringShape, "execution": stringShape,
-		"args": sequenceShape(stringShape), "options": {tag: "!!map", values: &stringShape},
+		"backend": stringShape, "options": {tag: "!!map", values: &stringShape},
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,11 +55,6 @@ func scanAll(t *testing.T, w *pluginhost.Worker, request pluginproto.ScanRequest
 }
 
 func TestRealWorkerScopedDepthAndHardlinkIdentity(t *testing.T) {
-	executable := buildWorker(t)
-	body, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "one", "two"), 0700); err != nil {
 		t.Fatal(err)
@@ -66,7 +62,7 @@ func TestRealWorkerScopedDepthAndHardlinkIdentity(t *testing.T) {
 	wave(t, filepath.Join(root, "first.wav"))
 	wave(t, filepath.Join(root, "one", "nested.wav"))
 	wave(t, filepath.Join(root, "one", "two", "deep.wav"))
-	cfg := pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()}
+	cfg := testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	w, err := pluginhost.Start(ctx, cfg)
@@ -151,15 +147,10 @@ func TestRealWorkerScopedDepthAndHardlinkIdentity(t *testing.T) {
 }
 
 func TestRealWorkerCursorBindsTaskGenerationPlanAndDepth(t *testing.T) {
-	executable := buildWorker(t)
-	body, err := os.ReadFile(executable)
-	if err != nil {
-		t.Fatal(err)
-	}
 	root := t.TempDir()
 	wave(t, filepath.Join(root, "a.wav"))
 	wave(t, filepath.Join(root, "b.wav"))
-	w, err := pluginhost.Start(context.Background(), pluginhost.Config{Executable: executable, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()})
+	w, err := pluginhost.Start(context.Background(), testkit.LocalFilesConfig(t, pluginhost.Config{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", UserID: "owner", Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}, StateDir: t.TempDir()}))
 	if err != nil {
 		t.Fatal(err)
 	}

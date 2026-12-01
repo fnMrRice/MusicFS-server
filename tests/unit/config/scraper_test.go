@@ -11,9 +11,7 @@ import (
 
 const scraperYAML = `plugins:
   - pluginId: musicfs.scraper.local
-    executable: '../workers/local-scraper'
     enabled: true
-    execution: process
     instances:
       - instanceId: d248bf34-1780-59d3-a557-9cf5d889e977
         name: 本地内容
@@ -27,14 +25,14 @@ func TestScraperConfigurationRoleEnableAndStrictSettings(t *testing.T) {
 		raw   string
 		valid bool
 	}{
-		"enabled":             {scraperYAML, true},
-		"disabled-no-program": {strings.ReplaceAll(strings.Replace(scraperYAML, "'../workers/local-scraper'", "''", 1), "enabled: true", "enabled: false"), true},
-		"configured-role":     {strings.Replace(scraperYAML, "config: {}", "role: scraper\n        config: {}", 1), false},
-		"active-no-program":   {strings.Replace(scraperYAML, "'../workers/local-scraper'", "''", 1), false},
-		"unknown-settings":    {strings.Replace(scraperYAML, "config: {}", "config: {network: true}", 1), false},
-		"unauthorized-roots":  {strings.Replace(scraperYAML, "config: {}", "config: {musicRoots: []}", 1), false},
-		"import-defaults":     {strings.Replace(scraperYAML, "config: {}", "config: {}\n        importDefaults: {recursive: false}", 1), false},
-		"unknown-credential":  {strings.Replace(scraperYAML, "config: {}", "config: {token: private}", 1), false},
+		"enabled":                   {scraperYAML, true},
+		"disabled-no-program":       {strings.ReplaceAll(scraperYAML, "enabled: true", "enabled: false"), true},
+		"configured-role":           {strings.Replace(scraperYAML, "config: {}", "role: scraper\n        config: {}", 1), false},
+		"external-without-approval": {strings.Replace(scraperYAML, "    enabled: true", "    execution: native\n    enabled: true", 1), false},
+		"unknown-settings":          {strings.Replace(scraperYAML, "config: {}", "config: {network: true}", 1), false},
+		"unauthorized-roots":        {strings.Replace(scraperYAML, "config: {}", "config: {musicRoots: []}", 1), false},
+		"import-defaults":           {strings.Replace(scraperYAML, "config: {}", "config: {}\n        importDefaults: {recursive: false}", 1), false},
+		"unknown-credential":        {strings.Replace(scraperYAML, "config: {}", "config: {token: private}", 1), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := minimalYAML + tc.raw

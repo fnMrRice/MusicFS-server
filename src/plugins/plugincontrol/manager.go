@@ -31,21 +31,24 @@ type pendingOperation struct {
 	dirty bool
 }
 type Manager struct {
-	mu                sync.Mutex
-	store             *config.Store
-	repo              Repository
-	desired           config.Config
-	runtimes          map[string]*runtime
-	pending           map[string]*pendingOperation
-	revision, applied string
-	ctx               context.Context
-	cancel            context.CancelFunc
-	done              chan struct{}
-	started           bool
-	sequence          int64
-	subscribers       map[chan Event]struct{}
-	storageVersion    string
-	builtins          []BuiltinDeclaration
+	activeDisabledResources []string
+	runningPermissions      map[string]config.PluginPermissions
+	optionFiles             *config.PluginOptionFiles
+	mu                      sync.Mutex
+	store                   *config.Store
+	repo                    Repository
+	desired                 config.Config
+	runtimes                map[string]*runtime
+	pending                 map[string]*pendingOperation
+	revision, applied       string
+	ctx                     context.Context
+	cancel                  context.CancelFunc
+	done                    chan struct{}
+	started                 bool
+	sequence                int64
+	subscribers             map[chan Event]struct{}
+	storageVersion          string
+	builtins                []BuiltinDeclaration
 }
 
 func New(ctx context.Context, desired config.Config, store *config.Store, repo Repository, storageVersions ...string) (*Manager, error) {
@@ -54,8 +57,10 @@ func New(ctx context.Context, desired config.Config, store *config.Store, repo R
 
 // NewWithBuiltins 允许替代装配精确注入算法清单，避免管理视图误报官方实现。
 func NewWithBuiltins(ctx context.Context, desired config.Config, store *config.Store, repo Repository, builtins []BuiltinDeclaration, storageVersions ...string) (*Manager, error) {
+	desired.Plugins = slices.Clone(desired.Plugins)
+	resolved := desired.BindPluginPermissions()
 	run, cancel := context.WithCancel(ctx)
-	m := &Manager{store: store, repo: repo, desired: desired, runtimes: map[string]*runtime{}, pending: map[string]*pendingOperation{}, ctx: run, cancel: cancel, done: make(chan struct{}), subscribers: map[chan Event]struct{}{}}
+	m := &Manager{activeDisabledResources: slices.Clone(desired.DisabledResourcePlugins), runningPermissions: resolved, optionFiles: desired.PluginOptions, store: store, repo: repo, desired: desired, runtimes: map[string]*runtime{}, pending: map[string]*pendingOperation{}, ctx: run, cancel: cancel, done: make(chan struct{}), subscribers: map[chan Event]struct{}{}}
 	seen := map[string]bool{}
 	for _, declaration := range builtins {
 		if err := declaration.validate(); err != nil {
@@ -108,8 +113,7 @@ func (m *Manager) Gate(id string) *Gate {
 	return nil
 }
 
-// RuntimeConfig supplies composition code with the current process switches.
-// Never serialize it through HTTP because it includes deployment paths.
+// RuntimeConfig 返回进程当前生效的开关与授权，包含仅对宿主可见的部署路径。
 func (m *Manager) RuntimeConfig() config.Config {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -117,6 +121,8 @@ func (m *Manager) RuntimeConfig() config.Config {
 	if m.store != nil {
 		c = m.store.Current()
 	}
+	c.PluginOptions = m.optionFiles
+	c.DisabledResourcePlugins = slices.Clone(m.activeDisabledResources)
 	c.Plugins = append([]config.Plugin(nil), c.Plugins...)
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]
@@ -125,9 +131,21 @@ func (m *Manager) RuntimeConfig() config.Config {
 			i := &p.Instances[ii]
 			if r := m.runtimes[i.InstanceID]; r != nil {
 				p.Enabled, i.Enabled = r.plugin.Enabled, r.instance.Enabled
+				if r.plugin.PermissionsResolved != nil {
+					grants := r.plugin.PermissionsResolved.Clone()
+					p.PermissionsResolved = &grants
+				}
+				*i = c.BindDirectoryInstance(p.PluginID, *i)
+				i.PendingConfiguration = r.instance.PendingConfiguration
 			}
 		}
 	}
+	return c
+}
+
+func (m *Manager) activeConfig() config.Config {
+	c := m.desired
+	c.DisabledResourcePlugins = m.activeDisabledResources
 	return c
 }
 
@@ -142,6 +160,13 @@ func (m *Manager) Register(id string, h Hooks, ready bool) error {
 	r.hooks = h
 	r.running = ready
 	r.attempted = true
+	if r.plugin.PermissionsResolved != nil && len(r.plugin.PermissionsResolved.Missing) > 0 {
+		r.state = "disabled"
+		code := "PERMISSION_MISSING"
+		r.reason = &code
+		r.gate.SetAccepting(false, false)
+		return nil
+	}
 	if r.plugin.Pending(r.instance) {
 		r.state = "pending_configuration"
 		code := "CONFIGURATION_REQUIRED"
@@ -197,11 +222,11 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	for _, p := range m.desired.Plugins {
 		v := Plugin{PluginID: p.PluginID, Plugin: pluginconfig.Identity(p.PluginID), Version: pluginconfig.Version(p.PluginID), SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances(p.PluginID), ConfiguredEnabled: p.Enabled, StateMutable: true, Instances: []Instance{}}
-		v.SettingsAvailable = pluginconfig.HasSettings(p.PluginID)
-		v.Execution = "process"
-		if p.InProcess() {
-			v.Execution = "builtin"
+		if p.PermissionsResolved != nil {
+			v.MissingPermissions = p.PermissionsResolved.Clone().Missing
 		}
+		v.SettingsAvailable = pluginconfig.HasSettings(p.PluginID)
+		v.Execution = p.ExecutionMode()
 		for _, i := range p.Instances {
 			if r := m.runtimes[i.InstanceID]; r != nil && r.hooks.PluginIdentity != nil {
 				if identity := r.hooks.PluginIdentity(); identity != nil && identity.Validate(p.PluginID) == nil {
@@ -248,8 +273,11 @@ func (m *Manager) Snapshot() Snapshot {
 	return s
 }
 
-// Saved disable switches are applied only when the server starts again.
+// 插件及资源提供者的开关在服务重启时统一应用。
 func (m *Manager) restartRequiredLocked() bool {
+	if !slices.Equal(m.desired.DisabledResourcePlugins, m.activeDisabledResources) {
+		return true
+	}
 	for _, p := range m.desired.Plugins {
 		for _, i := range p.Instances {
 			r := m.runtimes[i.InstanceID]

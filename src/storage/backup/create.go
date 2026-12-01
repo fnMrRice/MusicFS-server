@@ -44,7 +44,18 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 	for _, plugin := range c.Plugins {
 		for _, instance := range plugin.Instances {
 			for _, root := range instance.Config.MusicRoots {
-				if !disjoint(parent, root.Path) {
+				path := root.Path
+				if config.IsResourcePath(path) {
+					local, err := c.LocalResourcePath(path)
+					if err != nil {
+						return result, err
+					}
+					if local == "" {
+						continue
+					}
+					path = local
+				}
+				if !disjoint(parent, path) {
 					return result, domain.Fail("INVALID_ARGUMENT", "Backup destination overlaps music")
 				}
 			}
@@ -145,7 +156,7 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 		m.Files = append(m.Files, file)
 		stateBytes += file.Size
 	}
-	for _, directory := range []string{"providers", "online", "writeback"} {
+	for _, directory := range []string{"providers", "online", "writeback", "plugin-config"} {
 		if err = copyState(ctx, state, root, directory, exclusions, &m.Files, &stateBytes); err != nil {
 			return result, err
 		}

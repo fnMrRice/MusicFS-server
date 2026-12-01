@@ -18,7 +18,6 @@ import (
 )
 
 func TestAlbumsActualServerSnapshotDocumentsThumbnailAndRestart(t *testing.T) {
-	provider, scraper := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-scraper-local")
 	wave, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "markers.wav"))
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +33,8 @@ func TestAlbumsActualServerSnapshotDocumentsThumbnailAndRestart(t *testing.T) {
 	importArtwork := false
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportArtwork: &importArtwork, ImportLyrics: &importArtwork}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Album fixture", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.scraper.local", Executable: scraper, Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportArtwork: &importArtwork, ImportLyrics: &importArtwork}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Album fixture", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.scraper.local", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
 	}
 	var album albums.SourceAlbum
 	var release albums.Release

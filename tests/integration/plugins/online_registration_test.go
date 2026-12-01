@@ -18,7 +18,8 @@ import (
 func TestRegisteredOnlinePlatformUsesDeclaredResourcesCapabilitiesAndLogin(t *testing.T) {
 	const platform = "independent-catalog"
 	descriptor := pluginproto.OnlinePolicy(platform)
-	descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Independent catalog", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Independent catalog", Desc: "Read the test catalog.", Execution: "native", Types: []string{"provider", "online-source"}, LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	descriptor.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(descriptor.Plugin.ID, descriptor.Plugin.Types)
 	descriptor.Authentication = "anonymous"
 	descriptor.Capabilities = online.DeclareCapabilities("metadata.album")
 	descriptor.Login = &online.LoginDescriptor{Method: "deviceCode", Validation: "pluginConfirmed"}
@@ -35,10 +36,10 @@ func TestRegisteredOnlinePlatformUsesDeclaredResourcesCapabilitiesAndLogin(t *te
 	if err := onlineplugins.Register(platform, factory); err == nil {
 		t.Fatal("duplicate runtime registration was accepted")
 	}
-	if err := pluginconfig.Register(pluginconfig.Declaration{ID: descriptor.Plugin.ID, Version: "1.0.0", Role: "provider", SourceType: "network", Platform: platform, SupportsMultipleInstances: true, Identity: descriptor.Plugin}); err != nil {
+	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: descriptor.Plugin.ID, Version: "1.0.0", Role: "provider", SourceType: "network", Platform: platform, SupportsMultipleInstances: true, Identity: descriptor.Plugin}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := pluginhost.OnlineConfig{Builtin: true, StateDir: t.TempDir(), Platform: platform, UserID: "owner", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Timeout: 3 * time.Second}
+	cfg := pluginhost.OnlineConfig{StateDir: t.TempDir(), Platform: platform, UserID: "owner", InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Timeout: 3 * time.Second}
 	worker := onlineStart(t, cfg)
 	host, err := onlinehost.New([]onlinehost.Runtime{{Owner: cfg.UserID, InstanceID: cfg.InstanceID, Platform: platform, ConfigRevision: "1", Enabled: true, Provider: worker}})
 	if err != nil {

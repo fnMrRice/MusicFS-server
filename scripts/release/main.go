@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,7 +22,6 @@ import (
 type builder struct {
 	root, out, target, arch, web string
 	env                          []string
-	splitPlugins                 bool
 }
 
 type manifest struct {
@@ -56,9 +56,10 @@ func run() error {
 	flag.StringVar(&b.arch, "arch", "amd64", "Target architecture (validated: amd64)")
 	flag.StringVar(&b.out, "output", "", "New installation bundle directory")
 	flag.StringVar(&b.web, "web-root", "", "Optional separately built Web artifact directory")
-	flag.BoolVar(&b.splitPlugins, "split-plugins", false, "Also include optional standalone plugin executables")
+
 	allowDirty := flag.Bool("allow-dirty", false, "Mark an uncommitted validation build; not a release")
 	flag.Parse()
+
 	if flag.NArg() != 0 || (b.target != "windows" && b.target != "linux") || b.arch != "amd64" || b.out == "" {
 		return errors.New("provide --output, --os windows|linux and --arch amd64")
 	}
@@ -114,6 +115,19 @@ func run() error {
 		return err
 	}
 	for _, program := range b.programs() {
+		if program.name == "musicfs" {
+			guest := b
+			guest.env = targetEnvironment("wasip1", "wasm")
+			path := filepath.Join(b.out, "bin", localWasm)
+			if _, err := guest.command("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", linkFlags, "-o", path, "./plugins/source/localfiles/cmd/musicfs-plugin-local"); err != nil {
+				return err
+			}
+			module, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			linkFlags += fmt.Sprintf(" -X github.com/fnMrRice/MusicFS-server/sdk/bundledplugin.LocalFilesWasmSHA256=%x", sha256.Sum256(module))
+		}
 		file := program.name
 		if b.target == "windows" {
 			file += ".exe"
@@ -146,7 +160,7 @@ func run() error {
 		return err
 	}
 	m := manifest{Version: version.Server, Revision: strings.TrimSpace(string(rev)), Dirty: dirty, OS: b.target, Arch: b.arch, GoVersion: strings.TrimSpace(string(goVersion)), BuiltAt: time.Now().UTC(), APIVersion: "1", PluginProtocol: "1.0", Programs: b.programNames(), ExternalTools: []string{"FFmpeg/ffprobe: external, libmp3lame required", "Chromaprint fpcalc 1.6.1: external, optional"}, Dependencies: deps, GoLicenses: goLicenses}
-	m.Components = components(b.splitPlugins)
+	m.Components = components()
 	for i, item := range m.Components {
 		if item.PluginID == "" {
 			continue
@@ -175,7 +189,7 @@ func run() error {
 	if err = os.Remove(filepath.Join(b.out, ".incomplete")); err != nil {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"directory": b.out, "os": b.target, "arch": b.arch, "dirty": dirty, "programs": len(b.programs())})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"directory": b.out, "os": b.target, "arch": b.arch, "dirty": dirty, "programs": len(b.programNames())})
 }
 
 func targetEnvironment(target, arch string) []string {

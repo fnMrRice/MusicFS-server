@@ -33,13 +33,13 @@ func TestPluginDisplayCountsFollowDirectoriesAndAccountLifecycle(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "one", Protocol: "file", Root: t.TempDir()}, {ID: "two", Protocol: "file", Root: t.TempDir()}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: localPlugin, Executable: build(t, "musicfs-plugin-local"), Enabled: true,
+		{PluginID: localPlugin, Enabled: true,
 			Instances: []config.Instance{{InstanceID: localID, Enabled: true, Config: config.InstanceConfig{MusicRoots: roots}}}},
-		onlinePlugin("netease", managedOnlineFixture(t), onlineID),
+		onlinePlugin("netease", onlineID),
 	}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
-	stop := startAudioYAMLServer(t, path, cfg, base)
+	stop := startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{})
 	defer stop()
 	c := login(t, base, cfg.AccessToken)
 	assertCount := func(id string, value int64, unit string) {

@@ -1,6 +1,6 @@
 # 插件身份、显示别名与实例
 
-采用通用控制协议的插件必须在握手 manifest 中提供 `plugin` 身份声明、`supportsMultipleInstances` 布尔声明和有效的 `pluginVersion` 发行版本；其中 `plugin.name` 是必填显示别名，不能用插件 ID 或实例 UUID 代替。在线插件的 `provider.online.describe` 返回同一身份，宿主校验它与握手一致。Server 通过 `GET /api/v1/admin/plugins` 的插件项返回身份、多实例能力与必填 `version`，通过来源接口返回来源身份。尚未启动的官方插件复用与 Worker 同源的声明；已验证的运行声明优先。别名、译名和功能分类归插件所有，前端不维护 ID 到名称的固定映射。DSP 与持久化插件使用各自专用握手，同样必须声明发行版本，见 [DSP 插件](dsp-plugins.md)与[存储插件](storage-plugins.md)。
+采用通用控制协议的插件必须在握手 manifest 中提供 `plugin` 身份声明、`supportsMultipleInstances` 布尔声明和有效的 `pluginVersion` 发行版本；其中 `plugin.name.common` 是必填默认显示名，不能用插件 ID 或实例 UUID 代替。在线插件的 `provider.online.describe` 返回同一身份，宿主校验它与握手一致。Server 通过 `GET /api/v1/admin/plugins` 的插件项返回身份、多实例能力与必填 `version`，通过来源接口返回来源身份。尚未启动的官方插件复用与 Worker 同源的声明；已验证的运行声明优先。别名、译名和功能分类归插件所有，前端不维护 ID 到名称的固定映射。DSP 与持久化插件使用各自专用握手，同样必须声明发行版本，见 [DSP 插件](dsp-plugins.md)与[存储插件](storage-plugins.md)。
 
 ## 命名与多实例规则
 
@@ -23,13 +23,12 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 {
   "plugin": {
     "id": "musicfs.plugin.source.netease",
-    "name": "NetEase Cloud Music",
+    "name": {"common":"NetEase Cloud Music","zh":"网易云音乐","zh_Hans":"网易云音乐","zh_Hant":"網易雲音樂"},
+    "description": {"common":"Search and stream music from NetEase Cloud Music."},
+    "type": ["provider","online-source"],
+    "execution": "native",
     "features": ["music-source"],
-    "localizedNames": {
-      "zh": "网易云音乐",
-      "zh-Hans": "网易云音乐",
-      "zh-Hant": "網易雲音樂"
-    }
+    "permission": {"provides":[],"requires":[]}
   }
 }
 ```
@@ -39,8 +38,10 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 | 字段 | 语义 |
 | --- | --- |
 | `plugin.id` | 插件稳定身份，必须与已验证的握手 manifest 身份一致，不随显示语言改变 |
-| `plugin.name` | 插件必须提供的默认显示别名，未找到合适译名时使用 |
-| `plugin.localizedNames` | 语言标签到纯文本显示名的映射，可为空对象 |
+| `plugin.name`、`plugin.description` | 多语言名称与说明，均须提供 `common`。可用 `zh_CN`、`zh_Hant` 等语言标签提供译文 |
+| `plugin.type` | 该实现提供的一个或多个业务类型 |
+| `plugin.execution` | 插件唯一声明的执行方式，取 `sandbox` 或 `native`，管理/部署配置不能修改 |
+| `plugin.permission` | `provides` 声明服务权限，`requires` 声明所需权限。宿主按注册事实和实例授权检查 |
 | `plugin.features` | 插件提供的功能分类；音乐来源声明 `music-source`，与逐项业务能力 `capabilities` 分开 |
 | `supportsMultipleInstances` | 插件是否允许多份独立配置；通过握手及管理接口查询 |
 | manifest `pluginVersion` / 管理项 `version` | 必填插件发行版本，使用最多 128 字符的有效 SemVer；不是 Server 版本、协议版本或实例修订 |
@@ -53,7 +54,7 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 
 随包发行版本来自 [sdk/bundledplugin/releases.go](../../sdk/bundledplugin/releases.go)，与 Worker 共用同一声明。尚无有效握手版本时，管理项仍返回该声明，包括没有实例、未启动、待配置、已禁用或启动失败的情况；成功握手提供有效版本后优先采用实际版本。版本缺失、空白或不符合 SemVer 的握手被拒绝；版本字段存在不表示插件可用，运行状态仍独立报告。未知插件 ID 继续受现有配置策略限制，不伪造发行版本。
 
-默认名和每项译名必须为合法 UTF-8、1—128 个 Unicode 字符，不含控制字符或首尾空白。`localizedNames` 必须为非 null 对象，最多 64 项；语言标签最长 63 字符，使用 `^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$` 限定形式并由语言标签解析器继续校验，不接受仅大小写不同的重复键。Schema 限定结构与长度；身份一致性、空白、重复语言标签及完整标签合法性由运行时继续检查。
+名称和说明使用 UTF-8，分别限 1—128、1—1024 个 Unicode 字符，均不含控制字符或首尾空白。每个映射除 `common` 外最多包含 64 项译文，语言标签最多 63 个字符。宿主将 `_` 与 `-` 视为同一分隔符，并拒绝重复的语言标签。
 
 `features` 必须为非 null 数组，最多 32 项、不可重复，每项 1—64 字符并匹配 `^[a-z][a-z0-9]*([.-][a-z0-9]+)*$`。当前在线 Provider 和 Local Files 都必须包含 `music-source`，不因此推断它们支持登录、扫描或列歌单。设置页将来源配置和在线账号操作合并到同一个“音乐来源”区域。
 
@@ -93,3 +94,5 @@ Web 插件列表通过管理接口的 `displayCount` 展示插件统计。本地
 - 对仍使用旧作用域或旧账号密文的部署，先备份数据目录。在 Server 仓库执行 `git log -1 --format=%H --fixed-strings --grep="feat(storage): add native PostgreSQL backend and plugin state"`，使用输出提交构建的 Server 和原配置启动同一数据目录。启用本地音乐实例并保存一次目录配置，以触发私有状态库迁移；逐个启动有已保存账号的在线实例并确认能读取账号，再停机升级。遇到新旧作用域冲突时，应在该版本处理冲突后再继续。
 - 已有本地状态目录可以沿用旧目录名，目录名须与实例 UUID 唯一对应。在线账号凭据使用当前平台、用户及实例 UUID 解密；作用域不符时会拒绝读取并保留原文件。
 - 已捕获旧身份的活动扫描、同步与补全任务需要重新提交，原计划和审计保留。存在未完成的文件写回恢复时拒绝主库迁移，须先由旧版完成恢复。已安装旧版的多个本地音乐实例须先整理为单个实例的多目录配置，升级不会猜测合并它们。
+
+插件声明的文件与目录权限、按实例授权的配置和宿主 RPC 见[本地文件的读取与写入](local-file-service.md)。

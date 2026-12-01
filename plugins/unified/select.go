@@ -12,7 +12,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg"
 	"github.com/fnMrRice/MusicFS-server/plugins/decoder/ncm"
 	"github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
-	"github.com/fnMrRice/MusicFS-server/plugins/source/localfiles"
 	onlineplugins "github.com/fnMrRice/MusicFS-server/plugins/source/online"
 	"github.com/fnMrRice/MusicFS-server/src/storage/rpcbackend"
 )
@@ -33,8 +32,6 @@ func Select(args []string) (Worker, error) {
 		return nil, fmt.Errorf("Exactly one --plugin role argument is required")
 	}
 	switch role {
-	case "local":
-		return localfiles.Run, nil
 	case "cdrip":
 		return provider.Run, nil
 	case "audio-ffmpeg":

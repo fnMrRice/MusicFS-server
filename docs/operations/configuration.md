@@ -167,9 +167,9 @@ Linux保留文件所有者/组与权限，同步文件及目录后rename；Windo
 
 ## 内置插件程序与自动发现
 
-默认运行只启动 Server `musicfs`，全部官方内置插件都在主进程。普通插件省略 `execution` 时采用 `builtin`；旧路径、参数、摘要可保留，但内置模式不会执行这些文件。安装包继续提供 `musicfs-plugins` 的兼容入口，只有显式 `execution: process` 才启动所选程序。存储是必需组件，默认由主进程直接打开 SQLite；音效由播放端执行。FFmpeg、ffprobe、fpcalc 工具可按任务外部执行。
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。`plugins[].execution` 会触发配置错误。参见[执行与授权](../plugins/execution.md)。
 
-内置发现从编译内的固定目录补齐普通插件，不依赖插件文件。省略 `plugins` 时补齐默认目录；显式 `plugins` 列表且未设置 `pluginBundle` 时，只保留列出的范围，`plugins: []` 不隐式开启来源。`pluginBundle` 继续承载兼容的全目录发现/外部入口选择语义，空字符串不再是关闭内置发现的方式。SQLite、DSP 及四类固定算法按各自组装路径管理，不参加普通账号实例发现；不扫描 PATH 或执行任意目录项。
+Server 从固定注册表发现插件。省略 `plugins` 时补齐内置目录，显式提供列表可限定部署范围。SQLite 和媒体算法通过各自的装配入口管理。
 
 发现范围内自动生成的插件和默认实例使用 `enabled: true`；显式已有项省略 `enabled` 仍保持 false，不借迁移自动启用。任意一层 false 都阻止启动。无需为了禁用自动发现项复制整份配置，例如：
 
@@ -179,12 +179,8 @@ plugins:
     enabled: false
 ```
 
-缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。外部模式缺失程序也保持待配置；内置模式不因旧插件路径缺失而不可用。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
+缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。缺少本地音乐 Wasm 时，实例保持待配置。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
 
-内置发现及旧配置迁移只展开内存配置，不因读取而修改 YAML。管理接口保存开关时保留展开后的身份、执行方式和开关，重启后仍尊重显式禁用。实例 UUID、平台账号状态及目录授权不因执行方式变化而重建或合并。未知插件 ID 仍不允许注册，接口与版本声明不构成第三方自动加载能力。
+发现只展开内存配置。实例 UUID、平台账号状态及目录授权随配置保存，未知插件 ID 会被拒绝。
 
-显式 `execution: process` 保留原文件选择、摘要核验与握手机制：`pluginBundle` 指向全量统一程序；在线独立入口缺失且未固定摘要时可按既有规则选择平台或在线统一入口。固定摘要不自动清除，更新文件须同步审核摘要。统一入口的 `--plugin <用途>` / `--plugin=<用途>` 必须和平台或角色匹配；参数不经 shell，最多 64 项、每项最多 4096 UTF-8 字节，不得含 NUL 或凭据。CD 专辑的外部抓轨入口使用 `--plugin cdrip`，四类内置算法由主进程运行。
-
-内置来源、解码、Scraper 和 DSP 为实例或任务建立独立内存流并保留原协议，在线驱动由受信任装配层编入主进程；SDK 和在线实现仍是独立 Go 模块。内置代码共享地址空间，取消和退出是协作，不提供崩溃隔离或安全强停。只有外部模式回收插件进程。两种模式都继续检查曲库、实例、账号和资源授权；升级内置代码需要升级并重启 Server。
-
-发布打包启用 `-ldflags="-s -w"`，开发构建保留调试信息。`release.json` 记录内置实现及兼容外部入口，SQLite 标为必需组件；生成配置默认 `storage.backend: sqlite`。旧官方 SQLite Worker 配置未显式选择 `storage.execution: process` 时映射为内置后端。各插件发行版本独立，依赖与许可证仍按 Server、SDK、在线插件模块共同收集。
+发布时构建 `musicfs-plugin-local.wasm` 和 Server，并把模块的 SHA-256 嵌入 Server。编译内原生实现随 Server 升级。`release.json` 列出各插件的执行模式和发行版本。

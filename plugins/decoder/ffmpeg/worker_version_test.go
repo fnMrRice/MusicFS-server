@@ -3,6 +3,7 @@ package audioffmpeg
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,27 +66,32 @@ func TestExternalAudioRejectsBuiltinDSPBeforeStartingWorker(t *testing.T) {
 	}
 }
 
-func TestAudioVersionAvailableOnlyAfterVerifiedHandshake(t *testing.T) {
+func approvedTestProcessor(t *testing.T, mode string) *Processor {
+	t.Helper()
 	path, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, err := executableHash(path)
+	image, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Processor{config: Config{
-		InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea",
-		WorkerPath: path, WorkerSHA256: hash, WorkDir: t.TempDir(),
-		WorkerArgs: []string{"-test.run=^TestOldAudioWorkerHelper$", "--", "--current-audio-worker"},
+	return &Processor{config: Config{
+		InstanceID:     "16b003e5-1bab-52bb-be10-0e83ec1c40ea",
+		ApprovedWorker: image, WorkerSHA256: fmt.Sprintf("%x", sha256.Sum256(image)), WorkDir: t.TempDir(),
+		WorkerArgs: []string{"-test.run=^TestOldAudioWorkerHelper$", "--", mode},
 	}}
+}
+
+func TestAudioVersionAvailableOnlyAfterVerifiedHandshake(t *testing.T) {
+	p := approvedTestProcessor(t, "--current-audio-worker")
 	if p.PluginVersion() != "" {
 		t.Fatal("audio version was published before handshake")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	completed := fmt.Errorf("fixture operation completed")
-	err = p.run(ctx, "verify-version", bytes.NewReader([]byte{1}), 1, io.Discard, func(*pluginproto.Peer, string, string) error {
+	err := p.run(ctx, "verify-version", bytes.NewReader([]byte{1}), 1, io.Discard, func(*pluginproto.Peer, string, string) error {
 		return completed
 	})
 	if err != completed || p.PluginVersion() != audioPluginVersion {
@@ -94,23 +100,11 @@ func TestAudioVersionAvailableOnlyAfterVerifiedHandshake(t *testing.T) {
 }
 
 func TestOldAudioWorkerRejectedBeforeProcessing(t *testing.T) {
-	path, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash, err := executableHash(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &Processor{config: Config{
-		InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea",
-		WorkerPath: path, WorkerSHA256: hash, WorkDir: t.TempDir(),
-		WorkerArgs: []string{"-test.run=^TestOldAudioWorkerHelper$", "--", "--old-audio-worker"},
-	}}
+	p := approvedTestProcessor(t, "--old-audio-worker")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	called := false
-	err = p.run(ctx, "reject-old-worker", bytes.NewReader([]byte{1}), 1, io.Discard, func(*pluginproto.Peer, string, string) error {
+	err := p.run(ctx, "reject-old-worker", bytes.NewReader([]byte{1}), 1, io.Discard, func(*pluginproto.Peer, string, string) error {
 		called = true
 		return nil
 	})

@@ -1,9 +1,9 @@
 package config
 
 import (
-	"path/filepath"
-	"strings"
+	"slices"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"go.yaml.in/yaml/v3"
 )
@@ -17,11 +17,6 @@ func discoverBuiltin(list, node *yaml.Node, id string) (*yaml.Node, error) {
 		}
 		list.Content = append(list.Content, node)
 		if err := setNode(node, "enabled", true); err != nil {
-			return nil, err
-		}
-	}
-	if mappingValue(node, "execution") == nil {
-		if err := setNode(node, "execution", "builtin"); err != nil {
 			return nil, err
 		}
 	}
@@ -41,23 +36,25 @@ func discoverDefaultInstance(node *yaml.Node, name string, used map[string]bool)
 	return setNode(node, "instances", []Instance{{InstanceID: id, Enabled: true}})
 }
 
-// NormalizeRuntime 补齐日志默认值，并将旧随包 SQLite 配置迁移为主进程内执行。
-// 不改写磁盘配置，也不影响显式选择的外部存储后端。
+// NormalizeRuntime 根据受信发布声明绑定随包制品，并补齐日志默认值。
 func (c *Config) NormalizeRuntime() {
+	slices.Sort(c.DisabledResourcePlugins)
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]
+		p.Execution = p.ExecutionMode()
+		if p.PluginID == localFilesPluginID && p.ExecutionMode() == "sandbox" && p.Executable == "" {
+			p.Executable = localFilesWasmPath()
+			if p.SHA256 == "" {
+				p.SHA256 = bundledplugin.LocalFilesWasmSHA256
+			}
+		}
 		for ii := range p.Instances {
+			p.Instances[ii].FileAccess = p.Instances[ii].FileAccess.normalized()
 			p.Instances[ii] = c.BindDirectoryInstance(p.PluginID, p.Instances[ii])
 		}
 	}
+	c.BindPluginPermissions()
 	c.Logging = c.Logging.normalized(c.DataRoot)
-	if c.Storage.Backend == "plugin" && c.Storage.Execution != "process" {
-		name := strings.TrimSuffix(strings.ToLower(filepath.Base(c.Storage.Executable)), ".exe")
-		if name == "musicfs-plugin-storage-sqlite" || name == "musicfs-plugin-sqlite" || name == "musicfs-plugins" && onlineSelectorArgs(c.Storage.Args, "storage-sqlite") {
-			c.Storage.Backend = "sqlite"
-			c.Storage.Executable, c.Storage.SHA256, c.Storage.Args = "", "", nil
-		}
-	}
 	// 旧配置中的服务端音效不会进入播放或插件运行时。
 	c.AudioDSP = AudioDSPConfig{}
 	c.AudioChannels = AudioChannelsConfig{}

@@ -117,9 +117,11 @@ GET 返回每个 `roots[]` 条目的完整有效设置 `importDefaults`。PUT �
 
 ## 插件数据库接口
 
-当前 Local Files 的插件宿主提供 `host.database.get` 和 `host.database.compareAndSet`，沿用 SDK 的 StateRequest/StateValue：key、revision 与 value，value 是 JSON 文档的字节数组，wire 沿用 Base64 编码。不存在的键返回 revision=0；写入必须匹配当前修订，成功加一。键限 1—80 个小写字母、数字、下划线、连字符，值不超过 512 KiB。调用不能指定插件、实例、数据库路径或 SQL，命名空间来自启动时绑定的实例。
+所有插件可通过 `host.database.get` 读取当前实例的普通业务键。已获数据库写权限的目录插件可用 `host.database.compareAndSet` 更新这些键。宿主从启动时绑定的插件和实例确定数据库命名空间。
 
-插件可独立读写普通配置键；`host-` 前缀为宿主保留，其中 `host-configuration` 是上述管理设置，只允许插件读取。插件不能自行写入这些键扩大授权；实际音乐目录、扫描默认值与监听设置的修改必须经过管理接口，防止直接数据库写入绕过校验和生命周期。旧 host.state 接口仍维护曲目身份状态，保持原有作用域。其他角色的宿主尚未接入这两个数据库方法。
+读写沿用 SDK 的 StateRequest 和 StateValue。键长为 1–80 个小写字母、数字、下划线或连字符，值是最大 512 KiB 的 JSON 文档字节，在协议中以 Base64 编码。不存在的键返回 `revision=0`。写入须匹配当前修订，成功后修订加一。
+
+`host-` 前缀专供宿主保存原始管理记录，包括目录路径与部署授权。插件通过 `host.config.get` 获取当前实例可见的配置、更改后的偏好和只读设置。目录、扫描默认值和监听设置由管理接口校验后保存。
 
 数据库存放在已有 providers 备份范围内。迁移部署时应使用停服备份/恢复流程，同时保留 YAML、主数据库、providers 状态与插件配置数据库。
 

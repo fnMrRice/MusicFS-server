@@ -57,7 +57,6 @@ func TestYAMLFingerprintsActualToolsMediaAuthorizationAndPlayback(t *testing.T) 
 		t.Fatal(err)
 	}
 	pin := fmt.Sprintf("%x", sha256.Sum256(fpbytes))
-	provider, audio, ncm := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-audio-ffmpeg"), build(t, "musicfs-plugin-ncm")
 	music := t.TempDir()
 	wave := fingerprintWave(32)
 	payloads := map[string][]byte{"source.wav": wave}
@@ -86,9 +85,9 @@ func TestYAMLFingerprintsActualToolsMediaAuthorizationAndPlayback(t *testing.T) 
 		cfg, base := yamlServiceConfig(t)
 		cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 		cfg.Plugins = []config.Plugin{
-			{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic audio", Path: "resource://local"}}}}}},
-			{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
-			{PluginID: "musicfs.plugin.decoder.ncm", Executable: ncm, Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
+			{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic audio", Path: "resource://local"}}}}}},
+			{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+			{PluginID: "musicfs.plugin.decoder.ncm", Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
 		}
 		cfg.Fingerprinting = config.FingerprintingConfig{Enabled: true, FpcalcPath: fpcalc, FpcalcSHA256: pin, MaxConcurrent: 1, TimeoutSeconds: 30}
 		disableLocalLyricsImport(&cfg)

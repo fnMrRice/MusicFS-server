@@ -44,7 +44,7 @@ func TestBundledDiscoveryDefaultsAndPendingConfiguration(t *testing.T) {
 		if !p.Enabled || len(p.Instances) != 1 || !p.Instances[0].Enabled {
 			t.Fatalf("invalid discovery: %+v", p)
 		}
-		if !p.InProcess() || p.Executable != "" || len(p.Args) != 0 {
+		if p.InProcess() != (p.PluginID != "musicfs.plugin.source.localfiles") || len(p.Args) != 0 {
 			t.Fatalf("builtin discovery requires an external program: %+v", p)
 		}
 		wantPending := p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg"
@@ -82,9 +82,6 @@ func TestBundledDiscoveryPreservesDisableAndExternalExecutable(t *testing.T) {
         enabled: false
         config: {}
   - pluginId: musicfs.plugin.source.qqmusic
-    execution: process
-    executable: './external-worker'
-    args: ['literal argument with spaces', '$(not-a-shell)']
     instances: []
 `)
 	for _, p := range doc.Config.Plugins {
@@ -98,8 +95,8 @@ func TestBundledDiscoveryPreservesDisableAndExternalExecutable(t *testing.T) {
 				t.Fatal("explicit instance settings were changed")
 			}
 		case "musicfs.plugin.source.qqmusic":
-			if p.Enabled || p.Args[1] != "$(not-a-shell)" || !strings.HasSuffix(p.Executable, "external-worker") {
-				t.Fatal("external executable was changed")
+			if p.Enabled || len(p.Instances) != 0 || !p.InProcess() {
+				t.Fatal("explicit empty selection was changed")
 			}
 		}
 	}

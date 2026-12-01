@@ -20,7 +20,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 目录按功能聚合，扫描、识别、补全和写回由各业务调度。具体插件位于 `plugins/` 下，公共 SDK、HTTP 文件读取与在线平台实现各有独立 Go 模块。[开发说明](development/README.md)
 
-默认运行只启动 `musicfs`，所有官方内置插件编译到 Server 主进程：Local Files、CD 专辑抓轨目录、FFmpeg、NCM、本地 Scraper、网易云、QQ 音乐、Apple Music、Bilibili、SQLite，以及指纹、标签、评分和缩略图实现。安装包中的 `musicfs-plugins` 提供各插件的命令入口，只有显式外部进程配置才执行；它不再是默认运行前提。SQLite 使用专用存储接口和部署配置，不参加普通插件自动发现。FFmpeg、ffprobe、fpcalc 仍可作为受控外部工具运行。分拆构建与安装配置见[部署](operations/deployment.md)。
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。安装包内两份文件配套交付。FFmpeg、ffprobe 和 fpcalc 继续按任务启动。[执行与授权](plugins/execution.md)
 
 当前具备目录来源扫描、原流/处理/NCM 播放、识别与人工关联、内容补全与受限写回、在线资料与歌单接口、缓存、备份和生命周期协议。网易云与 Bilibili 的平台音频按需读取，各来源的账号、元数据和播放验收范围见[在线来源](providers/online.md)和 [Bilibili 实现说明](providers/bilibili.md)。目录来源已可读取本地、SMB、NFS、HTTP(S)、FTP 和 WebDAV 位置，实体 NAS 兼容性仍待验收。
 
@@ -50,7 +50,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 宿主业务通过可信注册能力及公共接口调用插件；官方实现的身份和工厂集中于装配层。目录配置、作品包、在线登录与资源规则、音频处理/解码、DSP、Scraper、分析和标签格式均支持受信任实现替换，具体边界见[插件架构](plugins/plugin-architecture.md)。配置预加载和私有状态使用所选存储驱动，不以 SQLite 文件存在与否决定读取。该扩展方式需要重新装配构建，不等于已实现第三方动态安装。
 
-既有来源、解码和 Scraper 内置适配在每实例或任务独立的内存流上运行版本化 JSON-RPC，DSP gain 保留内存流上的 PCM 帧协议，SQLite 直接使用后端接口。音频、NCM 和 Scraper 正文仍走任务限定的私有二进制通道。普通插件只有显式 `execution: process` 才通过 stdio 启动外部程序；内置代码与 Server 共享地址空间，取消和退出依靠协作，不提供崩溃、内存破坏或卡死隔离。外部进程也不等于操作系统沙箱。当前按已支持身份与角色接入，任意 manifest 不能自动安装为新插件，见[插件架构](plugins/plugin-architecture.md)。
+本地音乐来源在 Wasm 线性内存运行，通过标准输入输出与宿主交换 JSON-RPC。现有原生来源、解码和 Scraper 通过实例或任务独立的内存流通信，音频与附件使用任务限定的私有二进制通道。原生实现的故障可能影响 Server。宿主按受信任的身份、类型和执行模式装配插件。[插件架构](plugins/plugin-architecture.md)
 
 | 新增内置插件 | 接口 | 当前实现与宿主边界 |
 | --- | --- | --- |

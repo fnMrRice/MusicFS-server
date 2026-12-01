@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": ["configVersion", "allowedOrigins"],
   "properties": {
+    "disabledResourcePlugins": { "type": "array", "uniqueItems": true, "items": { "type": "string" }, "description": "停用的资源获取插件 ID，重启生效。" },
     "resourceLocations": {
       "type": "array", "maxItems": 256,
       "description": "服务端允许读取的位置。显式空列表禁止目录访问，来源以 resource://位置ID/子目录 选择位置。",
@@ -40,7 +41,7 @@
         "plugins": {"type": "object", "maxProperties": 128, "propertyNames": {"type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]{0,126}[A-Za-z0-9_-])?$", "not": {"pattern": "^([cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])(\\.|$)"}}, "additionalProperties": {"enum": ["trace", "debug", "info", "warn", "error"]}, "default": {}, "description": "按插件 ID 覆盖等级；未列出的插件继承全局等级。"}
       }
     },
-    "storage": {"type":"object","additionalProperties":false,"description":"存储后端默认使用内置 SQLite。选择 postgres 时主库和插件私有状态共用 options 指定的 PostgreSQL 数据库。","properties":{"backend":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,63}$","default":"sqlite"},"options":{"type":"object","maxProperties":32,"additionalProperties":{"type":"string","maxLength":4096}},"executable":{"$ref":"#/$defs/NonemptyPath"},"sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},"args":{"type":"array","maxItems":64,"items":{"type":"string","maxLength":4096}},"execution":{"enum":["builtin","process"],"default":"builtin"}},"if":{"required":["backend"],"properties":{"backend":{"const":"plugin"}}},"then":{"required":["executable","sha256"]},"else":{"not":{"anyOf":[{"required":["executable"]},{"required":["sha256"]},{"required":["args"]}]}},"allOf":[{"if":{"required":["execution"],"properties":{"execution":{"const":"process"}}},"then":{"required":["backend"],"properties":{"backend":{"const":"plugin"}}}},{"if":{"required":["execution","backend"],"properties":{"execution":{"const":"builtin"},"backend":{"const":"plugin"}}},"then":{"anyOf":[{"properties":{"executable":{"pattern":"(^|[/\\\\])[mM][uU][sS][iI][cC][fF][sS]\\-[pP][lL][uU][gG][iI][nN]\\-[sS][tT][oO][rR][aA][gG][eE]\\-[sS][qQ][lL][iI][tT][eE](\\.[eE][xX][eE])?$"}}},{"properties":{"executable":{"pattern":"(^|[/\\\\])[mM][uU][sS][iI][cC][fF][sS]\\-[pP][lL][uU][gG][iI][nN]\\-[sS][qQ][lL][iI][tT][eE](\\.[eE][xX][eE])?$"}}},{"required":["args"],"properties":{"executable":{"pattern":"(^|[/\\\\])[mM][uU][sS][iI][cC][fF][sS]\\-[pP][lL][uU][gG][iI][nN][sS](\\.[eE][xX][eE])?$"},"args":{"enum":[["--plugin","storage-sqlite"],["--plugin=storage-sqlite"]]}}}]}},{"if":{"required":["backend"],"properties":{"backend":{"const":"postgres"}}},"then":{"required":["options"],"properties":{"options":{"$ref":"#/$defs/PostgresOptions"}}}}]},
+    "storage": {"type":"object","additionalProperties":false,"properties":{"backend":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,63}$","not":{"const":"plugin"},"default":"sqlite"},"options":{"type":"object","maxProperties":32,"additionalProperties":{"type":"string","maxLength":4096}}},"if":{"required":["backend"],"properties":{"backend":{"const":"postgres"}}},"then":{"required":["options"],"properties":{"options":{"$ref":"#/$defs/PostgresOptions"}}}},
     "pluginBundle": {"$ref": "#/$defs/Path"},
     "configVersion": {"const": 1},
     "listen": {"type": "string", "minLength": 1, "default": "127.0.0.1:8080"},
@@ -159,6 +160,20 @@
     "plugins": {"type": "array", "items": {"oneOf": [{"$ref": "#/$defs/LocalPlugin"}, {"$ref": "#/$defs/FFmpegPlugin"}, {"$ref": "#/$defs/NCMPlugin"}, {"$ref": "#/$defs/LocalScraperPlugin"}, {"$ref": "#/$defs/OnlinePlugin"}, {"$ref": "#/$defs/RegisteredPlugin"}]}}
   },
   "$defs": {
+    "ExtensionNetwork": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "http": {"$ref": "#/$defs/ExtensionNetworkTargets"},
+        "websocket": {"$ref": "#/$defs/ExtensionNetworkTargets"},
+        "tcp": {"$ref": "#/$defs/ExtensionNetworkTargets"},
+        "udp": {"$ref": "#/$defs/ExtensionNetworkTargets"}
+      },
+      "description": "按协议授权出站目标。HTTP 和 WebSocket 使用精确源站，TCP 和 UDP 使用精确主机与端口。"
+    },
+    "ExtensionNetworkTargets": {
+      "type": "array", "maxItems": 64, "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 8192}
+    },
     "PostgresOptions": {
       "type": "object", "additionalProperties": false, "required": ["host", "database", "user"],
       "properties": {
@@ -183,7 +198,23 @@
     "ResourcePath": {"type":"string","maxLength":4096,"pattern":"^resource://[A-Za-z0-9_-]{1,128}(/[^/:\\\\\u0000-\u001F\u007F-\u009F]+)*$","not":{"pattern":"/\\.\\.?(/|$)"},"description":"服务端资源位置及其中的相对子目录。"},
     "Enabled": {"type": "object", "required": ["enabled"], "properties": {"enabled": {"const": true}}},
     "BundledPlugin": {"required": ["args"], "properties": {"args": {"type": "array", "prefixItems": [{"const": "--plugin"}], "minItems": 2}}},
-    "Plugin": {"type":"object","additionalProperties":false,"required":["pluginId"],"properties":{"pluginId":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},"executable":{"$ref":"#/$defs/Path"},"args":{"type":"array","maxItems":64,"items":{"type":"string","maxLength":4096,"pattern":"^[^\u0000]*$"}},"sha256":{"type":"string","pattern":"^(?:[a-fA-F0-9]{64})?$"},"enabled":{"type":"boolean","default":false},"instances":{"type":"array"},"execution":{"enum":["builtin","process"],"default":"builtin"}},"if":{"allOf":[{"$ref":"#/$defs/Enabled"},{"required":["execution"],"properties":{"execution":{"const":"process"}}}]},"then":{"required":["executable"],"properties":{"executable":{"$ref":"#/$defs/NonemptyPath"}}}},
+    "Plugin": {
+      "type":"object","additionalProperties":false,"required":["pluginId"],
+      "properties":{
+        "pluginId":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+        "executable":{"$ref":"#/$defs/NonemptyPath"},
+        "args":{"type":"array","maxItems":64,"items":{"type":"string","maxLength":4096,"pattern":"^[^\u0000]*$"}},
+        "sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},
+        "enabled":{"type":"boolean","default":false},"instances":{"type":"array"},
+        "network":{"$ref":"#/$defs/ExtensionNetwork"},
+        "unsandboxed":{"type":"object","additionalProperties":false,"required":["pluginId","sha256"],"properties":{"pluginId":{"type":"string","minLength":1,"maxLength":128},"sha256":{"type":"string","pattern":"^[A-Fa-f0-9]{64}$"}}}
+      },
+      "allOf":[
+        {"if":{"required":["executable"]},"then":{"required":["sha256"]}},
+        {"if":{"required":["unsandboxed"]},"then":{"required":["executable","sha256"]}},
+        {"if":{"properties":{"pluginId":{"const":"musicfs.plugin.source.localfiles"}}},"then":{"not":{"anyOf":[{"required":["unsandboxed"]},{"required":["args"]}]}}}
+      ]
+    },
     "Instance": {
       "type": "object",
       "additionalProperties": false,
@@ -194,6 +225,10 @@
       "properties": {
         "instanceId": {
           "$ref": "#/$defs/InstanceID"
+        },
+        "fileAccess": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"readRoots": {"$ref":"#/$defs/FileRootIDs"}, "writeRoots": {"$ref":"#/$defs/FileRootIDs"}}
         },
         "permissions": {"type": "object", "additionalProperties": false, "required": ["readDirectories"], "properties": {"readDirectories": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/NonemptyPath"}}}},
         "name": {
@@ -211,6 +246,7 @@
         }
       }
     },
+    "FileRootIDs": {"type":"array","description":"至多 64 个不同的逻辑根标识，重复值合并。","items":{"allOf":[{"$ref":"#/$defs/ID"},{"not":{"enum":["config","serverConfig"]}}]}},
     "MusicRoot": {
       "type": "object", "additionalProperties": false, "required": ["id", "name", "path"],
       "properties": {"id": {"$ref": "#/$defs/ID"}, "name": {"type": "string", "minLength": 1}, "path": {"$ref": "#/$defs/NonemptyPath"}, "importDefaults": {"$ref": "#/$defs/ImportOverrides"}}

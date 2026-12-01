@@ -1,23 +1,33 @@
 package pluginhost
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/extensionnet"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 )
 
 type Config struct {
+	Files               *local.FileService
+	Granted             []string
+	Values              pluginservices.ValueReader
 	PluginID            string
-	Builtin             bool
-	Executable          string
+	Unsandboxed         *config.NativeApproval
+	Artifact            []byte
+	Network             extensionnet.Policy
+	Settings            json.RawMessage
 	Args                []string
 	SHA256              string
 	InstanceID          string
@@ -43,7 +53,8 @@ func (c Config) snapshotTimeouts() (time.Duration, time.Duration) {
 }
 
 func (c Config) Validate() error {
-	if c.PluginID != "" && !pluginconfig.SupportsDirectories(c.PluginID) {
+	d, known := pluginconfig.Lookup(c.PluginID)
+	if !known || !d.Directories {
 		return fmt.Errorf("UNSUPPORTED: plugin has no registered directory capability")
 	}
 	idle, lifetime := c.snapshotTimeouts()
@@ -56,30 +67,24 @@ func (c Config) Validate() error {
 	if c.InstanceID == "" || c.UserID == "" || !filepath.IsAbs(c.StateDir) {
 		return fmt.Errorf("ACCESS_DENIED: invalid worker configuration")
 	}
-	if c.Builtin {
+	switch {
+	case d.Execution == "sandbox":
+		if c.Unsandboxed != nil || len(c.Args) != 0 || len(c.Artifact) > 16<<20 || !bytes.HasPrefix(c.Artifact, []byte{0, 'a', 's', 'm', 1, 0, 0, 0}) {
+			return fmt.Errorf("ACCESS_DENIED: expected sandboxed WebAssembly artifact")
+		}
+	case d.ExternalNative:
+		if c.Unsandboxed == nil || c.Unsandboxed.PluginID != d.ID || !strings.EqualFold(c.Unsandboxed.SHA256, c.SHA256) || len(c.Artifact) > 128<<20 {
+			return fmt.Errorf("ACCESS_DENIED: native artifact approval is required")
+		}
+	default:
+		if c.Unsandboxed != nil || len(c.Args) != 0 || len(c.Artifact) != 0 || c.SHA256 != "" {
+			return fmt.Errorf("ACCESS_DENIED: builtin provider cannot use an external artifact")
+		}
 		return nil
 	}
-	if !filepath.IsAbs(c.Executable) {
-		return fmt.Errorf("ACCESS_DENIED: invalid worker executable")
-	}
-	f, err := os.Open(c.Executable)
-	if err != nil {
-		return fmt.Errorf("UNSUPPORTED: worker executable unavailable")
-	}
-	defer f.Close()
-	i, err := f.Stat()
-	if err != nil || !i.Mode().IsRegular() {
-		return fmt.Errorf("UNSUPPORTED: invalid worker executable")
-	}
-	if c.SHA256 == "" {
-		return fmt.Errorf("ACCESS_DENIED: worker checksum required")
-	}
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return err
-	}
-	if hex.EncodeToString(h.Sum(nil)) != c.SHA256 {
-		return fmt.Errorf("ACCESS_DENIED: worker checksum mismatch")
+	digest := sha256.Sum256(c.Artifact)
+	if len(c.Artifact) == 0 || !strings.EqualFold(hex.EncodeToString(digest[:]), c.SHA256) {
+		return fmt.Errorf("ACCESS_DENIED: invalid approved worker artifact")
 	}
 	return nil
 }

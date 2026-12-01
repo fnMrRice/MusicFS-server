@@ -27,13 +27,13 @@ func TestEnableDoesNotApplyPendingDisableAtTheOtherLevel(t *testing.T) {
 			waitStatus(t, h, enabled, "succeeded")
 			snapshot := h.manager.Snapshot()
 			state := snapshot.Items[0].Instances[0]
-			if !snapshot.RestartRequired || !enabled.RestartRequired || state.RuntimeState != "ready" || !state.EffectiveEnabled || !state.AcceptingNewWork || h.starts.Load() != 1 {
+			if !snapshot.RestartRequired || !enabled.RestartRequired || state.RuntimeState != "disabled" || state.EffectiveEnabled || state.AcceptingNewWork || h.starts.Load() != 0 {
 				t.Fatal("enable applied the other level's saved disable", snapshot)
 			}
 			undo := stateChange(t, h, pendingTarget, "undo-other-level-disable", true, "drain")
 			waitStatus(t, h, undo, "succeeded")
-			if after := waitApplied(t, h.manager); after.RestartRequired || h.starts.Load() != 1 || h.stops.Load() != 0 {
-				t.Fatal("undoing the pending switch rebuilt an already running worker", after)
+			if after := h.manager.Snapshot(); !after.RestartRequired || h.starts.Load() != 0 || h.stops.Load() != 0 {
+				t.Fatal("enabling the initially disabled level changed the running worker", after)
 			}
 		})
 	}

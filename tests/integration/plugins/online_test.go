@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,11 +34,15 @@ func onlineBinary(t *testing.T, pkg, name string) string {
 }
 func onlineConfig(t *testing.T, path, platform string) pluginhost.OnlineConfig {
 	t.Helper()
+	if path == "" {
+		return pluginhost.OnlineConfig{Transport: &testkit.OnlineTransport{}, StateDir: t.TempDir(), Platform: platform, UserID: "owner", InstanceID: "a82dbe7f-4bf7-5101-9317-70c7890b19d7", Timeout: 3 * time.Second}
+	}
 	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pluginhost.OnlineConfig{Executable: path, SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), StateDir: t.TempDir(), Platform: platform, UserID: "owner", InstanceID: "a82dbe7f-4bf7-5101-9317-70c7890b19d7", Timeout: 3 * time.Second}
+	digest := fmt.Sprintf("%x", sha256.Sum256(body))
+	return pluginhost.OnlineConfig{Unsandboxed: testkit.OnlineFixtureApproval(t, platform, digest), ApprovedWorker: body, SHA256: digest, StateDir: t.TempDir(), Platform: platform, UserID: "owner", InstanceID: "a82dbe7f-4bf7-5101-9317-70c7890b19d7", Timeout: 3 * time.Second}
 }
 func onlineExpect(t *testing.T, err error, code string) {
 	t.Helper()
@@ -61,8 +66,7 @@ func onlineStart(t *testing.T, cfg pluginhost.OnlineConfig) *pluginhost.OnlineWo
 }
 
 func TestActualOnlineWorkerMappingScopeAndCleanup(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "online-fixture")
-	cfg := onlineConfig(t, path, online.Netease)
+	cfg := onlineConfig(t, "", online.Netease)
 	w := onlineStart(t, cfg)
 	for _, capability := range w.Descriptor().Capabilities {
 		if capability.Name == "recommendations.tracks" && capability.Supported {
@@ -126,8 +130,7 @@ func TestActualOnlineWorkerMappingScopeAndCleanup(t *testing.T) {
 }
 
 func TestActualOnlineWorkerCancellationAndInvalidResults(t *testing.T) {
-	path := onlineBinary(t, "./tests/testkit/online-worker", "online-fixture")
-	cfg := onlineConfig(t, path, online.Netease)
+	cfg := onlineConfig(t, "", online.Netease)
 	w := onlineStart(t, cfg)
 	loginOnlineFixture(t, w)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -140,16 +143,11 @@ func TestActualOnlineWorkerCancellationAndInvalidResults(t *testing.T) {
 		t.Fatalf("cancellation broke the control channel: %v", err)
 	}
 	_ = w.Close()
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := onlineBinary(t, "./tests/testkit/online-worker", "invalid-result")
 	for _, mode := range []string{"bad-scope", "bad-url"} {
-		malicious := filepath.Join(t.TempDir(), mode+filepath.Ext(path))
-		if err = os.WriteFile(malicious, body, 0700); err != nil {
-			t.Fatal(err)
-		}
-		bad := onlineStart(t, onlineConfig(t, malicious, online.Netease))
+		fixture := onlineConfig(t, path, testkit.ResultFixturePlatform)
+		fixture.Args = []string{mode}
+		bad := onlineStart(t, fixture)
 		_, err = bad.Search(context.Background(), online.SearchRequest{Query: "fixture", Limit: 1})
 		onlineExpect(t, err, "PROTOCOL_MISMATCH")
 		_ = bad.Close()
@@ -159,8 +157,7 @@ func TestActualOnlineWorkerCancellationAndInvalidResults(t *testing.T) {
 func TestActualOnlineEntrypointsAndUnsupportedPlatforms(t *testing.T) {
 	for _, platform := range []string{online.Netease, online.QQMusic, online.AppleMusic} {
 		t.Run(platform, func(t *testing.T) {
-			path := onlineBinary(t, "github.com/fnMrRice/MusicFS-server/plugins/source/online/cmd/musicfs-plugin-"+platform, "online-"+platform)
-			cfg := onlineConfig(t, path, platform)
+			cfg := onlineConfig(t, "", platform)
 			w := onlineStart(t, cfg)
 			if d := w.Descriptor(); d.Platform != platform || d.Validate(platform) != nil {
 				t.Fatal("descriptor mismatch")
@@ -175,20 +172,17 @@ func TestActualOnlineEntrypointsAndUnsupportedPlatforms(t *testing.T) {
 				onlineExpect(t, err, "PLATFORM_AUTH_REQUIRED")
 			}
 			_ = w.Close()
-			cfg.Platform = online.AppleMusic
-			if platform == online.AppleMusic {
-				cfg.Platform = online.Netease
-			}
+			cfg.Platform = "unregistered-platform"
 			if wrong, err := pluginhost.StartOnline(context.Background(), cfg); err == nil {
 				wrong.Close()
-				t.Fatal("another platform executable was accepted")
+				t.Fatal("unregistered platform was accepted")
 			}
 		})
 	}
 }
 
 func TestOnlineDisabledAndChecksumRejectBeforeStart(t *testing.T) {
-	cfg := pluginhost.OnlineConfig{Executable: filepath.Join(t.TempDir(), "missing.exe"), SHA256: strings.Repeat("0", 64), StateDir: filepath.Join(t.TempDir(), "must-not-exist"), Platform: online.Netease, UserID: "owner", InstanceID: "1463118e-e2d1-564a-ab70-05a357c1b9bf", Disabled: true}
+	cfg := pluginhost.OnlineConfig{SHA256: strings.Repeat("0", 64), StateDir: filepath.Join(t.TempDir(), "must-not-exist"), Platform: online.Netease, UserID: "owner", InstanceID: "1463118e-e2d1-564a-ab70-05a357c1b9bf", Disabled: true}
 	if w, err := pluginhost.StartOnline(context.Background(), cfg); err == nil {
 		w.Close()
 		t.Fatal("disabled instance started")
@@ -196,14 +190,13 @@ func TestOnlineDisabledAndChecksumRejectBeforeStart(t *testing.T) {
 	if _, err := os.Stat(cfg.StateDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("disabled instance created runtime state")
 	}
-	path := onlineBinary(t, "./tests/testkit/online-worker", "qqfixture")
-	cfg = onlineConfig(t, path, online.QQMusic)
-	cfg.SHA256 = strings.Repeat("0", 64)
+	cfg = onlineConfig(t, "", online.QQMusic)
+	cfg.ApprovedWorker = []byte("unapproved")
 	if w, err := pluginhost.StartOnline(context.Background(), cfg); err == nil {
 		w.Close()
-		t.Fatal("untrusted executable started")
+		t.Fatal("builtin accepted external executable")
 	}
-	cfg = onlineConfig(t, path, online.QQMusic)
+	cfg.ApprovedWorker = nil
 	w := onlineStart(t, cfg)
 	_, err := w.Search(context.Background(), online.SearchRequest{Query: "fixture", Limit: 1})
 	onlineExpect(t, err, "PLATFORM_AUTH_REQUIRED")

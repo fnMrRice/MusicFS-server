@@ -89,7 +89,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 	}
 	discardRetiredSettings(root)
 	normalizeIdentityNodes(root)
-	if err := discoverBundle(root, filepath.Dir(abs)); err != nil {
+	if err := discoverBundle(root); err != nil {
 		return nil, err
 	}
 	if err := validateDocumentShape(root); err != nil {
@@ -122,12 +122,12 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 		return nil, err
 	}
 	if expected != nil && !SameStartupSettings(*expected, c) {
-		return nil, errors.New("deployment storage, logging or resource locations changed; restart is required")
+		return nil, errors.New("deployment storage, logging, resource locations or plugin authority changed; restart is required")
 	}
 	if err := loadLocalDirectoryDefaults(context.Background(), &c); err != nil {
 		return nil, err
 	}
-	markPendingConfiguration(&c, bundlePath(root, filepath.Dir(abs)))
+	markPendingConfiguration(&c)
 	for pi := range c.Plugins {
 		if !pluginconfig.SupportsDirectories(c.Plugins[pi].PluginID) {
 			continue
@@ -148,6 +148,7 @@ func parseDocument(raw []byte, path string, overrides map[string]string, expecte
 	if err := loadPluginSettings(context.Background(), doc); err != nil {
 		return nil, err
 	}
+	doc.Config.BindPluginPermissions()
 	if err := doc.Config.Validate(); err != nil {
 		return nil, err
 	}

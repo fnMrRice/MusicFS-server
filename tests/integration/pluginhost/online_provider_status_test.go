@@ -3,6 +3,7 @@ package pluginhost_test
 import (
 	"context"
 	"errors"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,7 +24,7 @@ func TestOnlineProviderStatusIndependentOfAccountRPC(t *testing.T) {
 	ctx := t.Context()
 	w, dir := startOnline(t)
 	gate := plugincontrol.NewGate(true)
-	host, err := onlinehost.New([]onlinehost.Runtime{{Owner: "owner", InstanceID: "online", Platform: online.Netease, ConfigRevision: "1", Enabled: true, Provider: w, Gate: gate}})
+	host, err := onlinehost.New([]onlinehost.Runtime{{Owner: "owner", InstanceID: "online", Platform: testkit.HostFixturePlatform, ConfigRevision: "1", Enabled: true, Provider: w, Gate: gate}})
 	if err != nil {
 		t.Fatal(err)
 	}

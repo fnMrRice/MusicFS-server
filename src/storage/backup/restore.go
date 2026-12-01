@@ -10,6 +10,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/extensionnet"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"go.yaml.in/yaml/v3"
 )
@@ -178,15 +179,32 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 	c.Hashing.Auto = false
 	c.Fingerprinting.Enabled = false
 	c.Metadata.Automatic.Enabled = false
+	retained := c.Plugins[:0]
 	for i := range c.Plugins {
+		// 恢复只保留插件身份与实例，外部制品及本机授权由恢复部署重新批准。
+		p := &c.Plugins[i]
+		if !p.InProcess() && p.PluginID != "musicfs.plugin.source.localfiles" {
+			continue
+		}
+		p.Execution, p.Executable, p.SHA256 = "", "", ""
+		p.Args, p.Unsandboxed = nil, nil
+		p.Network = extensionnet.Policy{}
 		c.Plugins[i].Enabled = false
 		for j := range c.Plugins[i].Instances {
 			c.Plugins[i].Instances[j].Enabled = false
+			c.Plugins[i].Instances[j].FileAccess = config.FileAccess{}
 		}
+		retained = append(retained, *p)
 	}
+	c.Plugins = retained
+	c.NormalizeRuntime()
 	c.AccessToken = domain.NewID() // Validation only: AccessToken is excluded from YAML.
 	if err = c.Validate(); err != nil {
 		return err
+	}
+	// 运行时装配填入的是本次恢复命令的路径；目标安装从自己的发行包解析制品。
+	for i := range c.Plugins {
+		c.Plugins[i].Executable, c.Plugins[i].SHA256 = "", ""
 	}
 	raw, err = yaml.Marshal(c)
 	if err != nil {

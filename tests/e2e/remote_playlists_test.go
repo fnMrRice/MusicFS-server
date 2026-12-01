@@ -2,9 +2,6 @@ package e2e_test
 
 import (
 	"encoding/json"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -37,21 +34,12 @@ func authenticatePlaylistFixture(t *testing.T, c *client) string {
 }
 
 func TestRemotePlaylistsActualServerConservativeSyncAndDisabledRestart(t *testing.T) {
-	program := filepath.Join(t.TempDir(), "playlist-fixture")
-	if runtime.GOOS == "windows" {
-		program += ".exe"
-	}
-	command := exec.Command("go", "build", "-mod=readonly", "-o", program, "./tests/testkit/playlist-worker")
-	command.Dir = testkit.RepositoryRoot()
-	if raw, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build playlist fixture: %v %s", err, raw)
-	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, program, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")}
+	cfg.Plugins = []config.Plugin{onlinePlugin(online.Netease, "7fe223d0-a3bd-5e87-87f8-305dc26d9041")}
 	var imported playlists.RemotePlaylist
 	var first playlists.SnapshotPage
 	t.Run("explicit-import-and-conservative-sync", func(t *testing.T) {
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.PlaylistTransport{})
 		c := login(t, base, cfg.AccessToken)
 		accountID := authenticatePlaylistFixture(t, c)
 		ref := playlists.RemoteRef{InstanceID: "7fe223d0-a3bd-5e87-87f8-305dc26d9041", AccountID: accountID, ExternalID: "91"}
@@ -145,7 +133,7 @@ func TestRemotePlaylistsActualServerConservativeSyncAndDisabledRestart(t *testin
 			t.Skip("initial phase failed")
 		}
 		cfg.Plugins[0].Enabled = false
-		startNCMServer(t, cfg, base)
+		startNCMServer(t, cfg, base, &testkit.PlaylistTransport{})
 		c := login(t, base, cfg.AccessToken)
 		path := "/remote-playlists/" + imported.ID
 		current := albumRequest[playlists.RemotePlaylist](t, c, "GET", path, nil, "", 200, "RemotePlaylist")

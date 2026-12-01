@@ -14,7 +14,7 @@ import (
 func TestUnifiedOnlinePluginSelectsIsolatedPlatformInstances(t *testing.T) {
 	for _, entry := range []struct{ name, path string }{
 		{"online", "github.com/fnMrRice/MusicFS-server/plugins/source/online/cmd/musicfs-plugin-online"},
-		{"all", "./src/app/musicfs-plugins"},
+		{"all", "./tests/testapps/unified-worker"},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			path := onlineBinary(t, entry.path, "unified plugins with spaces")
@@ -27,8 +27,7 @@ func checkUnifiedOnlineInstances(t *testing.T, path string) {
 	t.Helper()
 	workers := make([]*pluginhost.OnlineWorker, 0, 3)
 	for _, platform := range []string{online.Netease, online.QQMusic, online.AppleMusic} {
-		cfg := onlineConfig(t, path, platform)
-		cfg.Args = []string{"--plugin", platform}
+		cfg := onlineConfig(t, "", platform)
 		w := onlineStart(t, cfg)
 		workers = append(workers, w)
 		if d := w.Descriptor(); d.Platform != platform || d.Validate(platform) != nil {
@@ -44,13 +43,13 @@ func checkUnifiedOnlineInstances(t *testing.T, path string) {
 			t.Fatal("closing one unified instance affected another platform", err)
 		}
 	}
-	cfg := onlineConfig(t, path, online.Netease)
+	cfg := onlineConfig(t, "", online.Netease)
 	cfg.Args = []string{"--plugin", online.QQMusic}
 	if wrong, err := pluginhost.StartOnline(context.Background(), cfg); err == nil {
 		_ = wrong.Close()
 		t.Fatal("unified worker accepted a mismatched platform scope")
 	} else {
-		onlineExpect(t, err, "PROTOCOL_MISMATCH")
+		onlineExpect(t, err, "ACCESS_DENIED")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

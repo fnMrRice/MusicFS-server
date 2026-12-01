@@ -13,6 +13,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/sdk/resource"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 )
 
@@ -27,7 +28,34 @@ type entrySnapshot struct {
 }
 
 func (w *Worker) handle(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+	if method == "host.permissions.request" {
+		return w.requestPermission(ctx, raw)
+	}
+	if method == "host.runtime.get" {
+		var query struct{}
+		if err := pluginproto.DecodeOnline(raw, &query); err != nil {
+			return nil, pluginproto.Failure("INVALID_ARGUMENT", "Expected empty runtime query")
+		}
+		rt := w.runtime
+		if w.config.Files != nil && w.config.Files.Scopes != nil {
+			rt = pluginservices.WithScopes(rt, w.config.Files.Scopes(ctx))
+		}
+		return pluginservices.WithValues(ctx, rt, w.config.Values)
+	}
+	if name := hostPermission(method, raw); name != "" && !w.runtime.Permission[name].Granted {
+		return nil, pluginproto.Failure("ACCESS_DENIED", "Plugin permission is not granted")
+	}
+	if strings.HasPrefix(method, "host.http.") || strings.HasPrefix(method, "host.socket.") || strings.HasPrefix(method, "host.permissions.") {
+		return w.network.Handle(ctx, method, raw)
+	}
 	switch method {
+	case "host.file.read", "host.file.write", "host.file.list":
+		if w.config.Files == nil {
+			return nil, pluginproto.Failure("ACCESS_DENIED", "File service is unavailable")
+		}
+		return w.config.Files.Handle(ctx, method, raw)
+	case "host.config.get":
+		return (pluginservices.ReadOnly{Settings: w.config.Settings, Values: w.config.Values}).Handle(ctx, method, raw)
 	case "host.database.get", "host.database.compareAndSet":
 		return w.database(ctx, method, raw)
 	case "host.entries":

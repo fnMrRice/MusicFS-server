@@ -25,7 +25,7 @@ sh scripts/build.sh
 sh scripts/check.sh
 ```
 
-构建默认生成 `musicfs` 与显式外部插件模式使用的 `musicfs-plugins`。需要独立插件程序时，可添加 `-SplitPlugins` 或 `--split-plugins`。检查脚本以 `GOWORK=off` 覆盖四个模块。在单个模块中运行 `go test ./...` 仅覆盖当前模块。[部署与制品](../operations/deployment.md)
+构建生成 `musicfs` 和配套的 `musicfs-plugin-local.wasm`。检查脚本使用 `GOWORK=off` 覆盖四个 Go 模块。[部署与制品](../operations/deployment.md)
 
 官方插件在[版本声明](../../sdk/bundledplugin/releases.json)中登记初始版本和实现文件，实际发布版本由 Server 独立计算。首个[发布基点](../../scripts/internal/pluginversions/release-baseline.json)是提交 `2d5656e5`，包含当时已发布的全部 31 个插件版本。新插件首次发布采用声明的初始版本。
 

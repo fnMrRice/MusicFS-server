@@ -1,6 +1,6 @@
 # 插件控制协议 1.0
 
-服务端与 Worker 使用 JSON-RPC 2.0 协商能力、提交任务和取消调用。内置实现使用内存流，外部进程使用标准输入输出。实现新适配器时，先核对对应角色的 Schema。
+服务端与 Worker 使用 JSON-RPC 2.0 协商能力、提交任务和取消调用。编译内原生实现使用内存流，Wasm 使用宿主管理的标准输入输出。实现新适配器时，先核对对应角色的 Schema。
 
 | 角色或模型 | 协议定义 |
 | --- | --- |
@@ -8,6 +8,8 @@
 | 在线来源描述与账号 | [在线来源 Schema](online.schema.json) · [账号 Schema](account.schema.json) · [账号作用域](account.md) |
 | 目录来源身份 | [目录身份与重新绑定](directory-identity.md) |
 | 专用工作进程 | [存储后端协议](../../../plugins/storage-plugins.md) |
+
+各实例读取配置、私有状态以及申请和使用出站网络的方法见[执行与授权](../../../plugins/execution.md)。
 
 ## 帧与握手
 
@@ -21,7 +23,7 @@
 | 字段 | 语义 |
 | --- | --- |
 | `instanceId` | 规范小写的非空 UUID，在实例配置生命周期内保持稳定 |
-| `plugin` | 必须提供 `id/name/localizedNames/features`，名称及翻译由插件提供。在线实例优先展示已验证账号的用户名 |
+| `plugin` | 提供 `id/name/desc/type/execution`、译名和显示分类，名称及翻译由插件提供。在线实例优先展示已验证账号的用户名 |
 | `supportsMultipleInstances` | 来源与刮削等插件按实际能力声明。单实例插件至多保存一个实例，包括已禁用实例 |
 | `sourceType` | 来源插件须声明 `local` 或 `network`，宿主据此选择播放路径 |
 | `taskId` | FFmpeg/NCM 的 `DecoderHello` 必填，与请求及 nonce 一起绑定任务通道；本地与在线来源握手省略 |

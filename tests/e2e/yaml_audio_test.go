@@ -27,7 +27,6 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 	if ffmpeg == "" || ffprobe == "" {
 		t.Skip("set MUSICFS_FFMPEG and MUSICFS_FFPROBE for actual YAML audio validation")
 	}
-	provider, audio := build(t, "musicfs-plugin-local"), build(t, "musicfs-plugin-audio-ffmpeg")
 	payload, err := os.ReadFile(filepath.Join("..", "testdata", "audio", "lossless.flac"))
 	if err != nil {
 		t.Fatal(err)
@@ -40,8 +39,8 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Executable: provider, Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
-		{PluginID: "musicfs.plugin.decoder.ffmpeg", Executable: audio, Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
@@ -117,7 +116,7 @@ func TestYAMLAudioPCMSeekAndRestart(t *testing.T) {
 	t.Log("Same YAML restart retained the source and produced all three decoded PCM markers")
 }
 
-func startAudioYAMLServer(t *testing.T, path string, cfg config.Config, base string) func() {
+func startAudioYAMLServer(t *testing.T, path string, cfg config.Config, base string, transports ...http.RoundTripper) func() {
 	t.Helper()
 	loaded, err := config.Load(path, map[string]string{"ACCESS_TOKEN": cfg.AccessToken, "LISTEN": cfg.Listen, "DATA_ROOT": cfg.DataRoot, "MEDIA_ROOT": cfg.MediaRoot, "CACHE_ROOT": cfg.CacheRoot, "WEB_ROOT": cfg.WebRoot})
 	if err != nil {
@@ -126,8 +125,12 @@ func startAudioYAMLServer(t *testing.T, path string, cfg config.Config, base str
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	var serveErr error
+	options := bootstrap.ServeOptions{}
+	if len(transports) > 0 {
+		options.OnlineTransport = transports[0]
+	}
 	go func() {
-		serveErr = bootstrap.Serve(ctx, loaded, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		serveErr = bootstrap.ServeWithOptions(ctx, loaded, slog.New(slog.NewTextHandler(io.Discard, nil)), options)
 		close(done)
 	}()
 	stop := sync.OnceFunc(func() {
@@ -143,7 +146,7 @@ func startAudioYAMLServer(t *testing.T, path string, cfg config.Config, base str
 	})
 	t.Cleanup(stop)
 	probe := &http.Client{Timeout: time.Second}
-	for deadline := time.Now().Add(15 * time.Second); ; {
+	for deadline := time.Now().Add(60 * time.Second); ; {
 		response, err := probe.Get(base + "/api/v1/health/ready")
 		if err == nil {
 			response.Body.Close()

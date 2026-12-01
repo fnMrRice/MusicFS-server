@@ -33,7 +33,7 @@
 | Server `src/library`、`src/plugins/onlinehost`、`src/playback` | 扫描发布、在线来源/资产建档、代理与处理输入、版本固定和恢复 |
 | Server `src/library/playlists`、`src/storage` | 集合命名空间、展开策略、provenance、保守同步及迁移 |
 | Server `src/core/config`、`src/plugins/pluginconfig`、`src/plugins/plugincontrol`、`src/app/bootstrap` | 服务端可读位置、凭据引用、来源实例的子目录授权、能力与生命周期 |
-| Server `plugins/unified`、`src/app/musicfs-plugins`、`scripts` | 注册统一程序角色与发现；各实例独立 Worker，不提前计入已交付能力 |
+| Server `src/plugins/builtinplugins`、`src/plugins/pluginhost` | 按注册声明装配每个插件的执行模式，按实例隔离在线账号状态 |
 | Server `docs/contracts` | 维护精确的 OpenAPI、事件和 SDK 契约，同步资源位置、列表和宿主授权方法 |
 | Web | NAS 配置与状态、B 站链接导入、收藏夹/音频歌单类型、多 P 预览、可选账号与权限错误；复用已有播放会话 |
 | Client / 主仓库 | 主仓库维护共同语义和图示；桌面 Client 评估新增来源类型、能力与错误兼容，不承诺桌面实现完成 |

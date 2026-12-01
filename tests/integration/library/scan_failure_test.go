@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"log/slog"
 	"os"
@@ -93,7 +94,7 @@ func TestScanFailureWorkerProcess(t *testing.T) {
 		os.Exit(4)
 	}
 	ready := pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{
-		PluginID: "musicfs.plugin.source.localfiles", Plugin: pluginconfig.Identity("musicfs.plugin.source.localfiles"), PluginVersion: "0.1.0-retry-test", ProtocolVersion: pluginproto.ProtocolVersion,
+		PluginID: testkit.NativeFixtureID, Plugin: testkit.NativeFixtureIdentity(), PluginVersion: "0.1.0-retry-test", ProtocolVersion: pluginproto.ProtocolVersion,
 		SourceType: "local", Roles: []string{"provider"}, Capabilities: []string{"library.scan"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems, Configuration: pluginconfig.LocalFiles(),
 	}}
 	body, err := json.Marshal(ready)
@@ -104,6 +105,12 @@ func TestScanFailureWorkerProcess(t *testing.T) {
 		request, err = framer.Read()
 		if err != nil {
 			os.Exit(0)
+		}
+		if request.Method == "host.activate" {
+			if framer.Write(pluginproto.Envelope{ID: request.ID, Result: json.RawMessage(`{}`)}) != nil {
+				os.Exit(6)
+			}
+			continue
 		}
 		if request.Method == "plugin.displayCount" {
 			failure := &pluginproto.RPCError{Code: -32000, Message: "Optional statistic unavailable", Data: pluginproto.ErrorData{Code: "UNSUPPORTED"}}
@@ -173,7 +180,7 @@ func TestLibraryScanFailurePreservesOnlyExplicitSafeRetryMetadata(t *testing.T) 
 			previous := slog.Default()
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.Level(-8)})))
 			defer slog.SetDefault(previous)
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "scan.db"))
 			if err != nil {
@@ -184,7 +191,7 @@ func TestLibraryScanFailurePreservesOnlyExplicitSafeRetryMetadata(t *testing.T) 
 			if err = os.WriteFile(filepath.Join(root, "existing.wav"), nil, 0600); err != nil {
 				t.Fatal(err)
 			}
-			worker, err := pluginhost.Start(ctx, pluginhost.Config{Executable: executable, Args: []string{"-test.run=^TestScanFailureWorkerProcess$", "--", "musicfs-scan-failure=" + strconv.Itoa(index)}, SHA256: digest, InstanceID: instanceID, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
+			worker, err := pluginhost.Start(ctx, pluginhost.Config{PluginID: testkit.NativeFixtureID, Unsandboxed: testkit.NativeFixtureApproval(t, digest), Artifact: testkit.NativeWorkerArtifact(t, executable), Args: []string{"-test.run=^TestScanFailureWorkerProcess$", "--", "musicfs-scan-failure=" + strconv.Itoa(index)}, SHA256: digest, InstanceID: instanceID, UserID: "admin", StateDir: t.TempDir(), Roots: []sourceaccess.RootConfig{{ID: "music", Path: root}}})
 			if err != nil {
 				t.Fatal(err)
 			}

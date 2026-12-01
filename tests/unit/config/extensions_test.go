@@ -22,7 +22,7 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 	}{
 		"default sqlite":         {minimalYAML + "storage: {backend: sqlite}\n", true},
 		"cannot disable storage": {minimalYAML + "storage: {backend: sqlite, enabled: false}\n", false},
-		"external storage":       {minimalYAML + external, true},
+		"external storage":       {minimalYAML + external, false},
 		"missing hash":           {minimalYAML + "storage: {backend: plugin, executable: worker}\n", false},
 		"driver executable":      {minimalYAML + "storage: {backend: sqlite, executable: worker}\n", false},
 		"unknown field":          {minimalYAML + "storage: {backend: sqlite, password: secret}\n", false},
@@ -54,8 +54,7 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 
 func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
-	raw := minimalYAML + "plugins: []\nstorage:\n  backend: plugin\n  executable: './worker'\n  sha256: '" +
-		strings.Repeat("a", 64) + "'\n  args: ['PRIVATE-ARG']\n  options: {connection: 'PRIVATE-CONNECTION'}\n"
+	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite, options: {connection: 'PRIVATE-CONNECTION'}}\n"
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -65,8 +64,7 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 	}
 	current := store.Current()
 	current.Storage.Options["connection"] = "changed"
-	current.Storage.Args[0] = "changed"
-	if store.Current().Storage.Options["connection"] != "PRIVATE-CONNECTION" || store.Current().Storage.Args[0] != "PRIVATE-ARG" {
+	if store.Current().Storage.Options["connection"] != "PRIVATE-CONNECTION" {
 		t.Fatal("storage configuration shares mutable data")
 	}
 	snapshot := store.Snapshot()
@@ -82,7 +80,7 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
 	digest := strings.Repeat("a", 64)
-	raw := minimalYAML + "plugins: []\nstorage: {backend: plugin, executable: './storage', sha256: '" + digest + "', args: [], options: {}}\n" +
+	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite, options: {}}\n" +
 		"audioDSP: {chain: [], plugins: [{name: example, executable: './dsp', sha256: '" + digest + "', args: []}]}\n"
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
@@ -103,7 +101,7 @@ func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 
 func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 	for name, change := range map[string]string{
-		"storage": "storage: {backend: plugin, executable: './must-not-run', sha256: '" + strings.Repeat("a", 64) + "'}\n",
+		"storage": "storage: {backend: sqlite, options: {note: changed}}\n",
 		"roots":   "dataRoot: './new-data'\n",
 	} {
 		t.Run(name, func(t *testing.T) {

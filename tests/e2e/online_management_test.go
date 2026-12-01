@@ -3,11 +3,9 @@ package e2e_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"net/http"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -17,20 +15,6 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
-
-func managedOnlineFixture(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "online-management")
-	if runtime.GOOS == "windows" {
-		path += ".exe"
-	}
-	cmd := exec.Command("go", "build", "-o", path, "./tests/testkit/online-worker")
-	cmd.Dir = filepath.Join("..", "..")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("online test worker build failed: %v %s", err, output)
-	}
-	return path
-}
 
 func managedRecommendations(t *testing.T, c *client) recommendations.Response {
 	t.Helper()
@@ -104,14 +88,13 @@ func managedOnlineInstance(t *testing.T, c *client, id string) plugincontrol.Ins
 }
 
 func TestManagedOnlineWorkerConfigurationAndRestartRequiredDisable(t *testing.T) {
-	provider := managedOnlineFixture(t)
 	cfg, base := yamlServiceConfig(t)
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.netease", Execution: "process", Executable: provider, Enabled: true, Instances: []config.Instance{
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.netease", Enabled: true, Instances: []config.Instance{
 		{InstanceID: "a0462a4b-8754-5747-a8cf-29cf4d0a874f", Name: "First", Enabled: true},
 		{InstanceID: "18caca33-4b0c-57b7-8248-2cf8781c2448", Name: "Second", Enabled: true},
 	}}}
 	path := writeYAMLConfiguration(t, cfg)
-	stop := startAudioYAMLServer(t, path, cfg, base)
+	stop := startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{})
 	defer func() { stop() }()
 	c := login(t, base, cfg.AccessToken)
 	authenticateManagedOnline(t, c, "a0462a4b-8754-5747-a8cf-29cf4d0a874f", "18caca33-4b0c-57b7-8248-2cf8781c2448")
@@ -216,7 +199,7 @@ func TestManagedOnlineWorkerConfigurationAndRestartRequiredDisable(t *testing.T)
 		t.Fatal("canceled client request did not finish")
 	}
 	stop()
-	stop = startAudioYAMLServer(t, path, cfg, base)
+	stop = startAudioYAMLServer(t, path, cfg, base, &testkit.OnlineTransport{})
 	c = login(t, base, cfg.AccessToken)
 	if state = managedOnlineInstance(t, c, "a0462a4b-8754-5747-a8cf-29cf4d0a874f"); state.RuntimeState != "disabled" || state.EffectiveEnabled || state.AcceptingNewWork || state.ActiveLeases != 0 {
 		t.Fatal("server restart did not apply persisted disable", state)

@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"os"
 	"path/filepath"
@@ -33,7 +34,7 @@ func TestMetadataRefreshReprobesUnchangedAssetsAndKeepsOtherRoots(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer store.Close()
-	worker, err := pluginhost.Start(ctx, pluginhost.Config{Builtin: true, InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: roots})
+	worker, err := testkit.StartLocalFiles(t, ctx, pluginhost.Config{InstanceID: instance, UserID: "admin", StateDir: t.TempDir(), Roots: roots})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,6 @@ allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
   - pluginId: musicfs.plugin.decoder.ncm
-    executable: './installed-worker'
     enabled: true
     instances:
       - instanceId: d1971de9-e153-57c6-ac53-82dfb631da0b

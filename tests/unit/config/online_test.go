@@ -35,15 +35,15 @@ func TestOnlineConfigurationFixedPlatformsAndEmptySettings(t *testing.T) {
 			value string
 			valid bool
 		}{
-			"enabled":         {raw, true},
-			"disabled":        {strings.ReplaceAll(raw, "enabled: true", "enabled: false"), true},
-			"configured-role": {strings.Replace(raw, "config: {}", "role: provider\n        config: {}", 1), false},
-			"url":             {strings.Replace(raw, "config: {}", "config: {url: 'http://127.0.0.1/private'}", 1), false},
-			"token":           {strings.Replace(raw, "config: {}", "config: {token: secret}", 1), false},
-			"account":         {strings.Replace(raw, "config: {}", "config: {accountId: someone}", 1), false},
-			"roots":           {strings.Replace(raw, "config: {}", "config: {musicRoots: []}", 1), false},
-			"import-defaults": {strings.Replace(raw, "config: {}", "config: {}\n        importDefaults: {}", 1), false},
-			"missing-program": {strings.Replace(raw, "'../workers/local-scraper'", "''", 1), false},
+			"enabled":          {raw, true},
+			"disabled":         {strings.ReplaceAll(raw, "enabled: true", "enabled: false"), true},
+			"configured-role":  {strings.Replace(raw, "config: {}", "role: provider\n        config: {}", 1), false},
+			"url":              {strings.Replace(raw, "config: {}", "config: {url: 'http://127.0.0.1/private'}", 1), false},
+			"token":            {strings.Replace(raw, "config: {}", "config: {token: secret}", 1), false},
+			"account":          {strings.Replace(raw, "config: {}", "config: {accountId: someone}", 1), false},
+			"roots":            {strings.Replace(raw, "config: {}", "config: {musicRoots: []}", 1), false},
+			"import-defaults":  {strings.Replace(raw, "config: {}", "config: {}\n        importDefaults: {}", 1), false},
+			"external-program": {strings.Replace(raw, "    enabled: true", "    executable: replacement\n    enabled: true", 1), false},
 		} {
 			t.Run(platform+"/"+name, func(t *testing.T) {
 				input := minimalYAML + tc.value

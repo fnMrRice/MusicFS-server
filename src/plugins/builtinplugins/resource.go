@@ -16,7 +16,7 @@ import (
 func init() {
 	for _, p := range resourceplugins.Builtins() {
 		d := p.Descriptor()
-		identity := &pluginproto.PluginIdentity{ID: d.ID, Name: d.Name, LocalizedNames: map[string]string{"zh-Hans": d.Name}, Features: []string{resource.Feature}}
+		identity := p.Identity()
 		configured := func(c config.Config) bool {
 			if slices.ContainsFunc(c.ResourceLocations, func(loc resource.Location) bool {
 				return slices.Contains(d.Protocols, loc.Protocol)
