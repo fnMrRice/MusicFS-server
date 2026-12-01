@@ -34,12 +34,12 @@ func (s *Store) SourceDisplay(ctx context.Context, owner string, refs []playlist
 		if len(ids) == 1 {
 			continue
 		}
-		table := "tracks"
+		table, where := "tracks", " AND ignored=0"
 		if kind == "remote" {
-			table = "remote_sources"
+			table, where = "remote_sources", ""
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)-1), ",")
-		rows, err := tx.QueryContext(ctx, "SELECT id,document FROM "+table+" WHERE owner=? AND id IN ("+placeholders+")", ids...)
+		rows, err := tx.QueryContext(ctx, "SELECT id,document FROM "+table+" WHERE owner=? AND id IN ("+placeholders+")"+where, ids...)
 		if err != nil {
 			return sourcedisplay.Page{}, err
 		}

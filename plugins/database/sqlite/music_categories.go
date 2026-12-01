@@ -10,7 +10,9 @@ import (
 )
 
 // 原生发行分流后，纯刮削留下的曲序不能单独撑起一张旧标签卡。人工资料和独立成员全部保留。
-const ordinaryMusicAlbumMetadata = `(a.origin<>'cd' OR EXISTS(SELECT 1 FROM works w WHERE w.id=a.id AND w.owner=a.owner AND w.show_in_track_list=1))
+const activeMusicAlbum = `NOT EXISTS(SELECT 1 FROM works w WHERE w.id=a.id AND w.owner=a.owner AND w.deleted=1)`
+
+const ordinaryMusicAlbumMetadata = `(a.origin<>'cd' OR EXISTS(SELECT 1 FROM works w WHERE w.id=a.id AND w.owner=a.owner AND w.show_in_track_list=1 AND w.deleted=0))
  AND (a.native_displaced=0 OR a.metadata_locked=1
  OR EXISTS(SELECT 1 FROM music_album_source_refs r WHERE r.album_id=a.id)
  OR EXISTS(SELECT 1 FROM music_album_source_tag_overrides o WHERE o.owner=a.owner AND o.album_id=a.id)
@@ -124,7 +126,7 @@ func readMusicAlbum(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, owner, id string) (music.Album, error) {
 	var a music.Album
-	err := q.QueryRowContext(ctx, "SELECT "+albumColumns+" FROM music_albums a WHERE a.owner=? AND a.id=?", owner, id).Scan(albumFields(&a)...)
+	err := q.QueryRowContext(ctx, "SELECT "+albumColumns+" FROM music_albums a WHERE a.owner=? AND a.id=? AND "+activeMusicAlbum, owner, id).Scan(albumFields(&a)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, domain.Fail("NOT_FOUND", "Music album not found")
 	}

@@ -32,6 +32,9 @@ func (s *Store) SetDefaultSource(ctx context.Context, owner string, request matc
 		}
 	}
 	id := request.RecordingID
+	if err = checkMusicTrackActions(ctx, m.tx, owner, []string{id}); err != nil {
+		return m.result, err
+	}
 	var standalone bool
 	err = m.tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM music_sources WHERE owner=? AND track_id=? AND id=track_id)", owner, id).Scan(&standalone)
 	if err != nil {
@@ -47,7 +50,7 @@ func (s *Store) SetDefaultSource(ctx context.Context, owner string, request matc
 		}
 		_, err = m.tx.ExecContext(ctx, "UPDATE music_sources SET single_manual_default=? WHERE owner=? AND track_id=? AND id=track_id", manual, owner, id)
 	} else {
-		if _, err = readRecording(ctx, m.tx, owner, id); err != nil {
+		if _, err = readRecording(ctx, m.tx, owner, id, true); err != nil {
 			return m.result, err
 		}
 		if request.SourceTrackID == nil {

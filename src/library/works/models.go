@@ -77,6 +77,8 @@ type Query struct {
 }
 
 type Repository interface {
+	DeleteWork(context.Context, string, string) error
+	PurgeDeletedWorks(context.Context, string) (int64, error)
 	WorkCover(context.Context, string, string) ([]byte, string, error)
 	WorkScrapedFields(context.Context, string, string) ([]ScrapedField, error)
 	SelectWorkScrapedField(context.Context, string, string, int64, ScrapedField, string) (int64, error)

@@ -5,7 +5,7 @@ package rpcbackend
 import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/src/library"
-	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
+	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
@@ -19,6 +19,21 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
+
+func (c *Client) Releases(a0 context.Context, a1 string, a2 string, a3 int) (r0 []albums.Release, err error) {
+	err = c.Invoke(a0, "Releases", []any{a1, a2, a3}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) RemotePlaylist(a0 context.Context, a1 string, a2 string) (r0 playlists.RemotePlaylist, err error) {
+	err = c.Invoke(a0, "RemotePlaylist", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) RemotePlaylists(a0 context.Context, a1 string, a2 string, a3 int) (r0 []playlists.RemotePlaylist, err error) {
+	err = c.Invoke(a0, "RemotePlaylists", []any{a1, a2, a3}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) RemoteSnapshot(a0 context.Context, a1 string, a2 string, a3 int64) (r0 playlists.Snapshot, err error) {
 	err = c.Invoke(a0, "RemoteSnapshot", []any{a1, a2, a3}, []any{&r0})
@@ -123,19 +138,4 @@ func (c *Client) SaveRecommendationPage(a0 context.Context, a1 string, a2 string
 func (c *Client) SaveResult(a0 context.Context, a1 string, a2 string, a3 string, a4 string, a5 []uint8) (err error) {
 	err = c.Invoke(a0, "SaveResult", []any{a1, a2, a3, a4, a5}, []any{})
 	return err
-}
-
-func (c *Client) ScanAutomationResults(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 enrichment.AutomationPage, err error) {
-	err = c.Invoke(a0, "ScanAutomationResults", []any{a1, a2, a3, a4}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) ScanStatus(a0 context.Context, a1 string, a2 string) (r0 jobs.ScanStatus, err error) {
-	err = c.Invoke(a0, "ScanStatus", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) SearchPlaylists(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 []playlists.Playlist, err error) {
-	err = c.Invoke(a0, "SearchPlaylists", []any{a1, a2, a3, a4}, []any{&r0})
-	return r0, err
 }

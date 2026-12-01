@@ -17,7 +17,7 @@ func (s *Store) WorkScrapedFields(ctx context.Context, owner, id string) ([]work
 	}
 	defer tx.Rollback()
 	var found bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM works WHERE owner=? AND id=?)", owner, id).Scan(&found); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM works WHERE owner=? AND id=? AND deleted=0)", owner, id).Scan(&found); err != nil {
 		return nil, err
 	}
 	if !found {

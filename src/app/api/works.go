@@ -87,6 +87,26 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, result)
 	})
+	s.Handle("DELETE /api/v1/works/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		if r.URL.RawQuery != "" {
+			return invalidWorkInput()
+		}
+		if err := service.DeleteWork(r.Context(), domain.LibraryScope, r.PathValue("id")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	})
+	s.Handle("POST /api/v1/database/cleanup", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		if r.URL.RawQuery != "" {
+			return invalidWorkInput()
+		}
+		count, err := service.PurgeDeletedWorks(r.Context(), domain.LibraryScope)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, http.StatusOK, map[string]int64{"deletedWorks": count})
+	})
 	s.Handle("PUT /api/v1/works/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`

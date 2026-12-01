@@ -94,8 +94,15 @@ func TestMusicLibraryMetadataWithoutSource(t *testing.T) {
 	if len(next.Items) != 2 {
 		t.Fatal("false source-only query hid metadata", next)
 	}
+	call("GET", "tracks?ignoredOnly=true", nil, "", 200, &next)
+	if len(next.Items) != 0 || next.NextAfter != nil {
+		t.Fatal("ignored-only query returned metadata without ignored sources", next)
+	}
+	call("PUT", "sources/missing/ignored", map[string]any{}, "missing-ignored-state", 400, nil)
+	call("PUT", "sources/missing/ignored", map[string]any{"ignored": false}, "missing-source-restore", 404, nil)
 	for _, path := range []string{"tracks?sourceOnly=", "tracks?sourceOnly=1", "tracks?sourceOnly=TRUE", "tracks?sourceOnly=true&sourceOnly=false", "artists?sourceOnly=true", "albums?sourceOnly=true",
-		"tracks?unscrapedOnly=true", "albums?unscrapedOnly=1", "albums?unscrapedOnly=true&unscrapedOnly=false"} {
+		"tracks?unscrapedOnly=true", "albums?unscrapedOnly=1", "albums?unscrapedOnly=true&unscrapedOnly=false",
+		"tracks?ignoredOnly=1", "tracks?ignoredOnly=true&ignoredOnly=false", "albums?ignoredOnly=true"} {
 		call("GET", path, nil, "", 400, nil)
 	}
 	in["rating"] = 6

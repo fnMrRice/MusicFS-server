@@ -68,9 +68,11 @@ func (s *Store) CommitPlayback(ctx context.Context, id string, raw []byte, expir
 		return err
 	}
 	defer tx.Rollback()
-	if trackID != "" {
+	if sourceID != "" {
 		var valid bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM music_sources s JOIN tracks t ON s.id=t.id AND s.owner=t.owner WHERE s.owner=? AND s.track_id=? AND s.id=? AND json_extract(t.document,'$.availability')='available')`, domain.LibraryScope, trackID, sourceID).Scan(&valid)
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tracks t WHERE t.owner=? AND t.id=? AND t.ignored=0
+ AND (?='' OR (json_extract(t.document,'$.availability')='available' AND EXISTS(
+ SELECT 1 FROM music_sources s WHERE s.owner=t.owner AND s.id=t.id AND s.track_id=?))))`, domain.LibraryScope, sourceID, trackID, trackID).Scan(&valid)
 		if err != nil {
 			return err
 		}

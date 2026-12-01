@@ -60,6 +60,7 @@ type Publication struct {
 }
 
 type Repository interface {
+	IgnoredPackageSources(ctx context.Context, owner string, sourceIDs []string) ([]string, error)
 	PublishWorkPackage(context.Context, string, Publication, string, string) (Package, error)
 	WorkPackages(context.Context, string, string) ([]Package, error)
 	WorkPackage(context.Context, string, string, string) (Package, error)

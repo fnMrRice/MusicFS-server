@@ -6,15 +6,24 @@ import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library/music"
-	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writebackhost"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
-	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 )
+
+func (c *Client) ManualLink(a0 context.Context, a1 string, a2 matching.LinkRequest, a3 string) (r0 matching.Mutation, err error) {
+	err = c.Invoke(a0, "ManualLink", []any{a1, a2, a3}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) MatchingAction(a0 context.Context, a1 string, a2 string) (r0 *settings.Job, err error) {
+	err = c.Invoke(a0, "MatchingAction", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) MatchingLibrary(a0 context.Context, a1 string) (r0 matching.LibrarySnapshot, err error) {
 	err = c.Invoke(a0, "MatchingLibrary", []any{a1}, []any{&r0})
@@ -123,15 +132,5 @@ func (c *Client) OnlineTrackVersions(a0 context.Context, a1 string, a2 string, a
 
 func (c *Client) PendingConfigOperations(a0 context.Context, a1 string) (r0 []config.Operation, err error) {
 	err = c.Invoke(a0, "PendingConfigOperations", []any{a1}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) PendingContentHistory(a0 context.Context, a1 string, a2 string) (r0 []personal.HistoryDelivery, err error) {
-	err = c.Invoke(a0, "PendingContentHistory", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) PendingPublications(a0 context.Context, a1 string, a2 int) (r0 []mediastore.Publication, err error) {
-	err = c.Invoke(a0, "PendingPublications", []any{a1, a2}, []any{&r0})
 	return r0, err
 }

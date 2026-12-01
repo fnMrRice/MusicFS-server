@@ -24,7 +24,7 @@ func separateHistoryTarget(ctx context.Context, tx *sql.Tx, owner, sourceTrackID
 	err = tx.QueryRowContext(ctx, `SELECT w.content_type,w.id,w.title,m.title
 		FROM tracks t JOIN music_sources s ON s.owner=t.owner AND s.id=t.id
 		JOIN music_tracks m ON m.owner=s.owner AND m.id=s.track_id
-		JOIN work_packages p ON p.owner=t.owner JOIN works w ON w.owner=p.owner AND w.id=p.work_id
+		JOIN work_packages p ON p.owner=t.owner JOIN works w ON w.owner=p.owner AND w.id=p.work_id AND w.deleted=0
 		JOIN json_each(?) allowed ON allowed.value=w.content_type
 		CROSS JOIN json_each(p.document,'$.nodes') n
 		WHERE t.owner=? AND t.id=? AND json_extract(n.value,'$.kind')='audio'

@@ -54,6 +54,7 @@
     "OnlineScraperCandidates": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/$defs/OnlineScraperCandidate"},"maxItems":32}},"required":["items"]},
     "WorkScrapedField": {"type":"object","additionalProperties":false,"properties":{"field":{"$ref":"#/$defs/OnlineScraperField"},"pluginId":{"type":"string","minLength":1},"item":{"$ref":"#/$defs/OnlineScraperItem"}},"required":["field","pluginId","item"]},
     "WorkScrapedFields": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/$defs/WorkScrapedField"}}},"required":["items"]},
+    "DatabaseCleanup": {"type":"object","additionalProperties":false,"properties":{"deletedWorks":{"type":"integer","minimum":0}},"required":["deletedWorks"]},
     "MusicAlbumScrapedFieldName": {"enum":["albumDetails","albumTracks","artwork"]},
     "MusicAlbumScrapedField": {"allOf":[{"$ref":"#/$defs/WorkScrapedField"},{"properties":{"field":{"$ref":"#/$defs/MusicAlbumScrapedFieldName"}}}]},
     "MusicAlbumScrapedFields": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/$defs/MusicAlbumScrapedField"},"maxItems":3}},"required":["items"]},

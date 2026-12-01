@@ -87,7 +87,7 @@ func playlistVersionCandidates(ctx context.Context, tx *sql.Tx, owner string, li
 	err = musicRows(ctx, tx, `SELECT t.provider,coalesce(s.plugin_id,''),t.external_id,s.track_id,t.document,n.value
 		FROM json_each(?) n JOIN tracks t ON lower(trim(json_extract(t.document,'$.title')))=lower(trim(n.value))
 		JOIN music_sources s ON s.owner=t.owner AND s.id=t.id
-		WHERE t.owner=? AND t.root_id='online-audio' AND t.path=''
+		WHERE t.owner=? AND t.ignored=0 AND t.root_id='online-audio' AND t.path=''
 		AND json_extract(t.document,'$.availability')<>'missing'`, func(rows *sql.Rows) error {
 		var title string
 		v, err := readPlaylistVersion(rows, &title)

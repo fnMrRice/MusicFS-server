@@ -36,29 +36,34 @@ func canonicalPlaylistBindings(in []playlists.PlaylistBinding) ([]playlists.Play
 
 // 将输入中的库内来源解析为曲目。绑定与出处的编号继续用于排序和独立隐藏。
 func playlistTrackBindings(ctx context.Context, tx *sql.Tx, owner string, bindings []playlists.PlaylistBinding) error {
+	var added []string
 	for i := range bindings {
 		for j := range bindings[i].Entries {
-			ref := &bindings[i].Entries[j].Source
+			entry := &bindings[i].Entries[j]
+			ref := &entry.Source
 			if ref.RemoteSourceID != nil {
-				track, err := playlistTrackRef(ctx, tx, owner, *ref)
+				track, err := playlistTrackRef(ctx, tx, owner, *ref, true)
 				if err != nil {
 					return err
 				}
 				if track.TrackID == nil {
-					return domain.Fail("NOT_FOUND", "Remote track is not in the library")
+					return domain.Fail("NOT_FOUND", "Remote track is not available in the library")
 				}
 				*ref = track
 			}
 			if ref.SourceTrackID != nil {
 				var id string
-				if err := tx.QueryRowContext(ctx, "SELECT track_id FROM music_sources WHERE owner=? AND id=?", owner, *ref.SourceTrackID).Scan(&id); err != nil {
+				if err := tx.QueryRowContext(ctx, "SELECT s.track_id FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner WHERE s.owner=? AND s.id=? AND t.ignored=0", owner, *ref.SourceTrackID).Scan(&id); err != nil {
 					return remoteNotFound(err)
 				}
 				*ref = playlists.SourceRef{TrackID: &id}
 			}
+			if entry.ID == "" && ref.TrackID != nil {
+				added = append(added, *ref.TrackID)
+			}
 		}
 	}
-	return nil
+	return checkMusicTrackActions(ctx, tx, owner, added)
 }
 func assignPlaylistBindings(old, bindings []playlists.PlaylistBinding) error {
 	prior := map[string]playlists.PlaylistBinding{}

@@ -104,7 +104,7 @@ func addBulkMergeCandidates(ctx context.Context, tx *sql.Tx, owner string, minim
 			left, right := candidate.Left.SourceTrackID, candidate.Right.SourceTrackID
 			l, lok := sources[left]
 			r, rok := sources[right]
-			if !lok || !rok || !l.current || !r.current || l.unlinked || r.unlinked {
+			if !lok || !rok || !l.current || !r.current || l.blocked || r.blocked {
 				continue
 			}
 			current, err := currentCandidate(ctx, tx, owner, record, cache)
@@ -129,7 +129,7 @@ func planBulkMerge(ctx context.Context, tx *sql.Tx, owner string, graph *bulkMer
 		units, blocked := 0, false
 		for _, id := range ids {
 			source := sources[id]
-			blocked = blocked || source.unlinked
+			blocked = blocked || source.blocked
 			if source.recording == "" {
 				units++
 			} else {

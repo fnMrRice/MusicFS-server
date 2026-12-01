@@ -13,10 +13,19 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/playback/processedcache"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"time"
 )
+
+func (c *Client) PendingContentHistory(a0 context.Context, a1 string, a2 string) (r0 []personal.HistoryDelivery, err error) {
+	err = c.Invoke(a0, "PendingContentHistory", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) PendingPublications(a0 context.Context, a1 string, a2 int) (r0 []mediastore.Publication, err error) {
+	err = c.Invoke(a0, "PendingPublications", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) PersonalCollection(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 personal.Page, err error) {
 	err = c.Invoke(a0, "PersonalCollection", []any{a1, a2, a3, a4}, []any{&r0})
@@ -120,22 +129,12 @@ func (c *Client) PublishWorkPackage(a0 context.Context, a1 string, a2 workpackag
 	return r0, err
 }
 
+func (c *Client) PurgeDeletedWorks(a0 context.Context, a1 string) (r0 int64, err error) {
+	err = c.Invoke(a0, "PurgeDeletedWorks", []any{a1}, []any{&r0})
+	return r0, err
+}
+
 func (c *Client) PutFavorite(a0 context.Context, a1 string, a2 string) (r0 personal.Entry, err error) {
 	err = c.Invoke(a0, "PutFavorite", []any{a1, a2}, []any{&r0})
 	return r0, err
-}
-
-func (c *Client) PutPluginSettings(a0 context.Context, a1 string, a2 string, a3 int64, a4 settings.Values) (r0 settings.Record, err error) {
-	err = c.Invoke(a0, "PutPluginSettings", []any{a1, a2, a3, a4}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) QueueAutomaticEnrichment(a0 context.Context, a1 string, a2 string, a3 enrichment.JobRequest) (r0 enrichment.Job, r1 bool, err error) {
-	err = c.Invoke(a0, "QueueAutomaticEnrichment", []any{a1, a2, a3}, []any{&r0, &r1})
-	return r0, r1, err
-}
-
-func (c *Client) QueueEnrichment(a0 context.Context, a1 string, a2 enrichment.JobRequest, a3 string) (r0 enrichment.Job, r1 bool, err error) {
-	err = c.Invoke(a0, "QueueEnrichment", []any{a1, a2, a3}, []any{&r0, &r1})
-	return r0, r1, err
 }

@@ -29,6 +29,10 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 | `GET /api/v1/works/{id}/cover` | 读取创建时保存的 JPEG 或 PNG 封面，按作品归属鉴权，缺少图片返回 404 |
 | `PUT /api/v1/works/{id}` | 按 `expectedRevision` 完整替换资料，不能更改内容类型 |
 | `GET /api/v1/works` | 按本人范围检索，返回 `items/nextAfter` |
+| `DELETE /api/v1/works/{id}` | 在数据库标记作品已删除，成功返回 204。清理前重复删除也返回 204 |
+| `POST /api/v1/database/cleanup` | 清理曲库中已标记的作品及其资料、包和 CD 专辑关联，返回 `deletedWorks` 数量 |
+
+删除立即从作品库隐藏该作品，其详情、封面和包随即无法访问。设置中的“清理数据库”执行后才永久移除作品记录。来源曲目由曲库独立管理，清理保留音频文件和来源曲目，只移除该作品和音轨的关联。
 
 创建正文必须显式提供 `contentType/title/description/externalIds/credits/tags`；编辑用 `expectedRevision` 替代 `contentType`。空资料使用空字符串或空数组，不使用 null。修改要求允许的 Origin 和8—128字符的幂等键。同曲库、同操作、同键同参数重放原结果，不同参数409；窗口沿用内容操作的24小时。编辑修订不符返回409，不自动覆盖。
 

@@ -18,7 +18,7 @@ func timelineTarget(ctx context.Context, tx *sql.Tx, owner string, target timeli
 	}
 	var raw []byte
 	var asset, version string
-	err := tx.QueryRowContext(ctx, "SELECT t.document,t.asset_id,t.version FROM tracks t JOIN source_assets a ON a.id=t.asset_id AND a.owner=t.owner AND a.track_id=t.id AND a.version=t.version AND a.current=1 WHERE t.owner=? AND t.id=?", owner, target.SourceTrackID).Scan(&raw, &asset, &version)
+	err := tx.QueryRowContext(ctx, "SELECT t.document,t.asset_id,t.version FROM tracks t JOIN source_assets a ON a.id=t.asset_id AND a.owner=t.owner AND a.track_id=t.id AND a.version=t.version AND a.current=1 WHERE t.owner=? AND t.id=? AND t.ignored=0", owner, target.SourceTrackID).Scan(&raw, &asset, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return track, domain.Fail("NOT_FOUND", "Current source asset not found")
 	}

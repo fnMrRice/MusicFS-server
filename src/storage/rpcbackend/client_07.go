@@ -9,11 +9,28 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/recommendations"
+	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writebackhost"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
 )
+
+func (c *Client) PutPluginSettings(a0 context.Context, a1 string, a2 string, a3 int64, a4 settings.Values) (r0 settings.Record, err error) {
+	err = c.Invoke(a0, "PutPluginSettings", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) QueueAutomaticEnrichment(a0 context.Context, a1 string, a2 string, a3 enrichment.JobRequest) (r0 enrichment.Job, r1 bool, err error) {
+	err = c.Invoke(a0, "QueueAutomaticEnrichment", []any{a1, a2, a3}, []any{&r0, &r1})
+	return r0, r1, err
+}
+
+func (c *Client) QueueEnrichment(a0 context.Context, a1 string, a2 enrichment.JobRequest, a3 string) (r0 enrichment.Job, r1 bool, err error) {
+	err = c.Invoke(a0, "QueueEnrichment", []any{a1, a2, a3}, []any{&r0, &r1})
+	return r0, r1, err
+}
 
 func (c *Client) QueueFingerprint(a0 context.Context, a1 string, a2 identification.FingerprintTarget, a3 string, a4 bool) (r0 identification.FingerprintJob, r1 bool, err error) {
 	err = c.Invoke(a0, "QueueFingerprint", []any{a1, a2, a3, a4}, []any{&r0, &r1})
@@ -117,20 +134,5 @@ func (c *Client) RefreshTaskMetadataJobs(a0 context.Context, a1 string, a2 strin
 
 func (c *Client) Release(a0 context.Context, a1 string, a2 string) (r0 albums.Release, err error) {
 	err = c.Invoke(a0, "Release", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) Releases(a0 context.Context, a1 string, a2 string, a3 int) (r0 []albums.Release, err error) {
-	err = c.Invoke(a0, "Releases", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) RemotePlaylist(a0 context.Context, a1 string, a2 string) (r0 playlists.RemotePlaylist, err error) {
-	err = c.Invoke(a0, "RemotePlaylist", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) RemotePlaylists(a0 context.Context, a1 string, a2 string, a3 int) (r0 []playlists.RemotePlaylist, err error) {
-	err = c.Invoke(a0, "RemotePlaylists", []any{a1, a2, a3}, []any{&r0})
 	return r0, err
 }

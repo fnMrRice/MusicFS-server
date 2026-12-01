@@ -23,7 +23,7 @@ func bumpPersonalRevision(ctx context.Context, tx *sql.Tx, owner, kind string) e
 func readPersonalTrack(ctx context.Context, tx *sql.Tx, owner, id string) (*library.Track, error) {
 	var track library.Track
 	var raw []byte
-	err := tx.QueryRowContext(ctx, "SELECT document FROM tracks WHERE owner=? AND id=?", owner, id).Scan(&raw)
+	err := tx.QueryRowContext(ctx, "SELECT document FROM tracks WHERE owner=? AND id=? AND ignored=0", owner, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &track, domain.Fail("NOT_FOUND", "Track was not found")
 	}
@@ -32,6 +32,19 @@ func readPersonalTrack(ctx context.Context, tx *sql.Tx, owner, id string) (*libr
 	}
 	err = json.Unmarshal(raw, &track)
 	return &track, err
+}
+
+// 收藏保留仍有其他版本的曲目；最近播放绑定具体来源，其历史项随该来源一起隐藏和恢复。
+const visiblePersonalEntry = `NOT EXISTS(SELECT 1 FROM tracks t WHERE t.owner=p.owner AND t.id=p.forced_source_id AND t.ignored=1)
+ AND NOT EXISTS(SELECT 1 FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner
+ WHERE s.owner=p.owner AND s.track_id=p.track_id GROUP BY s.track_id HAVING min(t.ignored)=1)`
+
+func invalidatePersonalSource(ctx context.Context, tx *sql.Tx, owner, source string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO personal_collection_revisions(owner,kind,revision)
+ SELECT DISTINCT p.owner,p.playlist_id,1 FROM music_sources s JOIN music_playlist_entries p ON p.owner=s.owner AND p.track_id=s.track_id
+ WHERE s.owner=? AND s.id=? AND p.binding_id='' AND p.playlist_id IN ('favorites','recently-played')
+ ON CONFLICT(owner,kind) DO UPDATE SET revision=personal_collection_revisions.revision+1`, owner, source)
+	return err
 }
 
 func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor string, limit int) (personal.Page, error) {
@@ -73,7 +86,7 @@ func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor stri
 	var sources []*string
 	var trackPositions []int
 	err = musicRows(ctx, tx, `SELECT `+musicTrackColumns+`,p.forced_source_id,p.updated_at FROM music_playlist_entries p JOIN music_tracks m ON m.id=p.track_id AND m.owner=p.owner
- WHERE p.owner=? AND p.playlist_id=? AND p.binding_id='' ORDER BY p.updated_at DESC,p.entry_id LIMIT ? OFFSET ?`, func(rows *sql.Rows) error {
+ WHERE p.owner=? AND p.playlist_id=? AND p.binding_id='' AND `+visiblePersonalEntry+` ORDER BY p.updated_at DESC,p.entry_id LIMIT ? OFFSET ?`, func(rows *sql.Rows) error {
 		var source *string
 		var stamp string
 		track, err := scanMusicTrack(rows, &source, &stamp)
@@ -98,7 +111,7 @@ func (s *Store) PersonalCollection(ctx context.Context, owner, kind, cursor stri
 	if err != nil {
 		return page, err
 	}
-	if err = loadMusicRelations(ctx, tx, owner, tracks, false, albumContext{}); err != nil {
+	if err = loadMusicRelations(ctx, tx, owner, tracks, explicitSources, albumContext{}); err != nil {
 		return page, err
 	}
 	for i, pos := range trackPositions {
@@ -143,6 +156,9 @@ func (s *Store) PutFavorite(ctx context.Context, owner, id string) (personal.Ent
 		return entry, err
 	}
 	defer tx.Rollback()
+	if err = checkMusicTrackActions(ctx, tx, owner, []string{id}); err != nil {
+		return entry, err
+	}
 	id, err = personalTrackID(ctx, tx, owner, id)
 	if err != nil {
 		return entry, err

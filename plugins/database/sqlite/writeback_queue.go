@@ -99,6 +99,9 @@ func (s *Store) QueueWriteback(ctx context.Context, owner string, r writebackhos
 		}
 		return prior, true, nil
 	}
+	if err = visibleSources(ctx, tx, owner, []string{r.SourceTrackID}); err != nil {
+		return empty, false, err
+	}
 	t, err := writebackTrack(ctx, tx, owner, target)
 	if err != nil {
 		return empty, false, err

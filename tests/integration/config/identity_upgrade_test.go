@@ -111,7 +111,7 @@ func assertLegacyWritebackBlocksUpgrade(t *testing.T, state string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.DB.Exec(`INSERT INTO tracks VALUES('track','admin','local','track','music','track.flac','v1','asset','audio/flac',12,'{"id":"track","providerInstanceId":"local"}')`)
+	_, err = store.DB.Exec(`INSERT INTO tracks(id,owner,provider,external_id,root_id,path,version,asset_id,mime,size,document) VALUES('track','admin','local','track','music','track.flac','v1','asset','audio/flac',12,'{"id":"track","providerInstanceId":"local"}')`)
 	id := strings.Repeat("a", 48)
 	if err == nil {
 		_, err = store.DB.Exec(`INSERT INTO writeback_jobs(id,owner,source_id,state,old_size,work,created_at,updated_at) VALUES(?,'admin','track',?,12,'{"Target":{"instanceId":"local"}}','2026-10-20T00:00:00Z','2026-10-20T00:00:00Z')`, id, state)

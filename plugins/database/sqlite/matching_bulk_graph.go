@@ -13,7 +13,7 @@ import (
 type bulkMergeSource struct {
 	track     library.Track
 	recording string
-	unlinked  bool
+	blocked   bool
 	current   bool
 }
 
@@ -90,7 +90,7 @@ func (g *bulkMergeGraph) groups() [][]string {
 }
 
 func readBulkMergeSources(ctx context.Context, tx *sql.Tx, owner string) (map[string]bulkMergeSource, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.document,COALESCE(l.recording_id,''),COALESCE(l.decision,''),
+	rows, err := tx.QueryContext(ctx, `SELECT t.id,t.document,COALESCE(l.recording_id,''),(t.ignored=1 OR coalesce(l.decision,'')='unlinked'),
  COALESCE(a.current=1 AND a.version=t.version AND a.track_id=t.id,false)
  FROM tracks t LEFT JOIN recording_source_links l ON l.owner=t.owner AND l.source_id=t.id
  LEFT JOIN source_assets a ON a.owner=t.owner AND a.id=t.asset_id WHERE t.owner=? ORDER BY t.id`, owner)
@@ -100,16 +100,15 @@ func readBulkMergeSources(ctx context.Context, tx *sql.Tx, owner string) (map[st
 	defer rows.Close()
 	sources := map[string]bulkMergeSource{}
 	for rows.Next() {
-		var id, decision string
+		var id string
 		var raw []byte
 		var source bulkMergeSource
-		if err = rows.Scan(&id, &raw, &source.recording, &decision, &source.current); err != nil {
+		if err = rows.Scan(&id, &raw, &source.recording, &source.blocked, &source.current); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal(raw, &source.track); err != nil {
 			return nil, err
 		}
-		source.unlinked = decision == "unlinked"
 		source.current = source.current && source.track.Availability == "available"
 		sources[id] = source
 	}
@@ -152,7 +151,7 @@ func bulkMergeIdentity(track library.Track) string {
 func addBulkMergeIdentities(g *bulkMergeGraph, sources map[string]bulkMergeSource) {
 	first := map[string]string{}
 	for id, source := range sources {
-		if !source.current || source.unlinked {
+		if !source.current || source.blocked {
 			continue
 		}
 		identity := bulkMergeIdentity(source.track)

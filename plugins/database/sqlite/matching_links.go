@@ -93,7 +93,7 @@ func (s *Store) ManualLink(ctx context.Context, owner string, request matching.L
 	target := ""
 	members := []string{}
 	if request.TargetRecordingID != nil {
-		recording, err := readRecording(ctx, m.tx, owner, *request.TargetRecordingID)
+		recording, err := readRecording(ctx, m.tx, owner, *request.TargetRecordingID, true)
 		if err != nil {
 			return m.result, err
 		}
@@ -166,7 +166,7 @@ func (s *Store) Split(ctx context.Context, owner string, request matching.SplitR
 	if replayed {
 		return m.result, nil
 	}
-	recording, err := readRecording(ctx, m.tx, owner, request.RecordingID)
+	recording, err := readRecording(ctx, m.tx, owner, request.RecordingID, true)
 	if err != nil {
 		return m.result, err
 	}

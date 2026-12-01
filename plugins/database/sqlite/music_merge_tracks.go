@@ -51,6 +51,15 @@ func (s *Store) MergeMusicAlbumTracks(ctx context.Context, owner, albumID string
 		if visible != len(ids) {
 			return music.Track{}, domain.Fail("CONFLICT", "Track is no longer visible in the selected album")
 		}
+		var includesIgnored bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM music_sources s JOIN tracks t ON t.id=s.id
+ WHERE s.owner=? AND t.ignored=1 AND s.track_id IN(SELECT value FROM json_each(?)))`, owner, string(rawIDs)).Scan(&includesIgnored)
+		if err != nil {
+			return music.Track{}, err
+		}
+		if includesIgnored {
+			return music.Track{}, domain.Fail("CONFLICT", "Restore ignored sources before merging their tracks")
+		}
 		var target music.Track
 		var donors []music.Track
 		for _, selection := range in.Tracks {

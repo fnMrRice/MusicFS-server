@@ -15,14 +15,19 @@ import (
 )
 
 // 先确定音乐库可见的来源，再按规范曲目聚合。无来源的手工条目保留给分类及资料查询。
-const musicVisible = ordinaryMusicSources + `, visible_music_sources AS (
+const visibleSourcesStart = `, visible_music_sources AS (
  SELECT s.id,s.track_id,s.provider_instance_id FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner
- WHERE s.owner=? AND ` + ordinaryMusicTrack + `
-), visible_music_tracks AS (
+ WHERE s.owner=? AND `
+
+const visibleTracksStart = `), visible_music_tracks AS (
  SELECT m.id FROM music_tracks m WHERE m.owner=? AND (
- EXISTS (SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id)
+ EXISTS (SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id)`
+
+const musicVisible = ordinaryMusicSources + visibleSourcesStart + ordinaryMusicTrack + visibleTracksStart + `
  OR ((m.origin='manual' OR (m.origin='recording' AND m.metadata_locked=1)) AND NOT EXISTS(SELECT 1 FROM music_sources s WHERE s.track_id=m.id)))
 ) `
+
+const ignoredMusicVisible = deletedWorkSources + visibleSourcesStart + ignoredMusicTrack + visibleTracksStart + `)) `
 
 const musicTrackColumns = "m.id,m.title,m.localized_titles,m.cover_path,m.genre,m.year,m.rating,m.revision,m.created_at,m.updated_at"
 
@@ -98,7 +103,11 @@ func (s *Store) MusicTracks(ctx context.Context, owner string, q music.Query) (m
 		args = append(args, q.AlbumID)
 	}
 	args = append(args, q.Limit+1)
-	rows, err := tx.QueryContext(ctx, musicVisible+`SELECT `+musicTrackColumns+` FROM music_tracks m JOIN visible_music_tracks v ON v.id=m.id
+	visibility, sourceScope := musicVisible, ordinarySources
+	if q.IgnoredOnly {
+		visibility, sourceScope = ignoredMusicVisible, ignoredSources
+	}
+	rows, err := tx.QueryContext(ctx, visibility+`SELECT `+musicTrackColumns+` FROM music_tracks m JOIN visible_music_tracks v ON v.id=m.id
  WHERE `+cursor+`
  AND (?=0 OR EXISTS(SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id))
  AND (?='' OR EXISTS(SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id AND s.provider_instance_id=?))
@@ -135,7 +144,7 @@ func (s *Store) MusicTracks(ctx context.Context, owner string, q music.Query) (m
 		next := base64.RawURLEncoding.EncodeToString([]byte(page.Items[q.Limit-1].ID)) + "." + scope
 		page.NextAfter = &next
 	}
-	if err = loadMusicRelations(ctx, tx, owner, page.Items, true, albumContext{q.AlbumID, q.ProviderID}); err != nil {
+	if err = loadMusicRelations(ctx, tx, owner, page.Items, sourceScope, albumContext{q.AlbumID, q.ProviderID}); err != nil {
 		return page, err
 	}
 	return page, tx.Commit()
@@ -154,7 +163,7 @@ func readMusicTrackInScope(ctx context.Context, tx *sql.Tx, owner, id string, sc
 		return t, err
 	}
 	items := []music.Track{t}
-	err = loadMusicRelations(ctx, tx, owner, items, false, scope)
+	err = loadMusicRelations(ctx, tx, owner, items, explicitSources, scope)
 	return items[0], err
 }
 
@@ -176,6 +185,9 @@ func (s *Store) MusicTrack(ctx context.Context, owner, id string) (music.Track, 
 
 // 单文件归并后仍保留旧资料供解绑恢复。编辑器须重新选择当前曲目才能继续读写。
 func checkMusicTrackIdentity(ctx context.Context, tx *sql.Tx, owner, id string) error {
+	if err := checkMusicTrackActions(ctx, tx, owner, []string{id}); err != nil {
+		return err
+	}
 	var moved bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM music_sources WHERE owner=? AND id=? AND track_id<>id)", owner, id).Scan(&moved); err != nil {
 		return err
@@ -193,7 +205,7 @@ func (s *Store) MusicTrackForSource(ctx context.Context, owner, source string) (
 	}
 	defer tx.Rollback()
 	var id, provider string
-	err = tx.QueryRowContext(ctx, "SELECT track_id,provider_instance_id FROM music_sources WHERE owner=? AND id=?", owner, source).Scan(&id, &provider)
+	err = tx.QueryRowContext(ctx, "SELECT s.track_id,s.provider_instance_id FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner WHERE s.owner=? AND s.id=? AND t.ignored=0", owner, source).Scan(&id, &provider)
 	if errors.Is(err, sql.ErrNoRows) {
 		return music.Track{}, domain.Fail("NOT_FOUND", "Music source not found")
 	}

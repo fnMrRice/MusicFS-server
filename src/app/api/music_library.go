@@ -18,6 +18,22 @@ func (s *Server) RegisterMusicLibrary(repo music.Repository) {
 	registerMusicDetail(s, "tracks", repo.MusicTrack)
 	registerMusicDetail(s, "albums", repo.MusicAlbum)
 	registerMusicDetail(s, "artists", repo.MusicArtist)
+	s.Handle("PUT /api/v1/library/sources/{id}/ignored", true, true, func(w http.ResponseWriter, r *http.Request) error {
+		var input struct {
+			Ignored *bool `json:"ignored"`
+		}
+		if err := DecodeJSON(w, r, &input); err != nil {
+			return err
+		}
+		if input.Ignored == nil {
+			return domain.Fail("INVALID_ARGUMENT", "Ignored state is required")
+		}
+		if err := repo.SetMusicSourceIgnored(r.Context(), domain.LibraryScope, r.PathValue("id"), *input.Ignored, r.Header.Get("Idempotency-Key")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	})
 	s.Handle("POST /api/v1/library/albums/{id}/merge-tracks", true, true, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			music.MergeTracksInput
@@ -123,7 +139,7 @@ func registerMusicList[T any](s *Server, kind string, load func(context.Context,
 		}
 		allowed := map[string]bool{"limit": false, "after": false, "q": false, "providerInstanceId": false}
 		if kind == "tracks" {
-			for _, field := range []string{"artistId", "albumId", "genre", "unknown", "sourceOnly"} {
+			for _, field := range []string{"artistId", "albumId", "genre", "unknown", "sourceOnly", "ignoredOnly"} {
 				allowed[field] = false
 			}
 		}
@@ -133,7 +149,7 @@ func registerMusicList[T any](s *Server, kind string, load func(context.Context,
 		if err = catalogParameters(params, allowed); err != nil {
 			return err
 		}
-		for _, key := range []string{"sourceOnly", "unscrapedOnly"} {
+		for _, key := range []string{"sourceOnly", "unscrapedOnly", "ignoredOnly"} {
 			if params.Has(key) && params.Get(key) != "true" && params.Get(key) != "false" {
 				return invalidCatalogParameter()
 			}
@@ -144,6 +160,7 @@ func registerMusicList[T any](s *Server, kind string, load func(context.Context,
 		}
 		query := music.Query{Limit: limit, After: params.Get("after"), Q: params.Get("q"), ProviderID: params.Get("providerInstanceId"), ArtistID: params.Get("artistId"), AlbumID: params.Get("albumId"), Genre: params.Get("genre"), Unknown: params.Get("unknown"), SourceOnly: params.Get("sourceOnly") == "true"}
 		query.UnscrapedOnly = params.Get("unscrapedOnly") == "true"
+		query.IgnoredOnly = params.Get("ignoredOnly") == "true"
 		res, err := load(r.Context(), domain.LibraryScope, query)
 		if err != nil {
 			return err

@@ -41,7 +41,15 @@ func albumFields(a *music.Album) []any {
 	return []any{&a.ID, &a.Name, &a.ExternalID, &a.IsExternal, &a.CoverPath, &a.Publisher, &a.ReleaseDate, albumLinksColumn{&a.SourceLinks}, &a.OriginalName, &a.Revision}
 }
 
-func loadMusicRelations(ctx context.Context, tx *sql.Tx, owner string, items []music.Track, ordinary bool, scope albumContext) error {
+type musicSourceScope int
+
+const (
+	explicitSources musicSourceScope = iota
+	ordinarySources
+	ignoredSources
+)
+
+func loadMusicRelations(ctx context.Context, tx *sql.Tx, owner string, items []music.Track, sources musicSourceScope, scope albumContext) error {
 	if len(items) == 0 {
 		return nil
 	}
@@ -65,8 +73,8 @@ func loadMusicRelations(ctx context.Context, tx *sql.Tx, owner string, items []m
 	if err != nil {
 		return err
 	}
-	albumFilter := ""
-	if ordinary {
+	albumFilter := " AND " + activeMusicAlbum
+	if sources != explicitSources {
 		albumFilter = " AND " + ordinaryMusicAlbumMetadata
 	}
 	tagProviders := map[string]string{}
@@ -98,11 +106,13 @@ func loadMusicRelations(ctx context.Context, tx *sql.Tx, owner string, items []m
 	if err = populateMusicAlbumCovers(ctx, tx, owner, albumCovers...); err != nil {
 		return err
 	}
-	prefix, where := "", ""
+	prefix, where := "", " AND t.ignored=0"
 	args := []any{owner, string(raw)}
-	if ordinary {
-		prefix = ordinaryMusicSources
-		where = " AND " + ordinaryMusicTrack
+	if sources != explicitSources {
+		prefix, where = ordinaryMusicSources, " AND " + ordinaryMusicTrack
+		if sources == ignoredSources {
+			prefix, where = deletedWorkSources, " AND " + ignoredMusicTrack
+		}
 		args = append([]any{owner}, args...)
 	}
 	type group struct {

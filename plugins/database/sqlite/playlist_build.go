@@ -43,7 +43,7 @@ func (b *playlistBuilder) group(source playlists.SourceRef) (playlistGroup, erro
 	if err != nil {
 		return playlistGroup{}, err
 	}
-	track, err := playlistTrackRef(b.ctx, b.tx, b.owner, source)
+	track, err := playlistTrackRef(b.ctx, b.tx, b.owner, source, false)
 	if err != nil {
 		return playlistGroup{}, err
 	}

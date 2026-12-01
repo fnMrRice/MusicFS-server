@@ -50,7 +50,7 @@ func specialSnapshot(ctx context.Context, tx *sql.Tx, owner, id string, revision
 	if err != nil {
 		return snap, err
 	}
-	err = musicRows(ctx, tx, `SELECT entry_id,track_id,forced_source_id,created_at FROM music_playlist_entries WHERE owner=? AND playlist_id=? AND binding_id='' ORDER BY updated_at DESC,entry_id`, func(r *sql.Rows) error {
+	err = musicRows(ctx, tx, `SELECT p.entry_id,p.track_id,p.forced_source_id,p.created_at FROM music_playlist_entries p WHERE p.owner=? AND p.playlist_id=? AND p.binding_id='' AND `+visiblePersonalEntry+` ORDER BY p.updated_at DESC,p.entry_id`, func(r *sql.Rows) error {
 		entry := playlists.AggregateEntry{Position: len(snap.Entries), Provenance: []playlists.Provenance{}}
 		var created string
 		if err := r.Scan(&entry.ID, &entry.Source.TrackID, &entry.Source.ForcedSourceID, &created); err != nil {

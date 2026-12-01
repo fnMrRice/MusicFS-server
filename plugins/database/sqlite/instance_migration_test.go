@@ -47,7 +47,7 @@ func migrationJSON(t *testing.T, value any) []byte {
 func legacyTrack(t *testing.T, store *sqlite.Store, id, provider string) {
 	t.Helper()
 	track := library.Track{ID: id, ProviderID: provider, DisplayName: "Unchanged title", AssetID: "asset-" + id, Availability: "available"}
-	migrationSQL(t, store, "INSERT INTO tracks VALUES(?,?,?,?,?,?,?,?,?,?,?)", id, "admin", provider, id, "music", id+".flac", "v1", track.AssetID, "audio/flac", 12, migrationJSON(t, track))
+	migrationSQL(t, store, "INSERT INTO tracks(id,owner,provider,external_id,root_id,path,version,asset_id,mime,size,document) VALUES(?,?,?,?,?,?,?,?,?,?,?)", id, "admin", provider, id, "music", id+".flac", "v1", track.AssetID, "audio/flac", 12, migrationJSON(t, track))
 }
 
 func TestInstanceMigrationKeepsLibraryAndRemoteIdentities(t *testing.T) {

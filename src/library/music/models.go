@@ -87,6 +87,7 @@ type Query struct {
 	After, Q, ProviderID, ArtistID, AlbumID, Genre, Unknown string
 	Limit                                                   int
 	SourceOnly                                              bool
+	IgnoredOnly                                             bool
 	UnscrapedOnly                                           bool
 }
 
@@ -134,6 +135,7 @@ type TrackPage struct {
 }
 
 type Repository interface {
+	SetMusicSourceIgnored(context.Context, string, string, bool, string) error
 	MusicTrack(context.Context, string, string) (Track, error)
 	MusicTrackForSource(context.Context, string, string) (Track, error)
 	MusicTracks(context.Context, string, Query) (TrackPage, error)

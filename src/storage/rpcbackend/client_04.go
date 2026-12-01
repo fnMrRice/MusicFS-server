@@ -5,6 +5,7 @@ package rpcbackend
 import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
@@ -16,6 +17,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
+
+func (c *Client) GetJob(a0 context.Context, a1 string, a2 string) (r0 jobs.Job, err error) {
+	err = c.Invoke(a0, "GetJob", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) GetLink(a0 context.Context, a1 string, a2 string) (r0 matching.Link, err error) {
 	err = c.Invoke(a0, "GetLink", []any{a1, a2}, []any{&r0})
@@ -64,6 +70,11 @@ func (c *Client) HiddenRules(a0 context.Context, a1 string, a2 string) (r0 playl
 
 func (c *Client) HidePlaylistSource(a0 context.Context, a1 string, a2 string, a3 playlists.HideRequest, a4 string) (r0 playlists.HiddenRules, err error) {
 	err = c.Invoke(a0, "HidePlaylistSource", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) IgnoredPackageSources(a0 context.Context, a1 string, a2 []string) (r0 []string, err error) {
+	err = c.Invoke(a0, "IgnoredPackageSources", []any{a1, a2}, []any{&r0})
 	return r0, err
 }
 
@@ -124,15 +135,5 @@ func (c *Client) ListScrapeDocuments(a0 context.Context, a1 string, a2 string) (
 
 func (c *Client) ListTracks(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 library.Page, err error) {
 	err = c.Invoke(a0, "ListTracks", []any{a1, a2, a3, a4}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) ManualLink(a0 context.Context, a1 string, a2 matching.LinkRequest, a3 string) (r0 matching.Mutation, err error) {
-	err = c.Invoke(a0, "ManualLink", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) MatchingAction(a0 context.Context, a1 string, a2 string) (r0 *settings.Job, err error) {
-	err = c.Invoke(a0, "MatchingAction", []any{a1, a2}, []any{&r0})
 	return r0, err
 }

@@ -44,7 +44,7 @@ func sourceIDs(ids []string) ([]string, error) {
 func visibleSources(ctx context.Context, tx *sql.Tx, owner string, ids []string) error {
 	for _, id := range ids {
 		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM tracks WHERE owner=? AND id=?", owner, id).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM tracks WHERE owner=? AND id=? AND ignored=0", owner, id).Scan(&count); err != nil {
 			return err
 		} else if count != 1 {
 			return domain.Fail("NOT_FOUND", "Source track not found")

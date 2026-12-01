@@ -28,7 +28,8 @@ func packageOperation(owner, work, preview, key string) (string, string, error) 
 
 func readWorkPackage(ctx context.Context, tx *sql.Tx, owner, work, id string) (workpackages.Package, error) {
 	var raw []byte
-	err := tx.QueryRowContext(ctx, "SELECT document FROM work_packages WHERE owner=? AND work_id=? AND id=?", owner, work, id).Scan(&raw)
+	err := tx.QueryRowContext(ctx, `SELECT p.document FROM work_packages p JOIN works w ON w.id=p.work_id AND w.owner=p.owner
+		WHERE p.owner=? AND p.work_id=? AND p.id=? AND w.deleted=0`, owner, work, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workpackages.Package{}, domain.Fail("NOT_FOUND", "Work package not found")
 	}

@@ -4,8 +4,7 @@ package rpcbackend
 
 import (
 	"context"
-	"encoding/json"
-	"github.com/fnMrRice/MusicFS-server/sdk/online"
+	"encoding/json/jsontext"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
@@ -108,6 +107,11 @@ func (c *Client) DeletePersonalCollection(a0 context.Context, a1 string, a2 stri
 	return err
 }
 
+func (c *Client) DeleteWork(a0 context.Context, a1 string, a2 string) (err error) {
+	err = c.Invoke(a0, "DeleteWork", []any{a1, a2}, []any{})
+	return err
+}
+
 func (c *Client) DerivedObject(a0 context.Context, a1 string, a2 string) (r0 mediastore.DerivedObject, err error) {
 	err = c.Invoke(a0, "DerivedObject", []any{a1, a2}, []any{&r0})
 	return r0, err
@@ -123,17 +127,12 @@ func (c *Client) Enqueue(a0 context.Context, a1 string, a2 string, a3 pluginprot
 	return r0, r1, err
 }
 
-func (c *Client) EnqueueOperation(a0 context.Context, a1 string, a2 string, a3 string, a4 json.RawMessage) (r0 tasks.Task, err error) {
+func (c *Client) EnqueueOperation(a0 context.Context, a1 string, a2 string, a3 string, a4 jsontext.Value) (r0 tasks.Task, err error) {
 	err = c.Invoke(a0, "EnqueueOperation", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }
 
 func (c *Client) EnrichmentCandidate(a0 context.Context, a1 string, a2 string) (r0 enrichment.PreviewCandidate, err error) {
 	err = c.Invoke(a0, "EnrichmentCandidate", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) EnsurePlaylistTrackSources(a0 context.Context, a1 string, a2 string, a3 string, a4 []online.TrackLookup) (r0 []playlists.RegisteredTrack, err error) {
-	err = c.Invoke(a0, "EnsurePlaylistTrackSources", []any{a1, a2, a3, a4}, []any{&r0})
 	return r0, err
 }

@@ -146,6 +146,26 @@ func (s *Service) List(ctx context.Context, owner, workID string) ([]Package, er
 }
 
 func (s *Service) populateTracks(ctx context.Context, owner string, pkg *Package) error {
+	sources := make([]string, 0, len(pkg.Nodes))
+	for _, node := range pkg.Nodes {
+		if node.Kind == "audio" {
+			sources = append(sources, node.SourceTrackID)
+		}
+	}
+	if len(sources) == 0 {
+		return nil
+	}
+	ignored, err := s.repo.IgnoredPackageSources(ctx, owner, sources)
+	if err != nil {
+		return err
+	}
+	if len(ignored) > 0 {
+		hidden := make(map[string]bool, len(ignored))
+		for _, id := range ignored {
+			hidden[id] = true
+		}
+		pkg.Nodes = slices.DeleteFunc(pkg.Nodes, func(node Node) bool { return hidden[node.SourceTrackID] })
+	}
 	for i := range pkg.Nodes {
 		node := &pkg.Nodes[i]
 		node.Track = nil

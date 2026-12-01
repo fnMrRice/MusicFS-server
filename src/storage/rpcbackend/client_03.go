@@ -5,6 +5,7 @@ package rpcbackend
 import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/sdk/fault"
+	"github.com/fnMrRice/MusicFS-server/sdk/online"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
@@ -16,6 +17,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 	"github.com/fnMrRice/MusicFS-server/src/tasks"
 )
+
+func (c *Client) EnsurePlaylistTrackSources(a0 context.Context, a1 string, a2 string, a3 string, a4 []online.TrackLookup) (r0 []playlists.RegisteredTrack, err error) {
+	err = c.Invoke(a0, "EnsurePlaylistTrackSources", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) ExpandSourceAlbum(a0 context.Context, a1 string, a2 string, a3 int64) (r0 albums.Expansion, err error) {
 	err = c.Invoke(a0, "ExpandSourceAlbum", []any{a1, a2, a3}, []any{&r0})
@@ -129,10 +135,5 @@ func (c *Client) GetFingerprintJob(a0 context.Context, a1 string, a2 string) (r0
 
 func (c *Client) GetHashJob(a0 context.Context, a1 string, a2 string) (r0 identification.HashJob, err error) {
 	err = c.Invoke(a0, "GetHashJob", []any{a1, a2}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) GetJob(a0 context.Context, a1 string, a2 string) (r0 jobs.Job, err error) {
-	err = c.Invoke(a0, "GetJob", []any{a1, a2}, []any{&r0})
 	return r0, err
 }

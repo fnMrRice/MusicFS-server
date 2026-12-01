@@ -43,7 +43,7 @@ func decodeWork(raw []byte, owner string) (works.Work, error) {
 
 func readWork(ctx context.Context, tx *sql.Tx, owner, id string) (works.Work, error) {
 	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT json_patch(document,'{"coverImage":null}') FROM works WHERE owner=? AND id=?`, owner, id).Scan(&raw)
+	err := tx.QueryRowContext(ctx, `SELECT json_patch(document,'{"coverImage":null}') FROM works WHERE owner=? AND id=? AND deleted=0`, owner, id).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return works.Work{}, domain.Fail("NOT_FOUND", "Work not found")
 	}
@@ -74,7 +74,7 @@ func (s *Store) Works(ctx context.Context, owner string, query works.Query) ([]w
 	if err != nil {
 		return nil, err
 	}
-	clauses := []string{"w.owner=?", "w.id>?"}
+	clauses := []string{"w.owner=?", "w.id>?", "w.deleted=0"}
 	args := []any{owner, query.After}
 	if query.ContentType != "" {
 		clauses, args = append(clauses, "w.content_type=?"), append(args, query.ContentType)
@@ -123,7 +123,7 @@ func (s *Store) WorkCover(ctx context.Context, owner, id string) ([]byte, string
 		return nil, "", domain.Fail("INVALID_ARGUMENT", "Invalid work identifier")
 	}
 	var data sql.NullString
-	err := s.DB.QueryRowContext(ctx, "SELECT json_extract(document,'$.coverImage') FROM works WHERE owner=? AND id=?", owner, id).Scan(&data)
+	err := s.DB.QueryRowContext(ctx, "SELECT json_extract(document,'$.coverImage') FROM works WHERE owner=? AND id=? AND deleted=0", owner, id).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !data.Valid {
 		return nil, "", domain.Fail("NOT_FOUND", "Work cover not found")
 	}

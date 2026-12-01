@@ -36,7 +36,7 @@ func (s *Store) MatchingLibrary(ctx context.Context, owner string) (matching.Lib
 		return result, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM tracks WHERE owner=? AND json_extract(document,'$.availability')='available' ORDER BY id", owner)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM tracks WHERE owner=? AND ignored=0 AND json_extract(document,'$.availability')='available' ORDER BY id", owner)
 	if err != nil {
 		return result, err
 	}

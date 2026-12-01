@@ -6,15 +6,31 @@ import (
 	"context"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/albums"
+	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/library/personal"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 	"github.com/fnMrRice/MusicFS-server/src/library/sourcedisplay"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
+	"github.com/fnMrRice/MusicFS-server/src/metadata/enrichment"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
-	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
 )
+
+func (c *Client) ScanAutomationResults(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 enrichment.AutomationPage, err error) {
+	err = c.Invoke(a0, "ScanAutomationResults", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) ScanStatus(a0 context.Context, a1 string, a2 string) (r0 jobs.ScanStatus, err error) {
+	err = c.Invoke(a0, "ScanStatus", []any{a1, a2}, []any{&r0})
+	return r0, err
+}
+
+func (c *Client) SearchPlaylists(a0 context.Context, a1 string, a2 string, a3 string, a4 int) (r0 []playlists.Playlist, err error) {
+	err = c.Invoke(a0, "SearchPlaylists", []any{a1, a2, a3, a4}, []any{&r0})
+	return r0, err
+}
 
 func (c *Client) SelectAutoMusicAlbumScrapedFields(a0 context.Context, a1 string, a2 string, a3 string, a4 int64, a5 []works.ScrapedField, a6 string) (r0 int64, err error) {
 	err = c.Invoke(a0, "SelectAutoMusicAlbumScrapedFields", []any{a1, a2, a3, a4, a5, a6}, []any{&r0})
@@ -76,6 +92,11 @@ func (c *Client) SetFavoritesSelection(a0 context.Context, a1 string, a2 library
 	return r0, err
 }
 
+func (c *Client) SetMusicSourceIgnored(a0 context.Context, a1 string, a2 string, a3 bool, a4 string) (err error) {
+	err = c.Invoke(a0, "SetMusicSourceIgnored", []any{a1, a2, a3, a4}, []any{})
+	return err
+}
+
 func (c *Client) SetPublicationStage(a0 context.Context, a1 string, a2 string, a3 string, a4 string) (err error) {
 	err = c.Invoke(a0, "SetPublicationStage", []any{a1, a2, a3, a4}, []any{})
 	return err
@@ -114,24 +135,4 @@ func (c *Client) Timeline(a0 context.Context, a1 string, a2 string) (r0 timeline
 func (c *Client) Unlink(a0 context.Context, a1 string, a2 matching.UnlinkRequest, a3 string) (r0 matching.Mutation, err error) {
 	err = c.Invoke(a0, "Unlink", []any{a1, a2, a3}, []any{&r0})
 	return r0, err
-}
-
-func (c *Client) UnlinkPlaylist(a0 context.Context, a1 string, a2 playlists.RemoteRef, a3 string) (err error) {
-	err = c.Invoke(a0, "UnlinkPlaylist", []any{a1, a2, a3}, []any{})
-	return err
-}
-
-func (c *Client) UnlockContent(a0 context.Context, a1 string, a2 mediastore.UnlockRequest, a3 string) (r0 mediastore.Selection, err error) {
-	err = c.Invoke(a0, "UnlockContent", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) UnlockCover(a0 context.Context, a1 string, a2 albums.UnlockCoverRequest, a3 string) (r0 albums.CoverSelection, err error) {
-	err = c.Invoke(a0, "UnlockCover", []any{a1, a2, a3}, []any{&r0})
-	return r0, err
-}
-
-func (c *Client) UpdateOnlineDownload(a0 context.Context, a1 onlinecache.Record) (err error) {
-	err = c.Invoke(a0, "UpdateOnlineDownload", []any{a1}, []any{})
-	return err
 }

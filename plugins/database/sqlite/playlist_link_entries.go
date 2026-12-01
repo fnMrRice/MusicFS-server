@@ -59,7 +59,7 @@ func queueLocalEntries(ctx context.Context, tx *sql.Tx, owner, playlistID string
 		}
 	}
 	// 使用加入时的曲目默认来源为关联的平台歌单查找对应歌曲。
-	if err := loadMusicRelations(ctx, tx, owner, tracks, false, albumContext{}); err != nil {
+	if err := loadMusicRelations(ctx, tx, owner, tracks, explicitSources, albumContext{}); err != nil {
 		return err
 	}
 	var sources []string

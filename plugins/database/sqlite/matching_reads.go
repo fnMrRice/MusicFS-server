@@ -11,12 +11,13 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/matching"
 )
 
-func readRecording(ctx context.Context, tx *sql.Tx, owner, id string) (matching.Recording, error) {
+func readRecording(ctx context.Context, tx *sql.Tx, owner, id string, includeIgnored bool) (matching.Recording, error) {
 	r := matching.Recording{SourceTrackIDs: []string{}}
 	var created, updated string
-	err := tx.QueryRowContext(ctx, `SELECT r.id,r.created_at,r.updated_at,d.source_id FROM recordings r
+	err := tx.QueryRowContext(ctx, `SELECT r.id,r.created_at,r.updated_at,t.id FROM recordings r
  LEFT JOIN recording_default_sources d ON d.owner=r.owner AND d.recording_id=r.id
- WHERE r.owner=? AND r.id=?`, owner, id).Scan(&r.ID, &created, &updated, &r.ManualSourceTrackID)
+ LEFT JOIN tracks t ON t.owner=r.owner AND t.id=d.source_id AND (?=1 OR t.ignored=0)
+ WHERE r.owner=? AND r.id=?`, includeIgnored, owner, id).Scan(&r.ID, &created, &updated, &r.ManualSourceTrackID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, domain.Fail("NOT_FOUND", "Recording not found")
 	}
@@ -33,7 +34,7 @@ func readRecording(ctx context.Context, tx *sql.Tx, owner, id string) (matching.
 	if err != nil {
 		return r, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT l.source_id FROM recording_source_links l JOIN tracks t ON t.id=l.source_id AND t.owner=l.owner WHERE l.owner=? AND l.recording_id=? ORDER BY l.source_id", owner, id)
+	rows, err := tx.QueryContext(ctx, "SELECT l.source_id FROM recording_source_links l JOIN tracks t ON t.id=l.source_id AND t.owner=l.owner WHERE l.owner=? AND l.recording_id=? AND (?=1 OR t.ignored=0) ORDER BY l.source_id", owner, id, includeIgnored)
 	if err != nil {
 		return r, err
 	}
@@ -54,7 +55,10 @@ func (s *Store) Recording(ctx context.Context, owner, id string) (matching.Recor
 		return matching.Recording{}, err
 	}
 	defer tx.Rollback()
-	return readRecording(ctx, tx, owner, id)
+	if err := checkMusicTrackActions(ctx, tx, owner, []string{id}); err != nil {
+		return matching.Recording{}, err
+	}
+	return readRecording(ctx, tx, owner, id, false)
 }
 
 func (s *Store) GetLink(ctx context.Context, owner, source string) (matching.Link, error) {

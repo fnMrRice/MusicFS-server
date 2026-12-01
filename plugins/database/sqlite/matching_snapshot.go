@@ -22,7 +22,7 @@ func matchingSource(ctx context.Context, tx *sql.Tx, owner, id string) (matching
 	var raw []byte
 	var asset, version string
 	var size int64
-	err := tx.QueryRowContext(ctx, "SELECT document,asset_id,version,size FROM tracks WHERE owner=? AND id=?", owner, id).Scan(&raw, &asset, &version, &size)
+	err := tx.QueryRowContext(ctx, "SELECT document,asset_id,version,size FROM tracks WHERE owner=? AND id=? AND ignored=0", owner, id).Scan(&raw, &asset, &version, &size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, domain.Fail("NOT_FOUND", "Source track not found")
 	} else if err != nil {
@@ -150,7 +150,7 @@ func matchingPool(ctx context.Context, tx *sql.Tx, owner string, anchor matching
 	}
 	// This is one bounded anchor-to-pool query, never an all-pairs comparison.
 	rows, err := tx.QueryContext(ctx, `SELECT t.id FROM tracks t JOIN source_assets a ON a.id=t.asset_id AND a.owner=t.owner
- WHERE t.owner=? AND t.id!=? AND a.current=1 AND json_extract(t.document,'$.availability')='available'
+ WHERE t.owner=? AND t.ignored=0 AND t.id!=? AND a.current=1 AND json_extract(t.document,'$.availability')='available'
  AND NOT EXISTS(SELECT 1 FROM match_exclusions e WHERE e.owner=t.owner AND e.excluded=1 AND ((e.left_source=t.id AND e.right_source=?) OR (e.right_source=t.id AND e.left_source=?)))
  AND NOT (EXISTS(SELECT 1 FROM recording_source_links l WHERE l.owner=t.owner AND l.source_id=? AND l.recording_id IS NOT NULL) AND EXISTS(SELECT 1 FROM recording_source_links r WHERE r.owner=t.owner AND r.source_id=t.id AND r.recording_id IS NOT NULL))
  ORDER BY CASE WHEN a.file_sha512=? AND t.size=? THEN 0 ELSE 1 END,
