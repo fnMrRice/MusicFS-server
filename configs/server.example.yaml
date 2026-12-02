@@ -41,8 +41,7 @@ plugins:
     instances:
       - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
         enabled: true
-        # 例如启用上方 WebDAV 位置后，可授权抓轨子目录，再在 CD 专辑的目录设置中选择它。
-        # permissions: {readDirectories: ['resource://library/rips']}
+        # 在「本地文件读取」的可读目录中添加抓轨所在位置，再到「设置抓轨目录」中选择。
         config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
     enabled: true

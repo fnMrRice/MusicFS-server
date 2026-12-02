@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"go.yaml.in/yaml/v3"
 )
@@ -35,15 +37,17 @@ func TestExplicitPluginListKeepsSelectionAndAccountSettings(t *testing.T) {
 		if i.Enabled || i.InstanceID != instanceid.Canonical("existing-account") || i.Name != "Saved account" {
 			t.Fatalf("saved account settings changed: %+v", i)
 		}
-		if !discover && len(doc.Config.Plugins) != 1 {
+		if !discover && len(doc.Config.Plugins) != 2 {
 			t.Fatal("explicit selection silently added accounts or dependencies")
 		}
+		discoveredPlugin(t, doc, cdalbum.PluginID)
 	}
 	for _, raw := range []string{"plugins: []\n", "plugins: []\nmetadata: {automatic: {enabled: false}}\n"} {
 		doc, err := parse(t, minimalYAML+raw)
-		if err != nil || len(doc.Config.Plugins) != 0 {
-			t.Fatalf("explicit empty selection was expanded: %v", err)
+		if err != nil || len(doc.Config.Plugins) != 1 {
+			t.Fatalf("empty selection should only include the CD content plugin: %v", err)
 		}
+		discoveredPlugin(t, doc, cdalbum.PluginID)
 	}
 }
 
@@ -78,7 +82,7 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Config.Plugins) != 4 {
+	if len(doc.Config.Plugins) != 5 {
 		t.Fatal("explicit builtin selection was expanded")
 	}
 	for _, p := range doc.Config.Plugins {
@@ -102,6 +106,50 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
 	body, _ := json.Marshal(input)
 	if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, body)); err != nil {
 		t.Fatalf("editor schema rejected builtin configuration: %v", err)
+	}
+}
+
+func TestCDRipUsesTheContentPluginInstance(t *testing.T) {
+	defaultID := instanceid.Canonical("cdrip")
+	for _, tc := range []struct {
+		name, definition         string
+		enabled, instanceEnabled bool
+		instanceID               string
+	}{
+		{"implicit", "plugins: []\n", true, true, defaultID},
+		{"no instances field", "plugins: [{pluginId: " + cdalbum.PluginID + ", enabled: true}]\n", true, true, defaultID},
+		{"empty instances", "plugins: [{pluginId: " + cdalbum.PluginID + ", enabled: true, instances: []}]\n", true, true, defaultID},
+		{"disabled plugin", "plugins: [{pluginId: " + cdalbum.PluginID + ", enabled: false, instances: []}]\n", false, true, defaultID},
+		{"disabled instance", "plugins: [{pluginId: " + cdalbum.PluginID + ", enabled: true, instances: [{instanceId: chosen, enabled: false, config: {}}]}]\n", true, false, instanceid.Canonical("chosen")},
+		{"reserved instance ID", "plugins: [{pluginId: musicfs.plugin.source.netease, instances: [{instanceId: " + defaultID + ", config: {}}]}]\n", true, true, instanceid.Canonical("cdrip-builtin")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := parse(t, minimalYAML+tc.definition)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := discoveredPlugin(t, doc, cdalbum.PluginID)
+			if p.Enabled != tc.enabled || len(p.Instances) != 1 || p.Instances[0].Enabled != tc.instanceEnabled || p.Instances[0].InstanceID != tc.instanceID {
+				t.Fatalf("unexpected CD plugin or instance: %+v", p)
+			}
+			if !p.Instances[0].PendingConfiguration {
+				t.Fatal("CD directory should be configurable before its first selection")
+			}
+		})
+	}
+	c := config.Config{Plugins: []config.Plugin{{PluginID: cdalbum.PluginID, Enabled: false}}}
+	c.NormalizeRuntime()
+	c.NormalizeRuntime()
+	if len(c.Plugins) != 1 || c.Plugins[0].Enabled || len(c.Plugins[0].Instances) != 1 || c.Plugins[0].Instances[0].InstanceID != defaultID {
+		t.Fatalf("normalizing a direct config did not preserve CD selection: %+v", c.Plugins)
+	}
+	doc, err := parse(t, minimalYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Config.Plugins = []config.Plugin{{PluginID: cdalbum.PluginID, Enabled: true, Instances: []config.Instance{{InstanceID: defaultID, Enabled: true}}}}
+	if err := doc.Config.Validate(); err != nil {
+		t.Fatalf("direct startup rejected a CD instance waiting for a directory: %v", err)
 	}
 }
 

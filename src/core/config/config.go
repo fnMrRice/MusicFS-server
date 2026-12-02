@@ -42,6 +42,7 @@ type Instance struct {
 	defaultDirectoryRevision int64
 	resourceLocations        []resource.Location
 	resourceLocationsOnly    bool
+	localReader              *localDirectoryAuthority
 }
 
 type Permissions struct {

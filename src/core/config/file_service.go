@@ -89,13 +89,10 @@ func readFilePolicy(options map[string]any) (filePolicy, error) {
 }
 
 func (c Config) filePolicy(ctx context.Context) filePolicy {
-	preferences, _, err := c.PluginValues(ctx, local.PluginID)
-	if err != nil {
+	if ctx.Err() != nil || c.PluginOptionIdentity(local.PluginID) == nil {
 		return filePolicy{}
 	}
-	// 手工配置的冲突标识已移除，其余互不冲突的授权仍可使用。
-	policy, _ := readFilePolicy(preferences)
-	return policy
+	return readLocalFilePolicy(c.PluginOptions.dir)
 }
 
 func (c Config) validateFilePreferences(preferences map[string]any) error {
@@ -189,9 +186,14 @@ func (c Config) Files(pluginID string, i Instance) *local.FileService {
 }
 
 func (c Config) safeFileScope(path string, writing bool) bool {
+	private, err := c.privateFileScopePaths(writing)
+	return err == nil && outsidePrivatePaths(path, private)
+}
+
+func (c Config) privateFileScopePaths(writing bool) ([]string, error) {
 	private, err := c.privateDatabaseFiles()
 	if err != nil {
-		return false
+		return nil, err
 	}
 	private = append(private, c.DataRoot, c.MediaRoot, c.CacheRoot, c.Logging.Directory, c.SourcePath, c.TLSCert, c.TLSKey)
 	if c.PluginOptions != nil {
@@ -212,6 +214,10 @@ func (c Config) safeFileScope(path string, writing bool) bool {
 			}
 		}
 	}
+	return private, nil
+}
+
+func outsidePrivatePaths(path string, private []string) bool {
 	for _, p := range private {
 		if p != "" && overlaps(path, p) {
 			return false

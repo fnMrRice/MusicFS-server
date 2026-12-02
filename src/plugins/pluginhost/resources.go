@@ -199,6 +199,9 @@ func (w *Worker) entries(ctx context.Context, r pluginproto.EntriesRequest) (plu
 		}
 		w.snapshots[token] = snapshot
 		w.mu.Unlock()
+		if err := w.Access.CheckRootAccess(r.RootID); err != nil {
+			return pluginproto.EntriesPage{}, err
+		}
 	}
 	end := min(offset+r.Limit, len(snapshot.entries))
 	page := pluginproto.EntriesPage{Items: snapshot.entries[offset:end], RootIdentity: snapshot.identity, Issues: snapshot.issues}

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/resource"
@@ -67,29 +69,44 @@ func (l ResourceLocations) MarshalYAML() (any, error) {
 
 func IsResourcePath(path string) bool { return strings.HasPrefix(path, resourcePrefix) }
 
-// LocalResourcePath 供离线维护核对本机目录重叠，只解析部署映射，不打开目录或授予访问。
-func (c Config) LocalResourcePath(value string) (string, error) {
+// LocalResourcePath 供离线维护按消费插件解析本机目录，以核对备份目标是否与音乐目录重叠。
+func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
 	id, subdir, err := splitResourcePath(value)
 	if err != nil {
 		return "", err
 	}
-	for _, loc := range c.ResourceLocations {
-		if loc.ID == id && loc.Protocol == "file" {
-			relative, err := filepath.Localize(subdir)
-			if err != nil {
-				return "", err
+	var root string
+	if pluginID == cdalbum.PluginID {
+		// 停用之后依然要避免把备份写进已配置的原盘目录。
+		root = readLocalFilePolicy(filepath.Join(c.DataRoot, "plugin-config")).read[id]
+	} else {
+		for _, loc := range c.ResourceLocations {
+			if loc.ID == id && loc.Protocol == "file" {
+				root = loc.Root
+				break
 			}
-			return filepath.Join(loc.Root, relative), nil
 		}
 	}
-	return "", nil
+	if root == "" {
+		return "", nil
+	}
+	relative, err := filepath.Localize(subdir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, relative), nil
 }
 
 // BindDirectoryInstance 让管理器与运行时按同一份部署位置核对目录来源的扫描选择。
 func (c Config) BindDirectoryInstance(pluginID string, i Instance) Instance {
 	i.resourceLocations = c.ResourceLocations
 	i.disabledResourcePlugins = c.DisabledResourcePlugins
-	i.resourceLocationsOnly = pluginID == localFilesPluginID
+	i.localReader = nil
+	i.resourceLocationsOnly = pluginID == localFilesPluginID || pluginID == cdalbum.PluginID
+	if pluginID == cdalbum.PluginID {
+		i.localReader = newLocalDirectoryAuthority(c)
+		i.resourceLocations = nil
+	}
 	if i.resourceLocationsOnly && (i.Permissions != nil || len(i.Config.MusicRoots) == 0 || validateRootAuthority(i, i.Config.MusicRoots) != nil) {
 		i.PendingConfiguration = true
 	}
@@ -112,6 +129,9 @@ func splitResourcePath(value string) (string, string, error) {
 }
 
 func (i Instance) location(id string) (resource.Location, bool) {
+	if i.localReader != nil {
+		return i.localReader.location(id)
+	}
 	for _, loc := range i.resourceLocations {
 		if loc.ID == id {
 			return loc, true
@@ -150,6 +170,7 @@ type DirectoryBinding struct {
 	Reader                       resource.Plugin
 	Location                     resource.Location
 	Subdirectory, Boundary, Path string
+	OpenLocal                    func() (*os.Root, error)
 }
 
 func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
@@ -164,7 +185,10 @@ func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
 		return DirectoryBinding{Reader: local.Plugin{}, Location: resource.Location{Protocol: "file", Root: boundary}, Path: target, Boundary: boundary}, nil
 	}
 	id, subdir, _ := splitResourcePath(target)
-	loc, _ := i.location(id)
+	loc, ok := i.location(id)
+	if !ok {
+		return DirectoryBinding{}, domain.Fail("ACCESS_DENIED", "The directory is no longer granted")
+	}
 	reader, ok := resourceplugins.ForProtocol(loc.Protocol)
 	if !ok || slices.Contains(i.disabledResourcePlugins, reader.Descriptor().ID) {
 		return DirectoryBinding{}, domain.Fail("UNSUPPORTED", "Resource protocol unavailable")
@@ -181,6 +205,9 @@ func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
 			return DirectoryBinding{}, domain.Fail("INVALID_ARGUMENT", "Invalid local directory boundary")
 		}
 		b.Path, b.Boundary = filepath.Join(loc.Root, selected), filepath.Join(loc.Root, root)
+		if i.localReader != nil {
+			b.OpenLocal = i.localReader.opener(b)
+		}
 	}
 	return b, nil
 }
@@ -210,7 +237,7 @@ func OpenDirectory(ctx context.Context, i Instance, target string) (resource.Roo
 		}
 		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Resource directory is unavailable")
 	}
-	r, err := OpenAllowedDirectory(i, target)
+	r, err := openBoundLocalDirectory(b)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +281,9 @@ func (c Config) validateLocations(writable []string) error {
 			continue
 		}
 		for _, i := range p.Instances {
+			if p.PluginID == cdalbum.PluginID && (i.Permissions != nil || len(i.FileAccess.ReadRoots)+len(i.FileAccess.WriteRoots) != 0) {
+				return errors.New("CD ripping uses the local file reader's readable directories")
+			}
 			if i.Permissions == nil {
 				continue
 			}

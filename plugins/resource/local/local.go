@@ -65,6 +65,23 @@ func OpenWithin(location, boundary, path string) (*os.Root, error) {
 	return descend(root, boundary, path)
 }
 
+// OpenReadDirectory 使用与文件服务相同的目录句柄检查，把读取权限限定在所选子树。
+func OpenReadDirectory(directory, subdirectory string) (*os.Root, error) {
+	if !resource.ValidPath(subdirectory) {
+		return nil, denied()
+	}
+	name, err := filepath.Localize(subdirectory)
+	if err != nil {
+		return nil, denied()
+	}
+	root, err := openCheckedDir(directory)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.OpenRoot(name)
+}
+
 func (p Plugin) OpenRoot(ctx context.Context, loc resource.Location, subdir string) (resource.Root, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

@@ -2,11 +2,12 @@ package config
 
 import (
 	"fmt"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"math"
 	"slices"
 	"strconv"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -209,7 +210,7 @@ func validateDocumentShape(root *yaml.Node) error {
 		switch {
 		case pluginconfig.SupportsDirectories(id.Value):
 			pathShape := stringShape
-			if id.Value == localFilesPluginID {
+			if id.Value == localFilesPluginID || id.Value == cdalbum.PluginID {
 				pathShape = fieldShape{tag: "resourcePath"}
 			}
 			musicRoot := mappingShape(map[string]fieldShape{"id": stringShape, "name": stringShape, "path": pathShape, "importDefaults": importDefaultsShape()}, "id", "name", "path")

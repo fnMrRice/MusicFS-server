@@ -1,11 +1,14 @@
 package config
 
 import (
+	"iter"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
@@ -81,6 +84,28 @@ func hostPermissionName(name string) bool {
 		strings.HasPrefix(name, "execution.") || strings.HasPrefix(name, "network.")
 }
 
+type permissionProviders map[string][]string
+
+// CD 抓轨通过本地读取器打开文件，其他读取器同名的权限只能用于各自的协议。
+func (installed permissionProviders) matching(consumer string, req pluginproto.PermissionRequirement) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for name, providers := range installed {
+			if !req.Matches(name) {
+				continue
+			}
+			localOnly := consumer == cdalbum.PluginID && (name == "resource.file.read" || name == "resource.directory.list")
+			for _, provider := range providers {
+				if localOnly && provider != local.PluginID {
+					continue
+				}
+				if !yield(name, provider) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // ResolvePluginPermissions 汇总所有已安装提供者，再计算能按依赖关系启动的插件集合。
 // 未启用、依赖缺失及只能循环自举的插件不为其他插件提供权限。
 func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
@@ -97,8 +122,7 @@ func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
 		identity := reader.Identity()
 		entries[identity.ID] = permissionEntry{c.ResourcePluginEnabled(identity.ID), identity.Permission, map[string]bool{"configuration.read": true, "database.read": true, "execution.native": true}}
 	}
-	installed := map[string][]string{}
-	available := map[string]bool{}
+	installed := permissionProviders{}
 	for id, entry := range entries {
 		providedLeaves(entry.permission.Provides, "", func(name string) {
 			if !hostPermissionName(name) {
@@ -106,15 +130,20 @@ func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
 			}
 		})
 	}
-	matches := func(req pluginproto.PermissionRequirement, permissions map[string]bool) bool {
-		for name := range permissions {
+	ready := map[string]bool{}
+	available := func(id string, req pluginproto.PermissionRequirement, host map[string]bool) bool {
+		for name := range host {
 			if req.Matches(name) {
+				return true
+			}
+		}
+		for _, provider := range installed.matching(id, req) {
+			if ready[provider] {
 				return true
 			}
 		}
 		return false
 	}
-	ready := map[string]bool{}
 	for {
 		added := false
 		for id, e := range entries {
@@ -122,17 +151,12 @@ func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
 				continue
 			}
 			missing := slices.ContainsFunc(e.permission.Requires, func(req pluginproto.PermissionRequirement) bool {
-				return req.Required && !matches(req, e.host) && !matches(req, available)
+				return req.Required && !available(id, req, e.host)
 			})
 			if missing {
 				continue
 			}
 			ready[id], added = true, true
-			providedLeaves(e.permission.Provides, "", func(name string) {
-				if !hostPermissionName(name) {
-					available[name] = true
-				}
-			})
 		}
 		if !added {
 			break
@@ -147,23 +171,19 @@ func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
 		var missing []MissingPermission
 		for _, req := range entry.permission.Requires {
 			found := false
-			for _, pool := range []map[string]bool{entry.host, available} {
-				for name := range pool {
-					if req.Matches(name) {
-						grants[name] = true
-						found = true
-					}
+			for name := range entry.host {
+				if req.Matches(name) {
+					grants[name], found = true, true
+				}
+			}
+			providers := map[string]bool{}
+			for name, provider := range installed.matching(id, req) {
+				providers[provider] = true
+				if ready[provider] {
+					grants[name], found = true, true
 				}
 			}
 			if req.Required && !found {
-				providers := map[string]bool{}
-				for name, ids := range installed {
-					if req.Matches(name) {
-						for _, provider := range ids {
-							providers[provider] = true
-						}
-					}
-				}
 				ids := append([]string{}, slices.Sorted(maps.Keys(providers))...)
 				missing = append(missing, MissingPermission{req.Name, ids})
 			}

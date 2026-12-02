@@ -71,16 +71,26 @@ func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool)
 		}
 	}()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, err := s.find(id)
+	a, err := s.streamAttempt(id, attempt)
 	if err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-	if a.description.AttemptID != attempt {
-		return nil, domain.Fail("CONFLICT", "Playback attempt is no longer current")
-	}
 	if a.online {
+		defer s.mu.Unlock()
 		return s.onlineStream(ctx, a, id, attempt, head)
+	}
+	lease, rootID := a.sourceLease, a.track.RootID
+	s.mu.Unlock()
+	// 本地读取器可能访问慢盘。核验期间允许其他会话播放或停止，返回后再确认本次尝试仍然有效。
+	if err := lease.CheckRootAccess(rootID); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, err = s.streamAttempt(id, attempt)
+	if err != nil {
+		return nil, err
 	}
 	if a.active >= 4 || (a.description.DeliveryMode == "processed" && !head && a.consumers[attempt] > 0) {
 		return nil, domain.Fail("RATE_LIMITED", "Too many stream consumers")
@@ -130,4 +140,15 @@ func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool)
 		}
 	}
 	return stream, nil
+}
+
+func (s *Service) streamAttempt(id, attempt string) (*session, error) {
+	a, err := s.find(id)
+	if err != nil {
+		return nil, err
+	}
+	if a.description.AttemptID != attempt {
+		return nil, domain.Fail("CONFLICT", "Playback attempt is no longer current")
+	}
+	return a, nil
 }

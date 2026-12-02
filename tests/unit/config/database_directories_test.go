@@ -81,14 +81,18 @@ func TestSwitchingDatabaseKeepsIdleDatabaseDirectoriesPrivate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "plugin-config", local.PluginID+".yaml"), doc, 0600); err != nil {
 		t.Fatal(err)
 	}
+	text := minimalYAML + "plugins: []\ndataRoot: " + strconv.Quote(data) + "\n"
+	loaded, err := config.ParseDocument([]byte(text), filepath.Join(root, "deploy", "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ selected, idle, dir string }{{"sqlite", "credentials", credentials}, {"postgres", "sql", sqlDir}} {
 		t.Run(tc.selected, func(t *testing.T) {
-			text := minimalYAML + "plugins: []\ndataRoot: " + strconv.Quote(data) + "\nstorage: {backend: " + tc.selected + "}\n"
-			loaded, err := config.ParseDocument([]byte(text), filepath.Join(root, "deploy", "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
-			if err != nil {
+			c := loaded.Config
+			c.Storage = config.StorageConfig{Backend: tc.selected}
+			if err := c.ResolveDatabaseOptions(); err != nil {
 				t.Fatal(err)
 			}
-			c := loaded.Config
 			c.PluginOptions = files
 			ids := []string{"library", tc.idle}
 			fs := c.Files("musicfs.plugin.source.localfiles", config.Instance{FileAccess: config.FileAccess{ReadRoots: ids, WriteRoots: ids}})

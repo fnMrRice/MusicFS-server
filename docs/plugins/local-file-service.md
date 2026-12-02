@@ -17,7 +17,7 @@ preference:
 
 升级已有部署时，将旧 `configuration.readRoots`、`configuration.writeRoots` 中的每行 `标识=目录` 分别移到上面对应的列表，然后删除旧字段。原先为空的字段可以直接删除，新增列表默认为空。保留根标识后，已有实例授权仍指向同一个根。
 
-为需要访问文件的插件，在部署 YAML 的对应 `plugins[].instances[]` 下填写：
+使用通用文件服务的插件在部署 YAML 的对应 `plugins[].instances[]` 下声明可用根。CD 抓轨通过「设置抓轨目录」选择可读根或子目录。
 
 ```yaml
 fileAccess:
@@ -39,4 +39,4 @@ fileAccess:
 
 单次读写最多 256 KiB，目录每页最多 256 项。禁止绝对路径及 `..` 分段。沙箱在 `host.activate` 和 `host.runtime.get` 得到实例的有效逻辑根。管理接口在 `instances[].runtime` 显示各实例范围，插件层 `runtime` 只汇总各可见实例共有的目标。
 
-已有的音乐扫描读取服务使用部署者的 `resourceLocations` 与实例的 `musicRoots` 界定只读树，读取器必须处于启用状态。配置音乐来源不会给通用文件接口授予写入权限。
+CD 抓轨直接使用本插件的可读目录。打开「设置抓轨目录」可选择已授权的目录或其子目录。保存可写目录不会赋予 CD 读取权限。普通本地音乐扫描使用部署者的 `resourceLocations` 与实例的 `musicRoots`。[CD 抓轨目录设置](../library/work-packages.md#配置-cd-抓轨目录)

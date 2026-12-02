@@ -47,7 +47,7 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 			for _, root := range instance.Config.MusicRoots {
 				path := root.Path
 				if config.IsResourcePath(path) {
-					local, err := c.LocalResourcePath(path)
+					local, err := c.LocalResourcePath(plugin.PluginID, path)
 					if err != nil {
 						return result, err
 					}

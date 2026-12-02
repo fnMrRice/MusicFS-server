@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
@@ -247,6 +248,9 @@ func validateSettings(plugin string, settings InstanceConfig, enabled bool, writ
 				return err
 			}
 			continue
+		}
+		if plugin == cdalbum.PluginID {
+			return errors.New("CD rip directories must reference a local file reader root")
 		}
 		for _, path := range writable {
 			if overlaps(path, root.Path) {

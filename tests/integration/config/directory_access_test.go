@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 )
 
@@ -39,6 +40,10 @@ func TestAllowedDirectoryRejectsSymlinkEscapeAndHoldsBoundary(t *testing.T) {
 	if root, err := config.OpenAllowedDirectory(instance, link); err == nil {
 		root.Close()
 		t.Fatal("symlink escaped deployment permissions")
+	}
+	if root, err := local.OpenReadDirectory(link, "."); err == nil {
+		root.Close()
+		t.Fatal("local reader followed a symlink in the configured root")
 	}
 	// An opened root keeps its directory handle if a path is subsequently replaced.
 	root, err = config.OpenAllowedDirectory(instance, inside)

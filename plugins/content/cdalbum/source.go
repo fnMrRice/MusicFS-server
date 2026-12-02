@@ -19,6 +19,8 @@ func Identity() *pluginproto.PluginIdentity {
 
 func Configuration() *pluginproto.Configuration {
 	config := directoryconfig.Configuration()
-	config.SchemaRevision = "cdrip-import-v1"
+	config.SchemaRevision = "cdrip-import-v2"
+	// 默认抓轨只需本地读取器。主动选择歌词导入时才要求刮削器。
+	config.ImportDefaults.ImportLyrics = false
 	return config
 }

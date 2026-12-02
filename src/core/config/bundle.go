@@ -5,14 +5,17 @@ import (
 	"os"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"go.yaml.in/yaml/v3"
 )
 
-// Discovery uses a fixed catalog, never PATH or arbitrary directory entries.
+const cdInstanceName = "cdrip"
+
+// 仅发现随包目录中登记的插件。
 var bundledPlugins = []struct{ id, instance string }{
 	{"musicfs.plugin.source.localfiles", "local"},
-	{"musicfs.plugin.content.cd_album", "cdrip"},
+	{cdalbum.PluginID, cdInstanceName},
 	{"musicfs.plugin.decoder.ffmpeg", "audio-default"},
 	{"musicfs.plugin.decoder.ncm", "ncm-default"},
 	{"musicfs.scraper.local", "scraper-local"},
@@ -54,8 +57,8 @@ func discoverBundle(root *yaml.Node) error {
 				break
 			}
 		}
-		// 显式列表限定启用范围，不能靠发现隐式补齐账号或功能依赖。
-		if node == nil && !discoverAll {
+		// CD 作品和抓轨目录共用一个插件，其余来源由显式清单决定。
+		if node == nil && !discoverAll && entry.id != cdalbum.PluginID {
 			continue
 		}
 		var err error
@@ -63,8 +66,11 @@ func discoverBundle(root *yaml.Node) error {
 		if err != nil {
 			return err
 		}
-		if err := discoverDefaultInstance(node, entry.instance, used); err != nil {
-			return err
+		instances := mappingValue(node, "instances")
+		if instances == nil || (entry.id == cdalbum.PluginID && instances.Kind == yaml.SequenceNode && len(instances.Content) == 0) {
+			if err := setNode(node, "instances", []Instance{defaultInstance(entry.instance, used)}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -116,9 +122,13 @@ func regularExecutable(path string) bool {
 }
 
 func (p Plugin) CanStart(i Instance) bool {
-	return p.Enabled && i.Enabled && !i.PendingConfiguration && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
+	return p.Enabled && i.Enabled && !p.awaitingConfiguration(i) && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
 }
 
 func (p Plugin) Pending(i Instance) bool {
-	return p.Enabled && i.Enabled && i.PendingConfiguration && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
+	return p.Enabled && i.Enabled && p.awaitingConfiguration(i) && (p.PermissionsResolved == nil || len(p.PermissionsResolved.Missing) == 0)
+}
+
+func (p Plugin) awaitingConfiguration(i Instance) bool {
+	return i.PendingConfiguration || p.PluginID == cdalbum.PluginID && len(i.Config.MusicRoots) == 0
 }

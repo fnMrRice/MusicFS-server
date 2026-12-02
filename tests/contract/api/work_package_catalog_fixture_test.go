@@ -163,7 +163,7 @@ func (f *packageCatalogFixture) call(t *testing.T, method, path string, body any
 
 func (f *packageCatalogFixture) scan(t *testing.T, key string) {
 	f.scanProvider(t, packageProvider, f.schemaRevision, key, len(f.waves)-1)
-	f.scanProvider(t, cdPackageProvider, "cdrip-import-v1", key+"-cd", 1)
+	f.scanProvider(t, cdPackageProvider, "cdrip-import-v2", key+"-cd", 1)
 }
 
 func (f *packageCatalogFixture) scanProvider(t *testing.T, provider, revision, key string, count int) {

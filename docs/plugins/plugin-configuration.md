@@ -45,7 +45,7 @@ WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordE
 
 `file.root` 是服务端路径，相对路径以 YAML 所在目录为基准。`smb.root` 是共享名，来源通过位置引用选择共享中的子目录。SMB 2/3 默认使用 TCP 445，支持通过 `passwordEnv` 引用环境变量和通过 `domain` 指定域。NFSv3/TCP 的 `root` 是导出路径，`port` 指 rpcbind 端口，默认 111。mountd 和 NFS 服务端口由同一主机的 rpcbind 返回，AUTH_SYS 使用配置的 UID/GID。省略 UID 或 GID 时，对应值为 65534。
 
-本地音乐来源可以从已声明的位置选取音乐根。省略 `resourceLocations` 或配置为空列表时，可选位置为空。其他目录来源（例如 CD 专辑）可以通过实例的 `permissions.readDirectories` 把范围缩小到某个位置或子目录。[NAS 读取限制](../design/nas-providers.md)
+本地音乐从 `resourceLocations` 选取音乐根，省略或配置为空列表时，可选位置为空。CD 抓轨通过本地文件读取插件取得可读目录，再从中选择抓轨根。保存或撤销本地可读目录后，后续目录访问会立即使用新授权。[CD 抓轨设置](../library/work-packages.md#配置-cd-抓轨目录)
 
 ### 迁移本地音乐实例
 

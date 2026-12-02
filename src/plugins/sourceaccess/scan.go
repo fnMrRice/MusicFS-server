@@ -190,20 +190,11 @@ func (a *Access) openScanTree(ctx context.Context, cfg RootConfig) (scanTree, er
 		return scanTree{}, err
 	}
 	return scanTree{files: r.FS(), close: r.Close, stat: r.Lstat, describe: func(p string) (pluginproto.Entry, error) {
-		f, err := r.Open(p)
+		f, err := openSourceFile(cfg, r, p)
 		if err != nil {
 			return pluginproto.Entry{}, err
 		}
 		defer f.Close()
 		return describe(f, cfg.ID, p, a.formats)
 	}}, nil
-}
-
-func (a *Access) openRootCheck(rootID string) (bool, error) {
-	r, err := a.openRoot(rootID)
-	if err != nil {
-		return false, err
-	}
-	r.Close()
-	return true, nil
 }

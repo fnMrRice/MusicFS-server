@@ -88,6 +88,27 @@ func (s FileService) scoped(ctx context.Context, request pluginproto.FileRequest
 	return root, name, err
 }
 
+// OpenReadFile 在已授权根中打开普通文件，核对目录项与句柄身份。流式调用方可自行限制读取大小。
+func OpenReadFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, denied()
+	}
+	file, err := openFileForRead(root, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	current, err := file.Stat()
+	if err != nil || !current.Mode().IsRegular() || !os.SameFile(info, current) {
+		file.Close()
+		return nil, nil, denied()
+	}
+	return file, current, nil
+}
+
 func (s FileService) Handle(ctx context.Context, method string, raw json.RawMessage) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -103,17 +124,12 @@ func (s FileService) Handle(ctx context.Context, method string, raw json.RawMess
 			return nil, err
 		}
 		defer root.Close()
-		info, err := root.Lstat(name)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > pluginproto.MaxFileBytes {
-			return nil, denied()
-		}
-		file, err := openFileForRead(root, name)
+		file, current, err := OpenReadFile(root, name)
 		if err != nil {
 			return nil, denied()
 		}
 		defer file.Close()
-		current, err := file.Stat()
-		if err != nil || !current.Mode().IsRegular() || !os.SameFile(info, current) {
+		if current.Size() > pluginproto.MaxFileBytes {
 			return nil, denied()
 		}
 		data, err := io.ReadAll(io.LimitReader(file, pluginproto.MaxFileBytes+1))

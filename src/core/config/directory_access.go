@@ -79,11 +79,6 @@ func OpenAllowedDirectory(i Instance, path string) (*os.Root, error) {
 	if slices.Contains(i.disabledResourcePlugins, (local.Plugin{}).Descriptor().ID) {
 		return nil, domain.Fail("UNSUPPORTED", "Local resource provider is disabled")
 	}
-	boundary, _, err := DirectoryBoundary(i, path)
-	if err != nil {
-		return nil, err
-	}
-	var selected *os.Root
 	if IsResourcePath(path) {
 		b, bindErr := BindDirectory(i, path)
 		if bindErr != nil {
@@ -92,9 +87,24 @@ func OpenAllowedDirectory(i Instance, path string) (*os.Root, error) {
 		if b.Location.Protocol != "file" {
 			return nil, domain.Fail("UNSUPPORTED", "A local directory is required")
 		}
+		return openBoundLocalDirectory(b)
+	}
+	boundary, _, err := DirectoryBoundary(i, path)
+	if err != nil {
+		return nil, err
+	}
+	return openBoundLocalDirectory(DirectoryBinding{Boundary: boundary, Path: path})
+}
+
+func openBoundLocalDirectory(b DirectoryBinding) (*os.Root, error) {
+	var selected *os.Root
+	var err error
+	if b.OpenLocal != nil {
+		selected, err = b.OpenLocal()
+	} else if b.Subdirectory != "" {
 		selected, err = local.OpenWithin(b.Location.Root, b.Boundary, b.Path)
 	} else {
-		selected, err = local.OpenRoot(boundary, path)
+		selected, err = local.OpenRoot(b.Boundary, b.Path)
 	}
 	if err != nil {
 		return nil, domain.Fail("SOURCE_UNAVAILABLE", "Music directory is unavailable or escapes its allowed root")
@@ -130,8 +140,14 @@ func (i Instance) directoryIdentity(path string) string {
 	if IsResourcePath(path) {
 		if runtime.GOOS == "windows" {
 			id, subdir, err := splitResourcePath(path)
-			if loc, ok := i.location(id); err == nil && ok && loc.Protocol == "file" && subdir != "." {
-				return resourcePrefix + id + "/" + strings.ToLower(subdir)
+			if err == nil && subdir != "." {
+				// CD 根只可能来自本机，计算展示标识时不需要再读取授权文件。
+				if i.localReader != nil {
+					return resourcePrefix + id + "/" + strings.ToLower(subdir)
+				}
+				if loc, ok := i.location(id); ok && loc.Protocol == "file" {
+					return resourcePrefix + id + "/" + strings.ToLower(subdir)
+				}
 			}
 		}
 		return path

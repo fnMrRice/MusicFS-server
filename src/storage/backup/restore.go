@@ -195,15 +195,20 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 		p.Execution, p.Executable, p.SHA256 = "", "", ""
 		p.Args, p.Unsandboxed = nil, nil
 		p.Network = extensionnet.Policy{}
-		c.Plugins[i].Enabled = false
 		for j := range c.Plugins[i].Instances {
-			c.Plugins[i].Instances[j].Enabled = false
 			c.Plugins[i].Instances[j].FileAccess = config.FileAccess{}
 		}
 		retained = append(retained, *p)
 	}
 	c.Plugins = retained
 	c.NormalizeRuntime()
+	// 连同装配时补齐的 CD 目录实例，在目标部署明确启用前统一停用。
+	for i := range c.Plugins {
+		c.Plugins[i].Enabled = false
+		for j := range c.Plugins[i].Instances {
+			c.Plugins[i].Instances[j].Enabled = false
+		}
+	}
 	c.AccessToken = domain.NewID() // Validation only: AccessToken is excluded from YAML.
 	if err = c.Validate(); err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/tags/flac"
 	"github.com/fnMrRice/MusicFS-server/sdk/directoryidentity"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
@@ -20,6 +21,9 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 	for i := range runtimes {
 		r := &runtimes[i]
 		r.WriteBack = map[string]library.RootWriteBack{}
+		if r.Plugin != nil && r.Plugin.ID == cdalbum.PluginID {
+			continue
+		}
 		roots := map[string]sourceaccess.RootConfig{}
 		if r.Worker != nil && r.Worker.Access != nil {
 			for _, root := range r.Worker.Access.Roots() {

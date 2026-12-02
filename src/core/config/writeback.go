@@ -2,6 +2,8 @@ package config
 
 import (
 	"errors"
+
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -28,7 +30,7 @@ func (c Config) validateWriteBack() error {
 	}
 	instances := map[string]instanceGrant{}
 	for _, plugin := range c.Plugins {
-		if !pluginconfig.SupportsDirectories(plugin.PluginID) {
+		if !pluginconfig.SupportsDirectories(plugin.PluginID) || plugin.PluginID == cdalbum.PluginID {
 			continue
 		}
 		for _, instance := range plugin.Instances {

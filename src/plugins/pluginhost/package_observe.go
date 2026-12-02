@@ -39,7 +39,10 @@ func (w *Worker) ObservePackageSnapshot(ctx context.Context, root pluginproto.Sc
 		}
 		for _, cfg := range w.Access.Roots() {
 			if cfg.ID == root.RootID && cfg.ExpectedIdentity == root.RootIdentity {
-				return ctx.Err()
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return w.Access.CheckRootAccess(root.RootID)
 			}
 		}
 		return domain.Fail("ACCESS_DENIED", "Unknown package snapshot root")

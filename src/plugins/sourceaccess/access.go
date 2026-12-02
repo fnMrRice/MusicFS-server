@@ -18,13 +18,14 @@ import (
 )
 
 type RootConfig struct {
-	Reader           resource.Plugin   `json:"-"`
-	Location         resource.Location `json:"-"`
-	Subdirectory     string            `json:"-"`
-	Boundary         string            `json:"-"`
-	ID               string            `json:"id"`
-	Path             string            `json:"path"`
-	ExpectedIdentity string            `json:"expectedIdentity"`
+	OpenLocal        func() (*os.Root, error) `json:"-"`
+	Reader           resource.Plugin          `json:"-"`
+	Location         resource.Location        `json:"-"`
+	Subdirectory     string                   `json:"-"`
+	Boundary         string                   `json:"-"`
+	ID               string                   `json:"id"`
+	Path             string                   `json:"path"`
+	ExpectedIdentity string                   `json:"expectedIdentity"`
 }
 type Scope struct{ UserID, InstanceID, TaskID, AssetID string }
 type grant struct {
@@ -69,6 +70,9 @@ func newAccess(ctx context.Context, roots []RootConfig, formats *audioformat.Reg
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			if pluginproto.ErrorCode(err) == "ACCESS_DENIED" {
+				return nil, err
+			}
 			return nil, fmt.Errorf("SOURCE_OFFLINE: root identity unavailable")
 		}
 		if cfg.ExpectedIdentity != "" && cfg.ExpectedIdentity != identity {
@@ -102,6 +106,9 @@ func (a *Access) openRoot(id string) (*os.Root, error) {
 	}
 	r, err := openConfiguredRoot(cfg)
 	if err != nil {
+		if pluginproto.ErrorCode(err) == "ACCESS_DENIED" {
+			return nil, err
+		}
 		return nil, fmt.Errorf("SOURCE_OFFLINE: root unavailable")
 	}
 	f, err := r.Open(".")
@@ -127,8 +134,11 @@ func (a *Access) openPath(rootID, path string) (*os.File, error) {
 		return nil, err
 	}
 	defer r.Close()
-	f, err := r.Open(filepath.FromSlash(path))
+	f, err := openSourceFile(a.roots[rootID], r, filepath.FromSlash(path))
 	if err != nil {
+		if pluginproto.ErrorCode(err) == "ACCESS_DENIED" {
+			return nil, err
+		}
 		return nil, fmt.Errorf("NOT_FOUND: source is unavailable")
 	}
 	return f, nil

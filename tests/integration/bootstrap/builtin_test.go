@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -69,6 +71,14 @@ func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 	cfg := serverConfig(t)
 	music := t.TempDir()
 	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
+	optionsDir := filepath.Join(cfg.DataRoot, "plugin-config")
+	if err := os.MkdirAll(optionsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	options := "preference:\n  readRoots: [{id: music, path: " + strconv.Quote(music) + "}]\n"
+	if err := os.WriteFile(filepath.Join(optionsDir, local.PluginID+".yaml"), []byte(options), 0600); err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{"musicfs.plugin.source.localfiles", "musicfs.plugin.content.cd_album", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili"} {
 		instance := config.Instance{InstanceID: uuid.NewString(), Enabled: true}
 		if id == "musicfs.plugin.source.localfiles" || id == "musicfs.plugin.content.cd_album" {

@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
@@ -16,16 +17,18 @@ func TestConfiguredLocalProviderHasPluginIdentityWithoutStartingWorker(t *testin
 	}{{"pending", true, true, true}, {"plugin-disabled", false, true, false}, {"instance-disabled", true, false, false}} {
 		t.Run(scenario.name, func(t *testing.T) {
 			cfg := serverConfig(t)
-			cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: scenario.plugin, Instances: []config.Instance{{InstanceID: instanceid.Canonical("renamed-local-instance"), Name: "Administrator alias", Enabled: scenario.instance, PendingConfiguration: scenario.pending}}}}
+			id := instanceid.Canonical("renamed-local-instance")
+			cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: scenario.plugin, Instances: []config.Instance{{InstanceID: id, Name: "Administrator alias", Enabled: scenario.instance, PendingConfiguration: scenario.pending}}}}
 			for attempt := range 2 {
 				base, stop := serve(t, cfg, bootstrap.ServeOptions{})
 				var response struct{ Items []library.Provider }
 				status := readJSON(t, base, "/api/v1/provider-instances", browserCookie(t, base, cfg.AccessToken), &response)
 				stop()
-				if status != 200 || len(response.Items) != 1 || response.Items[0].Plugin == nil {
+				i := slices.IndexFunc(response.Items, func(p library.Provider) bool { return p.ID == id })
+				if status != 200 || i < 0 || response.Items[i].Plugin == nil {
 					t.Fatal("inactive local provider lost plugin declaration", attempt, status, response)
 				}
-				p := response.Items[0]
+				p := response.Items[i]
 				if p.Plugin.ID != "musicfs.plugin.source.localfiles" || p.Plugin.Name != "Local Music" || p.Plugin.LocalizedNames["zh-Hans"] != "本地音乐" || p.Availability != "offline" || len(p.Capabilities) != 0 {
 					t.Fatalf("invalid inactive provider: %+v", p)
 				}

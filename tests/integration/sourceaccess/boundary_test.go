@@ -67,3 +67,39 @@ func TestResourceListingDoesNotFollowDirectoryAliases(t *testing.T) {
 		t.Fatalf("listed a linked directory: %v", err)
 	}
 }
+
+func TestLocalReaderIndexedOpenRequiresRegularFile(t *testing.T) {
+	dir := t.TempDir()
+	access, err := sourceaccess.New([]sourceaccess.RootConfig{{
+		ID: "music", Path: dir, OpenLocal: func() (*os.Root, error) { return os.OpenRoot(dir) },
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDenied := func(t *testing.T, name string) {
+		t.Helper()
+		scope := sourceaccess.Scope{UserID: "owner", InstanceID: "cd", TaskID: "playback"}
+		handle, err := access.OpenIndexed(t.Context(), scope, "music", name, "indexed-version")
+		if handle != nil {
+			handle.Close()
+		}
+		if pluginproto.ErrorCode(err) != "ACCESS_DENIED" {
+			t.Fatalf("unexpected indexed open error for %s: %v", name, err)
+		}
+	}
+	t.Run("directory", func(t *testing.T) {
+		if err := os.Mkdir(filepath.Join(dir, "directory.wav"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		checkDenied(t, "directory.wav")
+	})
+	t.Run("symbolic link", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(dir, "original.wav"), []byte("audio"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("original.wav", filepath.Join(dir, "indexed.wav")); err != nil {
+			t.Skipf("file symbolic links unavailable: %v", err)
+		}
+		checkDenied(t, "indexed.wav")
+	})
+}

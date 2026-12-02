@@ -4,10 +4,44 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 )
+
+func TestCachedScanPageChecksCurrentDirectoryGrant(t *testing.T) {
+	cfg := localConfig(t, "valid")
+	root := cfg.Roots[0].Path
+	var revoked atomic.Bool
+	cfg.Roots[0].OpenLocal = func() (*os.Root, error) {
+		if revoked.Load() {
+			return nil, pluginproto.Failure("ACCESS_DENIED", "Read root revoked")
+		}
+		return os.OpenRoot(root)
+	}
+	for _, name := range []string{"first.wav", "second.wav"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("audio"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := startLocal(t, cfg)
+	request := pluginproto.ScanRequest{RootID: "one", ScanID: "scan", Generation: 1, Limit: 1, PlanDigest: strings.Repeat("a", 64)}
+	for _, bound := range w.Access.Roots() {
+		if bound.ID == request.RootID {
+			request.Scope = pluginproto.ScanScope{RootID: bound.ID, RootIdentity: bound.ExpectedIdentity, Recursive: true}
+		}
+	}
+	page, err := w.Scan(t.Context(), request)
+	if err != nil || len(page.Items) != 1 || page.NextCursor == "" {
+		t.Fatalf("first scan page = %+v, err = %v", page, err)
+	}
+	revoked.Store(true)
+	request.Cursor = page.NextCursor
+	if page, err := w.Scan(t.Context(), request); pluginproto.ErrorCode(err) != "ACCESS_DENIED" || len(page.Items) != 0 {
+		t.Fatalf("revoked scan page = %+v, err = %v", page, err)
+	}
+}
 
 func TestScanReceiptRejectsUnobservedTracksAndUsesHostExclusions(t *testing.T) {
 	modes := []string{"hidden-path", "wrong-root", "new-version", "missing-entry", "extra-entry", "wrong-cursor", "wrong-identity", "partial", "missing-receipt", "valid"}

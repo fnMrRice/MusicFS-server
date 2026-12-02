@@ -123,7 +123,7 @@ func (a *Access) openListDirectory(ctx context.Context, cfg RootConfig, scope pl
 	}
 	root, err := a.openRoot(cfg.ID)
 	if err != nil {
-		return listDirectory{}, listUnavailable(ctx)
+		return listDirectory{}, err
 	}
 	// 每一级打开后与该级的目录条目核对身份，再从固定句柄检查隐藏属性与 .nomedia。
 	logical := "."

@@ -109,6 +109,5 @@ func (a *Access) WatchDirectories(ctx context.Context, scope pluginproto.ScanSco
 	if err = visit("."); err != nil {
 		return result, err
 	}
-	_, err = a.openRootCheck(scope.RootID)
-	return result, err
+	return result, a.checkRootIdentity(scope.RootID)
 }

@@ -2,7 +2,9 @@ package config
 
 import (
 	"slices"
+	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"go.yaml.in/yaml/v3"
@@ -23,21 +25,38 @@ func discoverBuiltin(list, node *yaml.Node, id string) (*yaml.Node, error) {
 	return node, nil
 }
 
-func discoverDefaultInstance(node *yaml.Node, name string, used map[string]bool) error {
-	if mappingValue(node, "instances") != nil {
-		return nil
-	}
+func defaultInstance(name string, used map[string]bool) Instance {
 	id := instanceid.Canonical(name)
 	for used[id] {
 		name += "-builtin"
 		id = instanceid.Canonical(name)
 	}
 	used[id] = true
-	return setNode(node, "instances", []Instance{{InstanceID: id, Enabled: true}})
+	return Instance{InstanceID: id, Enabled: true}
+}
+
+// 直接以 Config 启动时也装配 CD 插件的目录实例，保留已保存的启用状态。
+func (c *Config) ensureCDInstance() {
+	index := slices.IndexFunc(c.Plugins, func(p Plugin) bool { return p.PluginID == cdalbum.PluginID })
+	if index >= 0 && len(c.Plugins[index].Instances) > 0 {
+		return
+	}
+	used := map[string]bool{}
+	for _, p := range c.Plugins {
+		for _, i := range p.Instances {
+			used[strings.ToLower(i.InstanceID)] = true
+		}
+	}
+	if index < 0 {
+		index = len(c.Plugins)
+		c.Plugins = append(c.Plugins, Plugin{PluginID: cdalbum.PluginID, Enabled: true})
+	}
+	c.Plugins[index].Instances = []Instance{defaultInstance(cdInstanceName, used)}
 }
 
 // NormalizeRuntime 根据受信发布声明绑定随包制品，并补齐日志默认值。
 func (c *Config) NormalizeRuntime() {
+	c.ensureCDInstance()
 	slices.Sort(c.DisabledResourcePlugins)
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]

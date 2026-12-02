@@ -26,7 +26,7 @@ plugins:
     instances:
       - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
         enabled: true
-        permissions: {readDirectories: ['resource://music']}
+        # 抓轨目录由「本地文件读取」的可读目录授权，容器内的音乐目录为 /music。
         config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
     enabled: false

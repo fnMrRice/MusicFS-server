@@ -15,7 +15,7 @@ import (
 )
 
 func TestResourceLocationGrants(t *testing.T) {
-	doc, overrides := directoryDocument(t, cdDirectorySource, "")
+	doc, overrides := directoryDocument(t, fixtureDirectorySource, "")
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "Albums"), 0700); err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestResourceLocationGrants(t *testing.T) {
 }
 
 func TestEmptyGlobalLocationListRoundTrip(t *testing.T) {
-	doc, overrides := directoryDocument(t, cdDirectorySource, "")
+	doc, overrides := directoryDocument(t, fixtureDirectorySource, "")
 	raw := append(doc.Raw, []byte("resourceLocations: []\n")...)
 	loaded, err := config.ParseDocument(raw, doc.Path, overrides)
 	if err != nil {

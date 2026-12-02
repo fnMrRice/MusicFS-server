@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -59,7 +61,8 @@ func TestPermissionCascadeSavesOneRevisionAndWaitsForRestart(t *testing.T) {
 	}
 	path, repo := prepare(t)
 	raw := "configVersion: 1\nlisten: '127.0.0.1:8080'\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\nplugins:\n"
-	for _, id := range []string{firstReader, middleReader, optionalReader, lastReader, spareReader} {
+	readers := []string{firstReader, middleReader, optionalReader, lastReader, spareReader}
+	for _, id := range readers {
 		raw += "  - pluginId: " + id + "\n    enabled: true\n    instances:\n      - instanceId: " + domain.NewID() + "\n        enabled: true\n        config: {}\n"
 	}
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
@@ -86,13 +89,13 @@ func TestPermissionCascadeSavesOneRevisionAndWaitsForRestart(t *testing.T) {
 		t.Fatalf("last provider: %+v", op)
 	}
 	for _, p := range manager.RuntimeConfig().Plugins {
-		if !p.Enabled || !p.CanStart(p.Instances[0]) {
+		if slices.Contains(readers, p.PluginID) && (!p.Enabled || !p.CanStart(p.Instances[0])) {
 			t.Fatalf("running plugin changed before restart: %s", p.PluginID)
 		}
 	}
 	restarted := open(t, path, repo).Current()
 	for _, p := range restarted.Plugins {
-		if (p.PluginID == optionalReader) != p.Enabled {
+		if slices.Contains(readers, p.PluginID) && (p.PluginID == optionalReader) != p.Enabled {
 			t.Fatalf("persisted enabled state for %s: %v", p.PluginID, p.Enabled)
 		}
 		if p.PluginID == middleReader {
@@ -118,6 +121,26 @@ func TestResourcePermissionProvidersUseStartupSwitches(t *testing.T) {
 	next := config.ResolvePluginPermissions(cfg)[cfg.Plugins[0].PluginID]
 	if len(next.Missing) != 1 || next.Missing[0].Permission != "resource.directory.list" || !slices.Contains(next.Granted, "resource.file.read") {
 		t.Fatalf("only HTTP reader: %+v", next)
+	}
+}
+
+func TestCDRipRequiresLocalFileProvider(t *testing.T) {
+	cfg := config.Config{Plugins: []config.Plugin{{PluginID: cdalbum.PluginID, Enabled: true}}}
+	withLocal := config.ResolvePluginPermissions(cfg)[cdalbum.PluginID]
+	if len(withLocal.Missing) != 0 || !slices.Contains(withLocal.Granted, "resource.file.read") ||
+		!slices.Contains(withLocal.Granted, "resource.directory.list") || slices.Contains(withLocal.Granted, "resource.file.write") {
+		t.Fatalf("unexpected CD access: %+v", withLocal)
+	}
+	cfg.DisabledResourcePlugins = []string{local.PluginID}
+	withoutLocal := config.ResolvePluginPermissions(cfg)[cdalbum.PluginID]
+	if len(withoutLocal.Missing) != 2 {
+		t.Fatalf("CD read permissions supplied by another reader: %+v", withoutLocal)
+	}
+	for _, missing := range withoutLocal.Missing {
+		if !slices.Contains([]string{"resource.file.read", "resource.directory.list"}, missing.Permission) ||
+			!slices.Equal(missing.Providers, []string{local.PluginID}) || slices.Contains(withoutLocal.Granted, missing.Permission) {
+			t.Fatalf("unexpected missing permission: %+v", missing)
+		}
 	}
 }
 
@@ -165,6 +188,9 @@ func TestResourceSwitchPersistsWithoutChangingCurrentRoutes(t *testing.T) {
 	op, err := m.Change(context.Background(), "admin", config.Change{ExpectedRevision: store.Snapshot().Revision, IdempotencyKey: "disable-local-reader", PluginID: "musicfs.resource.local", Enabled: false})
 	if err != nil || !op.RestartRequired {
 		t.Fatalf("save resource intent: %+v %v", op, err)
+	}
+	if !slices.Contains(op.AffectedPlugins, cdalbum.PluginID) {
+		t.Fatalf("CD dependency was not included in the pending disable: %+v", op.AffectedPlugins)
 	}
 	current := m.RuntimeConfig().BindDirectoryInstance("musicfs.plugin.source.localfiles", config.Instance{})
 	if _, err = config.BindDirectory(current, "resource://files"); err != nil {

@@ -163,6 +163,9 @@ func (s *Service) openTrack(ctx context.Context, t Track, task string, useIndexe
 	}
 	ref, err := r.Worker.Access.RegisterContext(ctx, scope, t.RootID, t.Path, t.Version, time.Hour)
 	if err != nil {
+		if pluginproto.ErrorCode(err) == "ACCESS_DENIED" {
+			return nil, domain.Fail("ACCESS_DENIED", "Playback source directory is inaccessible")
+		}
 		return nil, domain.Fail("RESOURCE_CHANGED", "Source is missing or has changed; rescan the library")
 	}
 	return r.Worker.Access.Open(ctx, scope, ref.ResourceRef)

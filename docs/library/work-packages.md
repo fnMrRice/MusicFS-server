@@ -1,28 +1,18 @@
 # 作品包导入
 
-作品包导入读取 Server 已授权的来源目录。CD 专辑从 CD 专辑插件自身的抓轨来源选择目录，ASMR 与电台从各自可用的文件来源选择目录。已有的包按原来源实例读取。
+作品包导入读取 Server 已授权的来源目录。CD 抓轨通过本地文件读取插件访问所选目录。ASMR 与电台从各自可用的文件来源选择目录。已有的包按原来源实例读取。
 
 ## 配置 CD 抓轨目录
 
-在 Server 的 `resourceLocations` 声明存放抓轨文件的位置，将它的子目录授权给 CD 专辑实例，再在该实例的目录设置中选为音乐根。下面的 YAML 片段把 WebDAV 上的 `rips` 目录设为初始音乐根。已通过管理界面保存过目录设置的实例，可在界面选取同一位置。
+1. 打开插件管理 → 本地文件读取 → 配置，在「可读目录」中添加抓轨文件所在的 Server 目录并保存。例如标识填 `albums`，路径填 `/srv/music/albums`。容器部署填写容器内路径。
+2. 打开 CD 专辑的「设置抓轨目录」，选择 `resource://albums` 或其子目录并保存。CD 专辑自带抓轨实例，第一次打开即可选择目录。
+3. 创建专辑或导入副本时，在选定的抓轨目录中选择具体专辑文件夹。
 
-```yaml
-resourceLocations:
-  - {id: albums, protocol: webdav, root: 'https://dav.example.net/music/', username: reader, passwordEnv: MUSICFS_DAV_PASSWORD}
-plugins:
-  - pluginId: musicfs.plugin.content.cd_album
-    enabled: true
-    instances:
-      - instanceId: b2a29f99-13d2-5345-b074-3f41be3cd3b0
-        enabled: true
-        permissions:
-          readDirectories: ['resource://albums/rips']
-        config:
-          musicRoots:
-            - {id: discs, name: CD 抓轨, path: 'resource://albums/rips'}
-```
+抓轨默认从目录内的文件读取资料。需要自动导入歌词时，可以配置刮削器，再在导入选项中开启歌词导入。
 
-本地、SMB、NFS、FTP 和 WebDAV 位置都可以保存包含音轨、CUE、日志和封面的完整目录。HTTP(S) 位置的虚拟根只列出配置 URL 指向的一个文件。客户端选择来源、根和相对目录，由宿主调用该位置的资源获取插件。[各协议的位置配置](../plugins/plugin-configuration.md#服务端可读位置)
+本地文件读取插件决定可见范围，CD 实例保存要使用的子目录。删除可读授权后，后续浏览、扫描或打开已导入的原始文件都会重新检查授权。只在「可写目录」中的路径不授予抓轨读取权限。NAS 上的抓轨可先挂载到 Server，再把挂载目录加入可读列表。[本地文件授权](../plugins/local-file-service.md)
+
+升级已有部署时，把用于抓轨的位置添加到本地文件读取插件的可读目录，并从 CD 实例删除旧的 `permissions.readDirectories` 或 `fileAccess` 配置。沿用相同根标识和目录时，已保存的 `resource://` 路径仍指向原目录。
 
 ## 创建专辑时的目录草稿
 

@@ -35,6 +35,17 @@ func (r *ReadLease) WithContext(ctx context.Context) context.Context {
 	return context.WithValue(plugincontrol.WithLease(ctx, r.lifetime), readLeaseKey{}, r)
 }
 
+// CheckRootAccess 用当前授权核验已登记的来源根，供目录选择和播放缓存读取使用。
+func (r *ReadLease) CheckRootAccess(id string) error {
+	if r == nil || r.runtime.Worker == nil || r.runtime.Worker.Access == nil {
+		return domain.Fail("SOURCE_OFFLINE", "Source is unavailable")
+	}
+	if err := r.runtime.Worker.Access.CheckRootAccess(id); err != nil {
+		return domain.Fail(pluginproto.ErrorCode(err), "Source directory is inaccessible")
+	}
+	return nil
+}
+
 func (r *ReadLease) Close() error {
 	r.once.Do(func() { r.gate.mu.Lock(); r.gate.readers--; r.gate.notify(); r.gate.mu.Unlock(); r.lifetime.Close() })
 	return nil

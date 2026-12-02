@@ -23,30 +23,31 @@ func writeDatabaseYAML(t *testing.T, root, backend, fields string) {
 	}
 }
 
-func parsePostgres(t *testing.T, fields string) (*config.Document, error) {
+func parsePostgres(t *testing.T, fields string) (config.Config, error) {
 	t.Helper()
 	root := t.TempDir()
 	writeDatabaseYAML(t, root, "postgres", fields)
-	return config.ParseDocument([]byte(minimalYAML+"plugins: []\nstorage: {backend: postgres}\n"), filepath.Join(root, "server.yaml"),
-		map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	c := config.Config{DataRoot: filepath.Join(root, "data"), Storage: config.StorageConfig{Backend: "postgres"}}
+	err := c.ResolveDatabaseOptions()
+	return c, err
 }
 
 func TestPostgresStorageMinimalYAMLAndCredentialPaths(t *testing.T) {
-	doc, err := parsePostgres(t, requiredPostgresFields)
+	c, err := parsePostgres(t, requiredPostgresFields)
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, err := options.Parse(doc.Config.Storage.Options)
+	settings, err := options.Parse(c.Storage.Options)
 	if err != nil || settings.Port != "5432" || settings.SSLMode != "verify-full" {
 		t.Fatalf("unexpected PostgreSQL defaults: %q %q, %v", settings.Port, settings.SSLMode, err)
 	}
-	doc, err = parsePostgres(t, requiredPostgresFields+"    passwordFile: secrets/password\n    sslRootCert: tls/root.pem\n")
+	c, err = parsePostgres(t, requiredPostgresFields+"    passwordFile: secrets/password\n    sslRootCert: tls/root.pem\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for field, path := range map[string]string{"passwordFile": "secrets/password", "sslRootCert": "tls/root.pem"} {
-		want := filepath.Join(doc.Config.DataRoot, "plugin-config", filepath.FromSlash(path))
-		if got := doc.Config.Storage.Options[field]; got != want {
+		want := filepath.Join(c.DataRoot, "plugin-config", filepath.FromSlash(path))
+		if got := c.Storage.Options[field]; got != want {
 			t.Errorf("%s path resolved to %q, expected %q", field, got, want)
 		}
 	}

@@ -88,6 +88,16 @@ func (s *Service) sources(ctx context.Context, owner, contentType string) []Sour
 		if !slices.Contains(provider.Capabilities, "library.packages") || provider.Availability != "available" {
 			continue
 		}
+		if contentType == "cd_album" {
+			lease, err := s.library.HoldRead(ctx, owner, provider.ID)
+			if err != nil {
+				continue
+			}
+			provider.Roots = slices.DeleteFunc(provider.Roots, func(root library.ProviderRoot) bool {
+				return lease.CheckRootAccess(root.ID) != nil
+			})
+			lease.Close()
+		}
 		roots := []SourceRoot{}
 		for _, root := range provider.Roots {
 			roots = append(roots, SourceRoot{ID: root.ID, Name: root.Name})
