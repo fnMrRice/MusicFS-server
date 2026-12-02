@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/sha512"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/png"
@@ -210,5 +211,25 @@ func TestActualScraperScopeCancellationAndSlotReclaim(t *testing.T) {
 	}
 	if _, err = next.Fetch(context.Background(), firstResult.Candidates[0].CandidateID, io.Discard); err == nil {
 		t.Fatal("candidate crossed task sessions")
+	}
+}
+
+func TestEmbeddedCoverInAudioContainers(t *testing.T) {
+	picture := testkit.ScraperPNG()
+	payload := append([]byte("\x00image/png\x00\x03\x00"), picture...)
+	tag := testkit.ScraperID3(3, testkit.ScraperFrame{ID: "APIC", Body: payload})
+	block := func(name string, data []byte) []byte {
+		h := binary.BigEndian.AppendUint32(nil, uint32(len(data)+8))
+		return append(append(h, name...), data...)
+	}
+	covr := block("covr", block("data", append(make([]byte, 8), picture...)))
+	mp4 := append(block("ftyp", []byte("M4A ")), block("moov", block("udta", block("meta", append(make([]byte, 4), block("ilst", covr)...))))...)
+	riff := append([]byte("WAVEid3 "), binary.LittleEndian.AppendUint32(nil, uint32(len(tag)))...)
+	riff = append(riff, tag...)
+	wave := append(append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(len(riff)))...), riff...)
+	for name, audio := range map[string][]byte{"wave": wave, "m4a": mp4} {
+		if found := scraperlocal.EmbeddedArtwork(t.Context(), bytes.NewReader(audio), int64(len(audio))); !bytes.Equal(found, picture) {
+			t.Errorf("%s artwork missing", name)
+		}
 	}
 }

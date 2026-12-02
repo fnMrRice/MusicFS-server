@@ -18,7 +18,7 @@
 
 创建 CD 专辑前，可通过 `GET /api/v1/cd-album-draft/package-sources` 列出 CD 抓轨来源，使用 `GET /api/v1/cd-album-draft/package-directories` 选择授权目录。草稿只读取候选 CUE、日志和封面的正文，完整音轨在作品包预览、导入及播放时读取。
 
-`POST /api/v1/cd-album-draft/inspect` 接受 `{providerInstanceId,rootId,path,kind:"cd_dump"}`，返回供编辑的标题、简介和署名。有效 CUE 的碟名、表演者、实际曲号与曲名用于填写资料，缺少碟名时取目录名。多份 CUE 的曲目分组列出。可核验的单碟 EAC 日志扇区表产生 `discToc`。命名为 cover、front、folder、封面或ジャケット的 JPEG、PNG 或 GIF 图片会转为最长边 768 像素、最多 512 KiB 的 JPEG 草稿封面 `coverImage`。用户确认创建时才保存资料。
+`POST /api/v1/cd-album-draft/inspect` 接受 `{providerInstanceId,rootId,path,kind:"cd_dump"}`，返回供编辑的标题、简介和署名。有效 CUE 的碟名、表演者、实际曲号与曲名用于填写资料，缺少碟名时取目录名。多份 CUE 的曲目分组列出。可核验的单碟 EAC 日志扇区表产生 `discToc`。命名为 cover、front、folder、封面或ジャケット的 JPEG、PNG 或 GIF 图片会转为最长边 768 像素、最多 512 KiB 的 JPEG 草稿封面 `coverImage`。找不到可用的命名封面时，读取按文件名排序的首个音频的内嵌封面（ID3、FLAC 图片或 M4A 的 covr 封面）。没有有效 CUE 时，递归收集音频并按文件名排列曲目，按「编号. 作曲-曲名」识别编号、作曲和标题。用户确认创建时才保存资料。
 
 ## 使用流程
 

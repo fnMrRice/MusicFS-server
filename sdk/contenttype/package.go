@@ -43,7 +43,7 @@ func (DirectoryOrganizer) OrderPackage(entries []PackageEntry) ([]string, error)
 		}
 		as, bs := strings.Split(a, "/"), strings.Split(b, "/")
 		for i := 0; i < min(len(as), len(bs)); i++ {
-			if order := naturalCompare(as[i], bs[i]); order != 0 {
+			if order := CompareNames(as[i], bs[i]); order != 0 {
 				return order
 			}
 		}
@@ -52,7 +52,8 @@ func (DirectoryOrganizer) OrderPackage(entries []PackageEntry) ([]string, error)
 	return paths, nil
 }
 
-func naturalCompare(a, b string) int {
+// CompareNames 按文件名自然排序，连续数字按数值比较。
+func CompareNames(a, b string) int {
 	left, right := strings.ToLower(a), strings.ToLower(b)
 	i, j := 0, 0
 	for i < len(left) && j < len(right) {

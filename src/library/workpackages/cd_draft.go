@@ -2,11 +2,13 @@ package workpackages
 
 import (
 	"context"
+	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"io"
 	"path"
 	"slices"
 	"strings"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
 	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -40,6 +42,8 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 	wantFile := func(name string, size int64) bool {
 		base := path.Base(name)
 		switch strings.ToLower(path.Ext(base)) {
+		case ".mp3", ".flac", ".wav", ".wave", ".m4a", ".mp4", ".ogg", ".opus", ".aac", ".ape", ".aif", ".aiff", ".alac", ".wv", ".wma", ".dsf", ".dff", ".ncm":
+			return true
 		case ".cue":
 			sheetCount++
 			return size <= cuesheet.MaxSheetBytes
@@ -68,7 +72,7 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 	}
 	var sheets []discSheet
 	var layouts []string
-	var covers []library.PackageEntry
+	var covers, audio []library.PackageEntry
 	var textBytes int64
 	draft.Credits = []works.Credit{}
 	for _, entry := range entries {
@@ -76,6 +80,10 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 			draft.Title = draftLine(entry.Name)
 		}
 		if entry.Kind == "directory" {
+			continue
+		}
+		if entry.Kind == "audio" {
+			audio = append(audio, entry)
 			continue
 		}
 		ext := strings.ToLower(path.Ext(entry.Name))
@@ -107,6 +115,15 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 		}
 	}
 	draft.applySheets(sheets)
+	slices.SortFunc(audio, func(a, b library.PackageEntry) int {
+		if c := contenttype.CompareNames(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	if len(sheets) == 0 {
+		draft.applyFilenames(audio)
+	}
 	if sheetCount <= 1 && len(layouts) == 1 && (len(sheets) == 0 || len(sheets[0].sheet.Tracks) == strings.Count(layouts[0], ":")) {
 		draft.DiscTOC = layouts[0]
 	}
@@ -124,6 +141,18 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 		draft.CoverImage = cdCover(ctx, data)
 		if draft.CoverImage != "" {
 			break
+		}
+	}
+	if draft.CoverImage == "" && len(audio) > 0 {
+		first := audio[0]
+		reader, closeFile, err := s.library.PackageSourceOpen(ctx, owner, input.ProviderID, input.RootID, first.SourcePath, first.Version)
+		if err != nil {
+			return CDAlbumDraft{}, err
+		}
+		defer closeFile()
+		draft.CoverImage = cdCover(ctx, scraperlocal.EmbeddedArtwork(ctx, reader, first.SizeBytes))
+		if err := reader.Validate(); err != nil {
+			return CDAlbumDraft{}, err
 		}
 	}
 	return draft, ctx.Err()

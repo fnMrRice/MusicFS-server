@@ -2,6 +2,8 @@ package workpackages
 
 import (
 	"context"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -53,7 +55,26 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 	for i, node := range pkg.Nodes {
 		byPath[node.SourcePath] = i
 	}
-	for _, observation := range observations {
+	cdFiles := pkg.Kind == "cd_dump"
+	for _, node := range pkg.Nodes {
+		if strings.EqualFold(path.Ext(node.SourcePath), ".cue") {
+			cdFiles = false
+			break
+		}
+	}
+	for index := range observations {
+		observation := &observations[index]
+		if cdFiles {
+			number, composer, title := filenameTrack(observation.RelativePath)
+			if number != "" && title != "" {
+				if observation.Title == nil || *observation.Title == "" {
+					observation.Title = &title
+				}
+				if composer != "" && len(observation.Composers) == 0 {
+					observation.Composers = []string{composer}
+				}
+			}
+		}
 		i, ok := byPath[observation.RelativePath]
 		if !ok || pkg.Nodes[i].Kind != "audio" {
 			return Package{}, domain.Fail("RESOURCE_CHANGED", "Package audio observation changed")

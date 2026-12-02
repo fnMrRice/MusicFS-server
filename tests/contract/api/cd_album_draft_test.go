@@ -14,6 +14,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/library/workpackages"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestCDAlbumDraftReadsOnlyDedicatedProviderBeforeCreatingWork(t *testing.T) {
@@ -94,4 +95,50 @@ func TestCDAlbumDraftReadsOnlyDedicatedProviderBeforeCreatingWork(t *testing.T) 
 	}
 	f.cookie = &http.Cookie{Name: f.cookie.Name, Value: "unused"}
 	f.call(t, "GET", prefix+"/package-sources", nil, "", 401, "Error", nil)
+}
+
+func TestCDAlbumDraftUsesSortedFilenamesAndFirstEmbeddedCover(t *testing.T) {
+	f := &packageCatalogFixture{packageHTTPFixture: newPackageHTTP(t)}
+	dir := filepath.Join(f.root, "Soundtrack")
+	if err := os.MkdirAll(filepath.Join(dir, "Disc"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	wave, err := os.ReadFile(filepath.Join(testkit.RepositoryRoot(), "tests/testdata/audio/markers.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "10. Composer-Finale.wav"), wave, 0600); err != nil {
+		t.Fatal(err)
+	}
+	first := testkit.ScraperFLAC(testkit.ScraperBlock{Kind: 6, Body: testkit.ScraperFLACPicture(testkit.ScraperPNG(), "image/png")})
+	if err = os.WriteFile(filepath.Join(dir, "Disc", "2. Composer-Opening.flac"), first, 0600); err != nil {
+		t.Fatal(err)
+	}
+	input := workpackages.Selection{ProviderID: cdPackageProvider, RootID: "music", Path: "Soundtrack", Kind: "cd_dump"}
+	var draft workpackages.CDAlbumDraft
+	f.call(t, "POST", "/cd-album-draft/inspect", input, "", 200, "CDAlbumDraft", &draft)
+	if draft.Title != "Soundtrack" || draft.Description != "2. Composer - Opening\n10. Composer - Finale" || !strings.HasPrefix(draft.CoverImage, "data:image/jpeg;base64,") || len(draft.Credits) != 1 || draft.Credits[0] != (works.Credit{Role: "composer", Name: "Composer"}) {
+		t.Fatalf("unexpected file metadata: %+v", draft)
+	}
+	work, err := f.store.CreateWork(t.Context(), "admin", works.CreateRequest{ContentType: "cd_album", Title: "Soundtrack"}, "filename-draft-work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview workpackages.Preview
+	f.call(t, "POST", "/works/"+work.ID+"/package-previews", input, "", 200, "WorkPackagePreview", &preview)
+	var pkg workpackages.Package
+	f.call(t, "POST", "/works/"+work.ID+"/packages", map[string]string{"previewId": preview.ID}, "filename-draft-import", 200, "WorkPackage", &pkg)
+	titles := map[string]bool{}
+	for _, node := range pkg.Nodes {
+		if node.Kind != "audio" {
+			continue
+		}
+		if node.Track == nil || node.Track.Title == nil || len(node.Track.Composers) != 1 || node.Track.Composers[0] != "Composer" {
+			t.Fatalf("missing imported metadata: %+v", node.Track)
+		}
+		titles[*node.Track.Title] = true
+	}
+	if !titles["Opening"] || !titles["Finale"] {
+		t.Fatalf("imported titles: %v", titles)
+	}
 }
