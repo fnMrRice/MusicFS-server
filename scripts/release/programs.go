@@ -1,6 +1,6 @@
 package main
 
-const localWasm = "musicfs-plugin-local.wasm"
+const localWasm = "plugins/musicfs.plugin.source.localfiles.wasm"
 
 type releaseProgram struct {
 	name, moduleDir, packagePath string

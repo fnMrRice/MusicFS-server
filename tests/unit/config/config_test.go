@@ -2,9 +2,7 @@ package config_test
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +15,7 @@ import (
 )
 
 const minimalYAML = "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\n"
-const fileLocationYAML = "resourceLocations: [{id: files, protocol: file, root: '../中文 音乐'}]\n"
+const fileLocationYAML = "resourceLocations: [{id: files, protocol: ftp, host: archive.test, root: '/archive'}]\n"
 const pluginYAML = `plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: '../workers/local files'
@@ -65,16 +63,14 @@ func parse(t *testing.T, raw string) (*config.Document, error) {
 		roots := map[string]string{"music": filepath.Join(root, "中文 音乐")}
 		testkit.SetLocalMusicDirectories(t, filepath.Join(root, "config", "data"), roots, roots)
 	}
-	return config.ParseDocument([]byte(raw), filepath.Join(root, "config", "配置.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	path := filepath.Join(root, "config", "配置.yaml")
+	return config.ParseDocument(testkit.DeploymentFixture(t, []byte(raw), path), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 }
 
 func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "配置.yml")
 	raw := []byte("# Keep this comment\n" + minimalYAML + fileLocationYAML + pluginYAML)
-	if err := os.WriteFile(file, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("MUSICFS_ACCESS_TOKEN", "secret-credential-long-enough")
 	t.Setenv("MUSICFS_LISTEN", "127.0.0.1:9000")
 	t.Setenv("MUSICFS_DATA_ROOT", "environment-data")
@@ -83,6 +79,10 @@ func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	t.Setenv("MUSICFS_FFMPEG_PATH", "untrusted-tool")
 	t.Setenv("MUSICFS_ENABLED", "false")
 	overrides := map[string]string{"LISTEN": "127.0.0.1:8000", "MEDIA_ROOT": "cli-media"}
+	raw = testkit.DeploymentFixture(t, raw, file)
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
 	doc, err := config.ReadDocument(file, overrides)
 	if err != nil {
 		t.Fatal(err)
@@ -91,13 +91,13 @@ func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	if c.Listen != "127.0.0.1:8000" || c.DataRoot != filepath.Join(dir, "environment-data") || c.MediaRoot != filepath.Join(dir, "cli-media") || c.WebRoot != filepath.Join(dir, "..", "网页") {
 		t.Fatal("precedence or path resolution failed")
 	}
-	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.ResourceLocations[0].Root != filepath.Join(dir, "..", "中文 音乐") || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != "local://music" || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
+	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.ResourceLocations[0].Root != "/archive" || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != "local://music" || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
 		t.Fatal("plugin configuration changed through environment or path resolution")
 	}
 	if c.Plugins[0].Instances[0].Name != "" {
 		t.Fatal("instance identity was used as a display name")
 	}
-	if doc.Path != file || !bytes.Equal(doc.Raw, raw) || doc.Revision != fmt.Sprintf("%x", sha256.Sum256(raw)) || doc.Root.Kind != yaml.DocumentNode {
+	if doc.Path != file || !bytes.Equal(doc.Raw, raw) || len(doc.Revision) != 64 || doc.Root.Kind != yaml.DocumentNode {
 		t.Fatal("document identity or raw bytes changed")
 	}
 	encoded, err := yaml.Marshal(doc.Root)
@@ -243,7 +243,7 @@ func TestLoaderRejectsCaseCollidingInstanceIDs(t *testing.T) {
       - instanceId: Local
         config: {}
 `
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := config.Load(path, nil)

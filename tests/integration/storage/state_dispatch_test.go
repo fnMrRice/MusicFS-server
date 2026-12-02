@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,7 +16,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 )
 
-func TestConfiguredDriverOwnsConfigurationPreloadAndState(t *testing.T) {
+func TestConfiguredDriverOwnsPluginState(t *testing.T) {
 	ctx := context.Background()
 	driver := sqlite.Driver()
 	driver.Name = "registered-state-dispatch"
@@ -31,10 +32,10 @@ func TestConfiguredDriverOwnsConfigurationPreloadAndState(t *testing.T) {
 	driver.ReadPluginState = func(_ context.Context, cfg plugindb.BackendConfig, _ string, plugin, instance, key string) (pluginproto.StateValue, error) {
 		verify(cfg, plugin, instance)
 		reads++
-		if key != plugindb.ConfigurationKey {
+		if key != "settings" {
 			t.Fatalf("local source preloaded unexpected state key %q", key)
 		}
-		value, _ := json.Marshal(config.LocalSettings{Name: "Registered state", MusicRoots: []config.MusicRoot{}})
+		value := json.RawMessage(`"Registered state"`)
 		return pluginproto.StateValue{Revision: 7, Value: value}, nil
 	}
 	driver.OpenPluginState = func(_ context.Context, cfg plugindb.BackendConfig, _ string, plugin, instance string) (plugindb.Backend, error) {
@@ -55,6 +56,7 @@ plugins:
     instances:
       - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
         enabled: false
+        name: From YAML
         config: {}
 `
 	root := t.TempDir()
@@ -65,15 +67,20 @@ plugins:
 	if err := os.WriteFile(filepath.Join(dir, driver.Identity.ID+".yaml"), []byte("configuration: {tenant: test}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(root, "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	path := filepath.Join(root, "server.yaml")
+	doc, err := config.ParseDocument(testkit.DeploymentFixture(t, []byte(raw), path), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reads != 1 || opens != 0 || doc.Config.Plugins[0].Instances[0].Name != "Registered state" {
-		t.Fatal("configuration preload bypassed the registered read factory", reads, opens)
+	if reads != 0 || opens != 0 || doc.Config.Plugins[0].Instances[0].Name != "From YAML" {
+		t.Fatal("instance settings were not read independently from YAML", reads, opens)
 	}
 	if _, err := os.Stat(config.PluginDatabasePath(doc.Config)); !os.IsNotExist(err) {
 		t.Fatal("preload unexpectedly created a SQLite file", err)
+	}
+	value, err := plugindb.ReadBackend(ctx, config.PluginDatabaseBackend(doc.Config), config.PluginDatabasePath(doc.Config), "musicfs.plugin.source.localfiles", "b1548e96-3081-5c9c-8376-bf290e369d51", "settings")
+	if err != nil || reads != 1 || value.Revision != 7 {
+		t.Fatal("state read bypassed the configured driver", value, err)
 	}
 	backend, err := plugindb.OpenBackend(ctx, config.PluginDatabaseBackend(doc.Config), config.PluginDatabasePath(doc.Config), "musicfs.plugin.source.localfiles", "b1548e96-3081-5c9c-8376-bf290e369d51")
 	if err != nil {

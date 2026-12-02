@@ -65,7 +65,7 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 		t.Fatalf("installation has neither default nor split program catalog: %v", manifest.Programs)
 	}
 	binaries, err := os.ReadDir(filepath.Join(installed, "bin"))
-	if err != nil || len(binaries) != len(manifest.Programs) {
+	if err != nil || len(binaries) != 1 {
 		t.Fatalf("binary directory does not match the release program catalog: %v", err)
 	}
 	for _, program := range manifest.Programs {
@@ -73,7 +73,11 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 		if runtime.GOOS == "windows" && program == "musicfs" {
 			name += ".exe"
 		}
-		info, err := os.Stat(filepath.Join(installed, "bin", name))
+		path := filepath.Join(installed, name)
+		if program == "musicfs" {
+			path = filepath.Join(installed, "bin", name)
+		}
+		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			t.Fatalf("packaged program is not a nonempty regular file: %s: %v", program, err)
 		}
@@ -82,7 +86,7 @@ func TestActualInstallationOnlineProgramsAndModules(t *testing.T) {
 	for _, component := range manifest.Components {
 		if component.Execution == "sandbox" {
 			sandboxed++
-			if component.Program != "musicfs-plugin-local.wasm" {
+			if component.Program != "plugins/musicfs.plugin.source.localfiles.wasm" {
 				t.Fatal("unexpected sandbox artifact")
 			}
 		} else if component.Program != "musicfs" {

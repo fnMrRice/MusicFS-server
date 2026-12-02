@@ -59,7 +59,7 @@ func TestLoggingDefaultsPathsAndPrecedence(t *testing.T) {
 }
 
 func TestLoggingConfigurationLoaderAndSchema(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for name, tc := range map[string]struct {
 		value string
 		valid bool
@@ -100,10 +100,10 @@ func TestLoggingConfigurationLoaderAndSchema(t *testing.T) {
 	for _, raw := range []string{
 		minimalYAML + "logging: {level: info, level: debug}\n",
 		minimalYAML + "logging: {plugins: {musicfs.scraper.local: debug, musicfs.scraper.local: trace}}\n",
-		minimalYAML + "logging: {directory: '../中文 音乐/logs'}\n" + fileLocationYAML,
+		minimalYAML + "logging: {directory: ''}\n",
 	} {
 		if _, err := parse(t, raw); err == nil {
-			t.Fatal("duplicate keys or overlapping music root was accepted")
+			t.Fatal("duplicate keys or empty log directory was accepted")
 		}
 	}
 }
@@ -112,7 +112,7 @@ func TestLoggingSnapshotIsolationAndRestartRequirement(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "server.yaml")
 	raw := minimalYAML + "plugins: []\nlogging: {level: info, plugins: {musicfs.scraper.local: debug}}\n"
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(ctx, path, map[string]string{"ACCESS_TOKEN": "configuration-logging-test-credential"}, nil)

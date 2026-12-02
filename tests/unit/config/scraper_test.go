@@ -20,7 +20,7 @@ const scraperYAML = `plugins:
 `
 
 func TestScraperConfigurationRoleEnableAndStrictSettings(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for name, tc := range map[string]struct {
 		raw   string
 		valid bool

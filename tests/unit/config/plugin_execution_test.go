@@ -53,7 +53,7 @@ func TestArtifactChecksRegisteredTypeAndPinnedBytes(t *testing.T) {
 		t.Fatal("approval was transferred across plugin identities")
 	}
 	ffmpeg.Unsandboxed.PluginID = ffmpeg.PluginID
-	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte("changed"), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ffmpeg.LoadArtifact(); err == nil {
@@ -80,7 +80,7 @@ func TestProcessAndUnsignedNativeCannotBeIntroducedOnReload(t *testing.T) {
 		return minimalYAML + "plugins:\n  - pluginId: " + id + "\n    instances: []\n" + settings + extra
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(makeConfig("", "")), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(makeConfig("", "")), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -92,7 +92,7 @@ func TestProcessAndUnsignedNativeCannotBeIntroducedOnReload(t *testing.T) {
 	fields := "    executable: 'worker'\n    sha256: " + hash + "\n"
 	approval := "    unsandboxed: {pluginId: " + id + ", sha256: " + hash + "}\n"
 	for _, raw := range []string{makeConfig("process", fields), makeConfig("sandbox", ""), makeConfig("native", ""), makeConfig("", fields+approval)} {
-		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if err := store.Reload(ctx); err == nil || !store.Current().Plugins[0].InProcess() {

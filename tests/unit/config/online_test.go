@@ -28,7 +28,7 @@ func TestOnlineConfigurationAggregateInstanceLimit(t *testing.T) {
 }
 
 func TestOnlineConfigurationFixedPlatformsAndEmptySettings(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for _, platform := range []string{"netease", "qqmusic", "applemusic"} {
 		raw := strings.ReplaceAll(scraperYAML, "musicfs.scraper.local", "musicfs.plugin.source."+platform)
 		for name, tc := range map[string]struct {

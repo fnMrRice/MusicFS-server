@@ -167,7 +167,7 @@ plugins:
         config: {}
 `
 	path := filepath.Join(dir, "server.yaml")
-	if err := os.WriteFile(path, []byte(doc), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(doc), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	repo, err := sqlite.Open(context.Background(), filepath.Join(dir, "state.sqlite"))

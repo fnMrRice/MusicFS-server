@@ -130,7 +130,7 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(installed, "configs", "server.yaml")
-	if err = os.WriteFile(path, raw, 0600); err != nil {
+	if err = os.WriteFile(path, testkit.DeploymentFixture(t, raw, path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

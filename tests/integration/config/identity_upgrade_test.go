@@ -5,12 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
-	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
 )
 
-func legacyLocalConfiguration(t *testing.T) (string, string, config.LocalSettings) {
+func legacyLocalConfiguration(t *testing.T) (string, string) {
 	t.Helper()
 	base := t.TempDir()
 	path := filepath.Join(base, "server.yaml")
@@ -38,7 +39,9 @@ plugins:
         enabled: true
         config: {}
 `
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	module, digest := testkit.InstallLocalFilesArtifact(t)
+	raw = strings.Replace(raw, "    enabled: true", "    executable: "+strconv.Quote(filepath.ToSlash(module))+"\n    sha256: "+digest+"\n    enabled: true", 1)
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	database := filepath.Join(base, "data", "providers", "plugin-config.sqlite")
@@ -54,7 +57,7 @@ plugins:
 		t.Fatal(err)
 	}
 	music := t.TempDir()
-	settings := config.LocalSettings{Name: "Saved library", MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: music}}}
+	settings := map[string]any{"name": "Saved library", "musicRoots": []config.MusicRoot{{ID: "music", Name: "Music", Path: music}}}
 	for key, value := range map[string]any{
 		"host-configuration":            settings,
 		"host-default-read-directories": config.Permissions{ReadDirectories: []string{music}},
@@ -67,11 +70,11 @@ plugins:
 			t.Fatal(err)
 		}
 	}
-	return path, database, settings
+	return path, database
 }
 
 func TestConfigurationReadLeavesLegacyPluginDatabaseUnchanged(t *testing.T) {
-	path, database, settings := legacyLocalConfiguration(t)
+	path, database := legacyLocalConfiguration(t)
 	before, err := os.ReadFile(database)
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +85,8 @@ func TestConfigurationReadLeavesLegacyPluginDatabaseUnchanged(t *testing.T) {
 	}
 	p := doc.Config.Plugins[0]
 	i := p.Instances[0]
-	if p.PluginID != "musicfs.plugin.source.localfiles" || i.InstanceID != instanceid.Canonical("local") || i.Name != settings.Name || !reflect.DeepEqual(i.Config.MusicRoots, settings.MusicRoots) || !i.PendingConfiguration || len(config.AllowedDirectories(i)) != 0 {
-		t.Fatalf("legacy selections should be retained without granting access: %+v", i)
+	if p.PluginID != "musicfs.plugin.source.localfiles" || i.InstanceID != instanceid.Canonical("local") || i.Name != "" || len(i.Config.MusicRoots) != 0 || !i.PendingConfiguration || len(config.AllowedDirectories(i)) != 0 {
+		t.Fatalf("database settings overrode plugin YAML: %+v", i)
 	}
 	after, err := os.ReadFile(database)
 	if err != nil || !bytes.Equal(before, after) {
@@ -101,7 +104,7 @@ func TestUnfinishedLegacyWritebackBlocksBeforePluginDatabaseMigration(t *testing
 
 func assertLegacyWritebackBlocksUpgrade(t *testing.T, state string) {
 	t.Helper()
-	path, database, _ := legacyLocalConfiguration(t)
+	path, database := legacyLocalConfiguration(t)
 	c, err := config.Load(path, map[string]string{"ACCESS_TOKEN": "integration-configuration-test-token"})
 	if err != nil {
 		t.Fatal(err)

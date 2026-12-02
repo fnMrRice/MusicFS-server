@@ -12,14 +12,14 @@ $env:CGO_ENABLED = '0'
 $suffix = if ($TargetOS -eq 'windows') { '.exe' } else { '' }
 $repositoryRoot = (Get-Location).Path
 $outputRoot = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot "build/$TargetOS"))
-foreach ($directory in @((Join-Path $repositoryRoot 'build'), $outputRoot)) {
+foreach ($directory in @((Join-Path $repositoryRoot 'build'), $outputRoot, (Join-Path $outputRoot 'plugins'))) {
     if ((Test-Path -LiteralPath $directory) -and ((Get-Item -LiteralPath $directory).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
         throw "Build output must not be a link: $directory"
     }
 }
 $env:GOOS = 'wasip1'
 $env:GOARCH = 'wasm'
-$modulePath = Join-Path $outputRoot 'musicfs-plugin-local.wasm'
+$modulePath = Join-Path $outputRoot 'plugins/musicfs.plugin.source.localfiles.wasm'
 go build -mod=readonly -trimpath "-ldflags=$pluginFlags" -o $modulePath ./plugins/source/localfiles/cmd/musicfs-plugin-local
 if ($LASTEXITCODE) { throw 'Failed to build the Local Files sandbox' }
 $digest = (Get-FileHash -LiteralPath $modulePath -Algorithm SHA256).Hash.ToLowerInvariant()

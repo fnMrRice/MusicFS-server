@@ -42,7 +42,7 @@ SDK 包入口：
 
 ## 构建与测试
 
-运行 `scripts/build.ps1` 或 `scripts/build.sh` 构建 `musicfs` 与配套的 `musicfs-plugin-local.wasm`。脚本使用 Go 的 `GOOS=wasip1 GOARCH=wasm` 编译本地音乐来源，计算摘要并链接进 Server。根目录的检查脚本分别测试 Server、SDK、HTTP 文件读取及在线来源四个 Go 模块，包括宿主契约和真实 Worker 测试。也可在各模块目录内执行 `go test -mod=readonly ./...`。
+运行 `scripts/build.ps1` 或 `scripts/build.sh` 构建 `musicfs` 与配套的 `plugins/musicfs.plugin.source.localfiles.wasm`。脚本使用 Go 的 `GOOS=wasip1 GOARCH=wasm` 编译本地音乐来源，计算摘要并链接进 Server。根目录的检查脚本分别测试 Server、SDK、HTTP 文件读取及在线来源四个 Go 模块，包括宿主契约和真实 Worker 测试。也可在各模块目录内执行 `go test -mod=readonly ./...`。
 
 当前 `replace` 只连接仓库内的 SDK 与插件模块，便于一个工作区验收。对外发布前需创建并验证模块标签、固定对应版本、移除消费方的本地替换。SDK 和在线插件的版本可以独立演进；当前 `v0.1.0` 依赖声明不表示远程已存在该标签。所有仓库与制品继续保持私有。
 

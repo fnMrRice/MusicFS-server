@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
@@ -29,7 +30,9 @@ type PluginOptionFiles struct {
 }
 
 type optionDocument struct {
-	Revision int64 `yaml:"revision"`
+	Instances yaml.Node `yaml:"instances,omitempty"`
+	Locations yaml.Node `yaml:"locations,omitempty"`
+	Revision  int64     `yaml:"revision"`
 	// 使用无名映射，使 YAML 列表内的对象与 JSON 解码得到的 map[string]any 一致。
 	Preference    map[string]any `yaml:"preference"`
 	Configuration map[string]any `yaml:"configuration"`
@@ -158,6 +161,9 @@ func decodePluginOptions(raw []byte, id *pluginproto.PluginIdentity) (optionDocu
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return doc, fmt.Errorf("expected one plugin settings document")
 	}
+	if (doc.Instances.Kind != 0 || doc.Locations.Kind != 0) && strings.HasPrefix(id.ID, "musicfs.plugin.storage.") {
+		return doc, errors.New("database plugin does not accept instances or locations")
+	}
 	err := doc.normalize(id)
 	return doc, err
 }
@@ -201,6 +207,24 @@ func (f *PluginOptionFiles) initialize(id *pluginproto.PluginIdentity, idle bool
 		return err
 	}
 	doc := optionDocument{}
+	for _, p := range f.deployment.Plugins {
+		if p.PluginID != id.ID {
+			continue
+		}
+		instances := make([]Instance, len(p.Instances))
+		for i, inst := range p.Instances {
+			instances[i] = Instance{InstanceID: inst.InstanceID, Enabled: inst.Enabled}
+		}
+		if err := doc.Instances.Encode(instances); err != nil {
+			return err
+		}
+		break
+	}
+	if ResourcePlugin(id.ID) && id.ID != local.PluginID {
+		if err := doc.Locations.Encode([]any{}); err != nil {
+			return err
+		}
+	}
 	if err = doc.normalize(id); err != nil {
 		return err
 	}

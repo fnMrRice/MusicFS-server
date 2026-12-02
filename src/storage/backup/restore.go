@@ -180,6 +180,7 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 	c.TLSCert = ""
 	c.TLSKey = ""
 	c.WebRoot = ""
+	c.PluginBundle = ""
 	c.WriteBack.Enabled = false
 	c.WriteBack.AllowOverwrite = false
 	c.Hashing.Auto = false
@@ -208,6 +209,11 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 		for j := range c.Plugins[i].Instances {
 			c.Plugins[i].Instances[j].Enabled = false
 		}
+		if len(c.Plugins[i].Instances) != 0 {
+			if err = restoreInstances(dst, c.Plugins[i]); err != nil {
+				return err
+			}
+		}
 	}
 	c.AccessToken = domain.NewID() // Validation only: AccessToken is excluded from YAML.
 	if err = c.Validate(); err != nil {
@@ -217,7 +223,7 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 	for i := range c.Plugins {
 		c.Plugins[i].Executable, c.Plugins[i].SHA256 = "", ""
 	}
-	raw, err = yaml.Marshal(c)
+	raw, err = config.MarshalHostConfig(c)
 	if err != nil {
 		return err
 	}

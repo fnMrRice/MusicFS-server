@@ -49,23 +49,8 @@ func TestPackagedConfigurationStartsWithoutImportDirectories(t *testing.T) {
 					t.Fatalf("packaged defaults include obsolete playback effects field %s", field)
 				}
 			}
-			found := false
-			for _, plugin := range supplied.Plugins {
-				if plugin.InProcess() == (plugin.PluginID == "musicfs.plugin.source.localfiles") || len(plugin.Args) != 0 {
-					t.Fatal("packaged official plugin still requires an executable")
-				}
-				if plugin.PluginID != "musicfs.plugin.source.localfiles" {
-					continue
-				}
-				found = true
-				for _, instance := range plugin.Instances {
-					if instance.Permissions != nil || len(instance.Config.MusicRoots) != 0 {
-						t.Fatal("packaged defaults must not override directory access or preselect imports")
-					}
-				}
-			}
-			if !found || len(supplied.ResourceLocations) != 0 {
-				t.Fatal("packaged local configuration is missing or contains a sample music directory")
+			if len(supplied.Plugins) != 0 || len(supplied.ResourceLocations) != 0 {
+				t.Fatal("packaged host configuration contains plugin settings")
 			}
 			doc, err := config.ParseDocument(raw, path, map[string]string{"ACCESS_TOKEN": "packaged-config-test-credential-only"})
 			if err != nil {

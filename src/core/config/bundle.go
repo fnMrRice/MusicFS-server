@@ -25,8 +25,7 @@ var bundledPlugins = []struct{ id, instance string }{
 	{"musicfs.plugin.source.bilibili", "bilibili-public"},
 }
 
-// Expand only the in-memory YAML tree. Reading does not write a configuration;
-// a later explicit settings change persists the expanded tree with its flags.
+// 从宿主清单补齐内存中的插件目录，实例由各插件文件提供。
 func discoverBundle(root *yaml.Node) error {
 	list := mappingValue(root, "plugins")
 	discoverAll := list == nil || mappingValue(root, "pluginBundle") != nil
@@ -38,16 +37,6 @@ func discoverBundle(root *yaml.Node) error {
 	}
 	if list.Kind != yaml.SequenceNode {
 		return nil // The ordinary shape validator reports malformed input.
-	}
-	used := map[string]bool{}
-	for _, p := range list.Content {
-		if instances := mappingValue(p, "instances"); instances != nil {
-			for _, i := range instances.Content {
-				if id := mappingValue(i, "instanceId"); id != nil {
-					used[strings.ToLower(id.Value)] = true
-				}
-			}
-		}
 	}
 	for _, entry := range bundledPlugins {
 		var node *yaml.Node
@@ -65,6 +54,33 @@ func discoverBundle(root *yaml.Node) error {
 		node, err = discoverBuiltin(list, node, entry.id)
 		if err != nil {
 			return err
+		}
+
+	}
+	return nil
+}
+
+// 所有插件的实例声明到齐后才分配默认 ID，避免占用其他插件的 ID。
+func fillDefaultInstances(root *yaml.Node) error {
+	list := mappingValue(root, "plugins")
+	if list == nil || list.Kind != yaml.SequenceNode {
+		return nil
+	}
+	used := map[string]bool{}
+	for _, p := range list.Content {
+		if instances := mappingValue(p, "instances"); instances != nil {
+			for _, i := range instances.Content {
+				if id := mappingValue(i, "instanceId"); id != nil {
+					used[strings.ToLower(id.Value)] = true
+				}
+			}
+		}
+	}
+
+	for _, entry := range bundledPlugins {
+		node := enabledTarget(root, entry.id, "")
+		if node == nil {
+			continue
 		}
 		instances := mappingValue(node, "instances")
 		if instances == nil || (entry.id == cdalbum.PluginID && instances.Kind == yaml.SequenceNode && len(instances.Content) == 0) {

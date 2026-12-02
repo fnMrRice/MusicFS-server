@@ -27,17 +27,6 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if len(change.IdempotencyKey) < 8 || len(change.IdempotencyKey) > 128 || len(change.ExpectedRevision) != 64 {
 		return Operation{}, domain.Fail("INVALID_ARGUMENT", "Expected revision and idempotency key are required")
 	}
-	if err := os.MkdirAll(filepath.Dir(PluginDatabasePath(s.document.Config)), 0700); err != nil {
-		return Operation{}, err
-	}
-	unlockDatabase, err := lockConfig(PluginDatabasePath(s.document.Config))
-	if err != nil {
-		return Operation{}, domain.Fail("CONFLICT", "Plugin configuration is being written")
-	}
-	defer unlockDatabase()
-	if change.Settings != nil && pluginconfig.SupportsDirectories(change.PluginID) {
-		return s.saveLocalSettings(ctx, change)
-	}
 	unlock, err := lockConfig(s.document.Path)
 	if err != nil {
 		return Operation{}, domain.Fail("CONFIG_READ_ONLY", "Configuration cannot be locked for writing")
@@ -67,18 +56,17 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if current.Revision != s.document.Revision {
 		return Operation{}, domain.Fail("PRECONDITION_FAILED", "Plugin configuration changed")
 	}
-	if !canWriteConfig(s.document.Path) {
-		return Operation{}, domain.Fail("CONFIG_READ_ONLY", "Configuration file or directory is not writable")
-	}
-	doc, err := parseDocument(s.document.Raw, s.document.Path, s.overrides, &s.document.Config)
-	if err != nil {
-		return Operation{}, err
-	}
+	doc := current
 	var affected []string
 	if change.Settings != nil {
 		node := enabledTarget(doc.Root, change.PluginID, change.InstanceID)
 		if node == nil {
 			return Operation{}, domain.Fail("NOT_FOUND", "Configured plugin or instance not found")
+		}
+		if pluginconfig.SupportsDirectories(change.PluginID) {
+			if err := validateLocalSettings(ctx, doc.Config, change); err != nil {
+				return Operation{}, err
+			}
 		}
 		if err := applyInstanceSettings(doc, change, node); err != nil {
 			return Operation{}, err
@@ -86,16 +74,51 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	} else if affected, err = setPluginSwitch(doc, change); err != nil {
 		return Operation{}, err
 	}
-	var output bytes.Buffer
-	encoder := yaml.NewEncoder(&output)
-	encoder.SetIndent(2)
-	if err := encoder.Encode(doc.Root); err != nil {
-		return Operation{}, domain.Fail("TEMPORARY_FAILURE", "Cannot encode configuration")
+	var fields *yaml.Node
+	var file string
+	var updated []byte
+	var original []byte
+	if change.InstanceID != "" {
+		dir := filepath.Join(doc.Config.DataRoot, "plugin-config")
+		file, err = deploymentFile(dir, change.PluginID)
+		if err != nil {
+			return Operation{}, err
+		}
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return Operation{}, err
+		}
+		unlockFile, err := lockConfig(file)
+		if err != nil {
+			return Operation{}, err
+		}
+		defer unlockFile()
+		fields, err = readDeploymentFile(file)
+		if err != nil {
+			return Operation{}, err
+		}
+		original, err = os.ReadFile(file)
+		if err != nil && !os.IsNotExist(err) {
+			return Operation{}, err
+		}
+		if err := setNode(fields, "instances", mappingValue(enabledTarget(doc.Root, change.PluginID, ""), "instances")); err != nil {
+			return Operation{}, err
+		}
+		updated, err = yaml.Marshal(fields)
+		if err != nil || len(updated) > maxPluginOptionBytes {
+			return Operation{}, domain.Fail("INVALID_ARGUMENT", "Invalid plugin configuration size")
+		}
 	}
-	if err := encoder.Close(); err != nil {
-		return Operation{}, domain.Fail("TEMPORARY_FAILURE", "Cannot finish configuration encoding")
+	host := doc.Raw
+	if change.InstanceID == "" || len(affected) != 0 {
+		if !canWriteConfig(doc.Path) {
+			return Operation{}, domain.Fail("CONFIG_READ_ONLY", "Configuration file or directory is not writable")
+		}
+		host, err = hostSwitchDocument(doc, change, affected)
+		if err != nil {
+			return Operation{}, err
+		}
 	}
-	next, err := parseDocument(output.Bytes(), doc.Path, s.overrides, &s.document.Config)
+	next, err := parseDeployment(host, doc.Path, s.overrides, &s.document.Config, change.PluginID, fields)
 	if err != nil {
 		return Operation{}, domain.Fail("INVALID_ARGUMENT", "Plugin settings do not satisfy the configuration schema")
 	}
@@ -105,15 +128,40 @@ func (s *Store) SetEnabled(ctx context.Context, change Change) (Operation, error
 	if err := s.journal.BeginConfigOperation(ctx, op); err != nil {
 		return Operation{}, err
 	}
-	err = atomicWriteConfig(doc.Path, next.Raw, func() error {
-		if err := ctx.Err(); err != nil {
-			return err
+	if err = s.checkDisk(); err == nil {
+		err = ctx.Err()
+	}
+	grouped := file != "" && !bytes.Equal(host, doc.Raw)
+	if err == nil && grouped {
+		if err = prepareDeploymentTransaction(doc, change.PluginID, original, updated, host); err != nil {
+			return op, err
 		}
-		return s.checkDisk()
-	})
+	}
+	if err == nil && file != "" {
+		err = writeDeploymentFile(file, updated, original)
+	}
+	if err == nil && !bytes.Equal(host, doc.Raw) {
+		err = atomicWriteConfig(doc.Path, host, func() error {
+			disk, err := os.ReadFile(doc.Path)
+			if err != nil || !bytes.Equal(disk, doc.Raw) {
+				return domain.Fail("CONFIG_NOT_APPLIED", "Host configuration changed")
+			}
+			return ctx.Err()
+		})
+		if err != nil && file != "" {
+			if restore := writeDeploymentFile(file, original, updated); restore != nil {
+				return op, domain.Fail("TEMPORARY_FAILURE", "Cannot roll back plugin configuration; reload required")
+			}
+		}
+	}
 	if err != nil {
 		// The journal remains prepared if the outcome is uncertain (for example fsync failure).
 		return op, err
+	}
+	if grouped {
+		if err := os.Remove(doc.Path + ".pending"); err != nil {
+			return op, err
+		}
 	}
 	s.document = next
 	op.Status = "saved"
@@ -134,6 +182,14 @@ func (s *Store) checkDisk() error {
 		return domain.Fail("CONFIG_NOT_APPLIED", "Configuration on disk changed; reload or restart first")
 	}
 	c := s.document.Config
+	var root yaml.Node
+	if yaml.Unmarshal(raw, &root) != nil || discoverBundle(root.Content[0]) != nil {
+		return domain.Fail("CONFIG_NOT_APPLIED", "Invalid configuration on disk")
+	}
+	revision, err := pluginDeployment(root.Content[0], filepath.Join(c.DataRoot, "plugin-config"), "", nil)
+	if err != nil || revision != s.document.DeploymentRevision {
+		return domain.Fail("CONFIG_NOT_APPLIED", "Plugin deployment changed; restart or reload first")
+	}
 	options, err := c.DatabaseOptions(c.Storage.Backend)
 	if err != nil || !maps.Equal(c.Storage.Options, options) {
 		return domain.Fail("CONFIG_NOT_APPLIED", "Database plugin configuration changed; restart is required")

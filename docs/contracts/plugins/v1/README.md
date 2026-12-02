@@ -106,6 +106,6 @@ Schema 校验消息结构，运行时另行检查 nonce、端口、输入输出�
 
 ## 本地插件配置持久化
 
-Local Files 目录与导入/监听设置通过管理 API 持久化到 Server 的插件配置数据库。本机音乐根引用「本地文件读取」的 `readRoots`（`local://标识`），远程音乐根引用顶层 `resourceLocations`（`resource://位置ID`），两者都可选择对应子目录。宿主提供按实例隔离的 host.database.get/compareAndSet，受管目录设置仍经权限检查与排空重建。具体接口、旧配置兼容及客户端影响见[插件配置数据库与目录管理](../../../plugins/plugin-configuration.md)。
+Local Files 目录与导入/监听设置通过管理 API 持久化到 Server 的插件配置数据库。本机音乐根引用「本地文件读取」的 `readRoots`（`local://标识`），远程音乐根引用远程读取插件 YAML 中的 `locations`（`resource://位置ID`），两者都可选择对应子目录。宿主提供按实例隔离的 host.database.get/compareAndSet，受管目录设置仍经权限检查与排空重建。具体接口、旧配置兼容及客户端影响见[插件配置数据库与目录管理](../../../plugins/plugin-configuration.md)。
 
 宿主持久扫描计划 `ScanPlan` 支持可选 `rootOptions` 映射，键限本次所选根 ID，值为该根完整有效导入选项；优先级为插件默认、实例默认、目录覆盖、本次请求覆盖。目录覆盖包含递归、深度、隐藏项、`.nomedia`、排除规则和歌词导入。计划摘要绑定目录选项，扫描枚举、监听目录、发布清理及歌词触发均使用目标目录的有效值。省略映射的旧计划含义及摘要不变；Worker 仍接收现有按根 `ScanScope`，不增加物理路径或权限。新增计划须由更新后的宿主恢复，不能降级为忽略目录选项的旧宿主。任务响应以可选 `effectiveRootOptions` 公开这些目录选项，未列出的目录使用 `effectiveOptions`。

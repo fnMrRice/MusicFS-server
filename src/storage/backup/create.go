@@ -168,8 +168,8 @@ func Create(ctx context.Context, doc *config.Document, parent string) (Result, e
 	}
 	// A concurrent manual config edit must not produce an apparently consistent
 	// bundle. The runtime configuration and the original document are both kept.
-	current, err := os.ReadFile(doc.Path)
-	if err != nil || !bytes.Equal(current, doc.Raw) {
+	current, err := config.ReadDocument(doc.Path, doc.Config.SourceOverrides)
+	if err != nil || current.Revision != doc.Revision {
 		return result, domain.Fail("RESOURCE_CHANGED", "Configuration changed during backup")
 	}
 	if err := exclusions.checkConfiguration(c); err != nil {

@@ -22,7 +22,7 @@ func TestAutomaticMetadataConfigurationDefaultsAndStrictPolicy(t *testing.T) {
 	if doc.Config.Metadata.Automatic.Enabled || !reflect.DeepEqual(doc.Config.Metadata.Automatic.Fields, []string{"lyrics", "artwork"}) {
 		t.Fatal("automatic metadata defaults changed")
 	}
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for name, tc := range map[string]struct {
 		policy string
 		valid  bool
@@ -86,7 +86,7 @@ func TestAutomaticMetadataDependenciesAndSnapshotIsolation(t *testing.T) {
 		t.Fatalf("explicit lyrics import requires no global automatic switch: %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "policy.yaml")
-	if err := os.WriteFile(path, []byte(combined+policy), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(combined+policy), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)

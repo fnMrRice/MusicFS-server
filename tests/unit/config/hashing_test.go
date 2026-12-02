@@ -27,7 +27,7 @@ func TestHashingDefaultsAndPartialOverrides(t *testing.T) {
 }
 
 func TestHashingConfigurationBoundsAndSchema(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for _, concurrency := range []int{0, 1, 4, 5} {
 		for _, speed := range []int64{65535, 65536, 4194304, 1073741824, 1073741825} {
 			t.Run(fmt.Sprintf("%d-%d", concurrency, speed), func(t *testing.T) {

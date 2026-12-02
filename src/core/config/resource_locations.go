@@ -334,7 +334,7 @@ func (c Config) validateLocations(writable []string) error {
 				continue
 			}
 			if p.PluginID == localFilesPluginID {
-				return errors.New("Local Files uses local reader preferences and remote resourceLocations for directory access")
+				return errors.New("Local Files uses local reader preferences and remote reader locations for directory access")
 			}
 			for _, path := range i.Permissions.ReadDirectories {
 				if c.ResourceLocations != nil || IsResourcePath(path) {

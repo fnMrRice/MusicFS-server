@@ -1,8 +1,6 @@
-# 插件配置数据库与目录管理
+# 插件配置与目录管理
 
-本地音乐来源的扫描目录、名称、扫描默认值与监听设置由管理接口维护，按插件及实例保存到 Server 的配置数据库。本机目录由本地文件读取插件授权，远程位置由部署 YAML 的 `resourceLocations` 定义。SQLite 的配置数据库位于 `dataRoot/providers/plugin-config.sqlite`。
-
-上述路径属于默认 SQLite 布局，选择 `storage.backend: postgres` 时，私有配置保存在同一个 PostgreSQL 库的 `musicfs_plugin_values` 表中，重启后的只读预加载使用相同的连接配置。目录配置接口适用于可信注册声明了 `Directories` 的 Provider；Local Files 是默认实现。导入 Schema 与默认值来自插件自己的配置声明，逐目录合并、监听、写回根校验和管理权限统一按目录能力执行。注册新的目录插件时仍须提供对应的运行工厂，并遵守相同的实例配置和目录权限约束。
+宿主从 `<dataRoot>/plugin-config/<插件ID>.yaml` 读取该插件的偏好、只读配置及实例。音乐来源的扫描根、名称、监听和导入设置随实例保存。插件私有数据库用于运行状态。
 
 ## 部署授权
 
@@ -10,7 +8,7 @@
 
 在「设置 → 插件管理 → 本地文件读取 → 配置」中，将本机目录添加到「可读目录」。例如标识 `collection` 对应服务器路径 `/srv/music`，在普通本地音乐中可选择 `local://collection` 或 `local://collection/Concerts`。这些授权存放在 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 的 `preference.readRoots`。[本地文件配置示例](local-file-service.md#通用文件授权)
 
-远程位置在部署 YAML 的顶层 `resourceLocations` 中配置。每个位置有独立 ID，由对应协议的资源获取插件打开。
+每个远程读取插件在自己的 YAML 文件中声明 `locations`。位置 ID 在当前部署中唯一，协议须由该插件提供。
 
 | 插件 | protocol | root 的含义 |
 | --- | --- | --- |
@@ -20,22 +18,21 @@
 | WebDAV文件读取 | `webdav` | WebDAV 集合的完整 HTTP(S) URL |
 
 ```yaml
-resourceLocations:
+# musicfs.resource.nas.yaml
+locations:
   - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
-  - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
-  - {id: concert, protocol: https, root: 'https://media.example.net/live/concert.flac'}
-  - {id: incoming, protocol: ftp, host: ftp.example.net, root: /music, username: reader, passwordEnv: MUSICFS_FTP_PASSWORD}
-  - {id: library, protocol: webdav, root: 'https://dav.example.net/music/', username: reader, passwordEnv: MUSICFS_DAV_PASSWORD}
-plugins:
-  - pluginId: musicfs.plugin.source.localfiles
+  - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music}
+```
+
+```yaml
+# musicfs.plugin.source.localfiles.yaml
+instances:
+  - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
     enabled: true
-    instances:
-      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
-        enabled: true
-        config:
-          musicRoots:
-            - {id: local-live, name: 本机现场录音, path: 'local://collection/Concerts'}
-            - {id: nas-live, name: NAS 现场录音, path: 'resource://albums/Concerts'}
+    config:
+      musicRoots:
+        - {id: local-live, name: 本机现场录音, path: 'local://collection/Concerts'}
+        - {id: nas-live, name: NAS 现场录音, path: 'resource://albums/Concerts'}
 ```
 
 FTP 默认为被动模式、TCP 21，省略账号时使用匿名登录。FTP 和 WebDAV 都支持读取普通文件、逐层列目录和按类型分页筛选。本地音乐选择 `resource://incoming/Concerts` 后会扫描该子目录。要限定本地音乐可浏览的 FTP 范围，可将位置的 `root` 设置为对应目录，并使用仅能读取该目录的 FTP 账号。
@@ -48,13 +45,9 @@ WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordE
 
 本地音乐的目录选择器会合并本地文件读取插件的可读目录和已配置的远程位置。CD 抓轨只使用本地文件读取插件的可读目录，其目录选择器返回 `resource://可读目录标识`。保存或撤销本地可读目录后，后续目录访问会立即使用新授权。[CD 抓轨设置](../library/work-packages.md#配置-cd-抓轨目录)
 
-### 迁移本地音乐实例
+### 从集中式配置迁移
 
-1. 升级前，记下用于扫描的 `protocol: file` 位置的 ID 与路径。对于 YAML 指定的本机扫描根，保留根 ID，把 `config.musicRoots[].path` 改为 `local://可读目录ID/子目录`。使用过 `permissions.readDirectories` 的部署应移除本地音乐实例的旧 `permissions` 字段。若旧位置仍由其他来源使用，可保留其部署条目。
-2. 启动新版服务后，在「设置 → 插件管理 → 本地文件读取 → 配置 → 可读目录」中逐项添加服务器绝对路径。例如把标识 `concerts` 映射到 `D:/Music/Concerts`。容器部署填写容器内的挂载路径。
-3. 在「音乐源 → 本地音乐」移除已保存的旧本机扫描根，重新选择 `local://concerts` 或需要的子目录。已通过管理界面保存的实例以数据库配置为准。远程资源继续使用原有的 `resource://` 位置。
-
-管理页保存的可读目录对后续访问立即生效。更新部署 YAML 中的远程位置后重启服务。宿主在列目录、保存和读取时按当前授权校验路径，从授权目录句柄相对打开子项，阻止符号链接或 junction 越界。
+停服后把每个插件的实例列表移入其 YAML 的顶层 `instances`，并保留实例 ID。将远程位置按协议拆入各自读取插件的 `locations`，再从宿主 YAML 移除旧字段。以前存入数据库的名称、扫描根和监听设置需要写入对应实例，或在升级后通过设置页重新选择。添加本机扫描根前，先在「本地文件读取」中授权目录。
 
 ## 管理接口
 
@@ -98,9 +91,9 @@ WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordE
 
 GET 返回每个 `roots[]` 条目的完整有效设置 `importDefaults`。PUT 的 `musicRoots[].importDefaults` 是可选覆盖，使用与实例 `importDefaults` 相同的字段和校验：插件默认 → 实例默认 → 目录覆盖 → 单次扫描请求覆盖。更新已有目录时省略此字段会保留其设置。新目录省略时继承实例默认值。目录配置随完整快照持久化，重启后保持；该目录的遍历、文件通知和缺失对账使用同一有效范围。Web 的目录编辑器使用该目录的有效设置初始化表单。
 
-保存返回 202 与 operationId，Server 排空旧实例、重建访问授权和监听器，再更新能力；通过插件操作接口读取实际应用结果。持久化成功与实例就绪是不同阶段。Local Files 配置修改不会回写 YAML，即使 YAML 文件只读也可保存；全局插件开关及其他插件设置仍走既有 YAML 流程；停用只保存开关，重启 Server 后生效。配置重建使用当前运行开关，不提前应用待重启停用。
+保存返回 202 与 operationId，Server 排空旧实例、重建访问授权和监听器，再更新能力；通过插件操作接口读取实际应用结果。持久化成功与实例就绪是不同阶段。实例设置保存到对应插件 YAML。停用只保存开关，重启 Server 后生效。配置重建使用当前运行开关，不提前应用待重启停用。
 
-配置修订由 YAML 字节、各实例的数据库配置修订和适用的来源授权修订共同产生，仍为 64 位十六进制字符串。客户端应视其为不透明值。数据库事务与持久操作日志支持重试和重启恢复；保存中断后按实际持久化结果恢复，不把旧请求重新覆盖到新设置上。
+配置修订由 YAML 字节、各插件的实例和位置和适用的来源授权修订共同产生，仍为 64 位十六进制字符串。客户端应视其为不透明值。数据库事务与持久操作日志支持重试和重启恢复；保存中断后按实际持久化结果恢复，不把旧请求重新覆盖到新设置上。
 
 ## 插件数据库接口
 

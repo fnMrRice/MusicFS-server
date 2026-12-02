@@ -3,8 +3,11 @@ package backup
 import (
 	"bytes"
 	"context"
+	"errors"
+	"go.yaml.in/yaml/v3"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
@@ -74,4 +77,35 @@ func copyStateEntry(ctx context.Context, in *os.File, dst *os.Root, name string,
 		content = bytes.NewReader(raw)
 	}
 	return copyFile(ctx, content, dst, "state/"+name, limit)
+}
+
+// 恢复目标在完整性标记删除前不会启动。使用已经过滤授权、禁用的实例覆盖原文件中的部署字段。
+func restoreInstances(dst *os.Root, p config.Plugin) error {
+	if !filepath.IsLocal(p.PluginID+".yaml") || strings.ContainsAny(p.PluginID, "/\\\\") {
+		return errors.New("invalid restored plugin ID")
+	}
+	dir := "data/plugin-config"
+	if err := dst.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, p.PluginID+".yaml")
+	fields := map[string]yaml.Node{}
+	raw, err := dst.ReadFile(path)
+	if err == nil {
+		if err = yaml.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var instances yaml.Node
+	if err = instances.Encode(p.Instances); err != nil {
+		return err
+	}
+	fields["instances"] = instances
+	raw, err = yaml.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	return dst.WriteFile(path, raw, 0600)
 }

@@ -65,7 +65,7 @@ func TestPermissionCascadeSavesOneRevisionAndWaitsForRestart(t *testing.T) {
 	for _, id := range readers {
 		raw += "  - pluginId: " + id + "\n    enabled: true\n    instances:\n      - instanceId: " + domain.NewID() + "\n        enabled: true\n        config: {}\n"
 	}
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store := open(t, path, repo)

@@ -1,6 +1,6 @@
 # Server YAML 配置
 
-本地文件读取插件的 `readRoots` 管理可读的服务器目录，部署 YAML 的 `resourceLocations` 管理远程资源位置。本地音乐的扫描目录、名称和监听设置由管理接口保存到 Server 数据库。管理员可以在 Web 按位置选择要扫描的子目录。[插件配置数据库与目录管理](../plugins/plugin-configuration.md)
+本地文件读取插件的 `readRoots` 管理可读的服务器目录，各远程读取插件 YAML 的 `locations` 管理远程资源位置。本地音乐的扫描目录、名称和监听设置由管理接口保存到对应插件的 YAML 文件。管理员可以在 Web 按位置选择要扫描的子目录。[插件配置数据库与目录管理](../plugins/plugin-configuration.md)
 
 启动见[运行说明](running.md)；正式[示例配置](../../configs/server.example.yaml)和[编辑器 Schema](../../configs/server.schema.json)随代码维护。HTTP JSON、JSON-RPC、JSON Schema 和媒体清单继续使用各自格式。
 
@@ -87,7 +87,7 @@
 
 官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
 
-普通本地音乐的 `musicRoots[].path` 以 `local://标识/子目录` 引用「本地文件读取」插件的可读目录。顶层 `resourceLocations` 配置 `smb`、`nfs`、`ftp`、`webdav` 和单文件 `http`、`https` 等远程位置，引用格式为 `resource://位置ID/子目录`。CD 抓轨的目录权限由「本地文件读取」插件的可读目录控制，管理员在 CD 专辑的目录设置中选择其中的目录。[本地音乐配置](../plugins/plugin-configuration.md#部署授权) · [CD 抓轨配置](../library/work-packages.md#配置-cd-抓轨目录)
+普通本地音乐的 `musicRoots[].path` 以 `local://标识/子目录` 引用「本地文件读取」插件的可读目录。远程读取插件 YAML 中的 `locations` 配置 `smb`、`nfs`、`ftp`、`webdav` 和单文件 `http`、`https` 等远程位置，引用格式为 `resource://位置ID/子目录`。CD 抓轨的目录权限由「本地文件读取」插件的可读目录控制，管理员在 CD 专辑的目录设置中选择其中的目录。[本地音乐配置](../plugins/plugin-configuration.md#部署授权) · [CD 抓轨配置](../library/work-packages.md#配置-cd-抓轨目录)
 
 ### 导入选项
 
@@ -163,11 +163,11 @@ metadata:
 
 Linux保留文件所有者/组与权限，同步文件及目录后rename；Windows复制原文件DACL并保护其继承，使用带write-through的`MoveFileEx`替换，不退化为跨卷复制。权限或替换失败明确返回错误。配置旁的`.lock`文件协调遵守该锁的进程，锁文件可以保留；它不能防止不遵守锁的外部编辑器在最终检查与替换间竞争。手工编辑应停服或使用同一协调机制。
 
-重启读取到旧修订时将未确认配置操作标为`notSaved`，读取到预期新修订时标为`saved`，其他修订标为`superseded`；不会重新播放旧操作覆盖新文件。主数据库记录操作与恢复事实，插件配置数据库保存本地实例设置；启用开关仍以 YAML 为准。旧未完成运行操作在重启时标记 superseded，按当前 YAML 启动。保存、运行应用和插件退出是不同阶段，详见[插件管理](../plugins/plugin-management.md)。
+重启读取到旧修订时将未确认配置操作标为`notSaved`，读取到预期新修订时标为`saved`，其他修订标为`superseded`；不会重新播放旧操作覆盖新文件。主数据库记录操作与恢复事实，各插件 YAML 保存实例设置；启用开关仍以 YAML 为准。旧未完成运行操作在重启时标记 superseded，按当前 YAML 启动。保存、运行应用和插件退出是不同阶段，详见[插件管理](../plugins/plugin-management.md)。
 
 ## 内置插件程序与自动发现
 
-每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。`plugins[].execution` 会触发配置错误。参见[执行与授权](../plugins/execution.md)。
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `plugins/musicfs.plugin.source.localfiles.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。`plugins[].execution` 会触发配置错误。参见[执行与授权](../plugins/execution.md)。
 
 Server 从固定注册表发现插件。省略 `plugins` 时补齐内置目录，显式提供列表可限定部署范围。SQLite 和媒体算法通过各自的装配入口管理。
 
@@ -179,8 +179,8 @@ plugins:
     enabled: false
 ```
 
-缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。缺少本地音乐 Wasm 时，实例保持待配置。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
+缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。启动时若已启用插件的制品缺失或校验失败，Server 报错退出并给出插件 ID 和路径。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
 
 发现只展开内存配置。实例 UUID、平台账号状态及目录授权随配置保存，未知插件 ID 会被拒绝。
 
-发布时构建 `musicfs-plugin-local.wasm` 和 Server，并把模块的 SHA-256 嵌入 Server。编译内原生实现随 Server 升级。`release.json` 列出各插件的执行模式和发行版本。
+发布时构建 `plugins/musicfs.plugin.source.localfiles.wasm` 和 Server，并把模块的 SHA-256 嵌入 Server。编译内原生实现随 Server 升级。`release.json` 列出各插件的执行模式和发行版本。

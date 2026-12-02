@@ -6,7 +6,7 @@ Server 保持 Go 模块化单体，核心管理插件执行器、权限、状态
 
 CD 专辑、ASMR 和电台在 `plugins/content` 中通过进程内接口分别注册作品库入口、署名与编号。普通音乐由宿主曲库管理。内容插件随 Server 编译，作品库的注册及可选曲目展示契约见[作品资料](../library/works.md)。
 
-每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。发布包将 Wasm 摘要固定在配套 Server 中。[执行与授权](execution.md) · [SDK 与构建](plugin-sdk.md)
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `plugins/musicfs.plugin.source.localfiles.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。发布包将 Wasm 摘要固定在配套 Server 中。[执行与授权](execution.md) · [SDK 与构建](plugin-sdk.md)
 
 | 用途 | 当前职责 | 协议与限制 |
 | --- | --- | --- |

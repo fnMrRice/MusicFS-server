@@ -14,7 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 )
 
-func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
+func TestLocalSettingsFileAndDirectoryAuthority(t *testing.T) {
 	t.Setenv("MUSICFS_ACCESS_TOKEN", "database-test-administrator-credential")
 	ctx := context.Background()
 	dir, music := t.TempDir(), t.TempDir()
@@ -23,6 +23,7 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	rootsByID := map[string]string{"music": music}
 	testkit.SetLocalMusicDirectories(t, data, rootsByID, nil)
 	raw := "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\npluginBundle: ''\nplugins:\n  - pluginId: musicfs.plugin.source.localfiles\n    executable: './worker'\n    sha256: '0000000000000000000000000000000000000000000000000000000000000000'\n    enabled: true\n    instances:\n      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51\n        name: Plugin instance\n        enabled: true\n        importDefaults: {importLyrics: false}\n        config: {}\n"
+	raw = string(testkit.DeploymentFixture(t, []byte(raw), path))
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	if loaded.Plugins[0].Instances[0].Config.MusicRoots[0].Path != selected {
-		t.Fatal("database settings were not restored")
+		t.Fatal("plugin settings were not restored from YAML")
 	}
 	// 撤销读取授权后保留已选目录，实例等待重新配置。
 	testkit.SetLocalMusicDirectories(t, data, nil, nil)
@@ -91,7 +92,7 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	name := "Read-only deployment"
 	_, err = m.Change(ctx, "admin", config.Change{PluginID: change.PluginID, InstanceID: localInstanceID, ExpectedRevision: store.Snapshot().Revision, IdempotencyKey: "database-readonly-yaml", Settings: &config.InstanceSettings{Name: &name}})
 	if err != nil {
-		t.Fatalf("read-only YAML blocked database settings: %v", err)
+		t.Fatalf("read-only host YAML blocked plugin settings: %v", err)
 	}
 	if err := os.Chmod(path, 0600); err != nil {
 		t.Fatal(err)

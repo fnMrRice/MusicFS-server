@@ -17,34 +17,13 @@ webRoot: ''
 plugins:
   - pluginId: 'musicfs.plugin.source.localfiles'
     enabled: true
-    instances:
-      - instanceId: 'b1548e96-3081-5c9c-8376-bf290e369d51'
-        enabled: true
-        config: {}
   - pluginId: 'musicfs.plugin.content.cd_album'
     enabled: true
-    instances:
-      - instanceId: 'b2a29f99-13d2-5345-b074-3f41be3cd3b0'
-        enabled: true
-        # 抓轨目录由「本地文件读取」的可读目录授权，容器内的音乐目录为 /music。
-        config: {}
   - pluginId: 'musicfs.plugin.decoder.ffmpeg'
     enabled: false
-    instances:
-      - instanceId: '16b003e5-1bab-52bb-be10-0e83ec1c40ea'
-        enabled: false
-        config: {ffmpegPath: '/usr/bin/ffmpeg', ffprobePath: '/usr/bin/ffprobe'}
   - pluginId: 'musicfs.plugin.decoder.ncm'
     enabled: true
-    instances:
-      - instanceId: '96412f52-9ff4-5a82-9eaa-7644a5837cda'
-        enabled: true
-        config: {}
   - pluginId: 'musicfs.scraper.local'
     enabled: true
-    instances:
-      - instanceId: 'd248bf34-1780-59d3-a557-9cf5d889e977'
-        enabled: true
-        config: {}
 hashing: {auto: false, maxConcurrent: 1, bytesPerSecond: 4194304}
 writeBack: {enabled: false, allowOverwrite: false, maxFileBytes: 8589934592, roots: []}

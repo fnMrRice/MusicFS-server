@@ -3,6 +3,7 @@ package config_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,7 +86,7 @@ func TestInstanceImportDefaultsStrictAndCloned(t *testing.T) {
 		t.Fatal("audio plugin accepted import defaults")
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(withDefaults("{importLyrics: false, recursive: false}")), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(withDefaults("{importLyrics: false, recursive: false}")), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)

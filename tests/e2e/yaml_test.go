@@ -35,7 +35,7 @@ func writeYAMLConfiguration(t *testing.T, cfg config.Config) string {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "server.yaml")
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, data, path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return path

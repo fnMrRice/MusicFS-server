@@ -1,9 +1,7 @@
 package config_test
 
 import (
-	"context"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,61 +15,38 @@ import (
 )
 
 func TestResourceLocationGrants(t *testing.T) {
-	doc, overrides := directoryDocument(t, fixtureDirectorySource, "")
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "Albums"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "Albums", "song"), []byte("track"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	const permission = "        permissions: {readDirectories: ['resource://music/Albums']}\n"
-	raw := string(doc.Raw) + permission + fmt.Sprintf("resourceLocations:\n  - {id: music, protocol: file, root: %q}\n", filepath.ToSlash(root))
-	loaded, err := config.ParseDocument([]byte(raw), doc.Path, overrides)
-	if err != nil {
-		t.Fatal(err)
+	const locations = "resourceLocations: [{id: music, protocol: ftp, host: nas.test, root: /music}]\n"
+	doc, _ := directoryDocument(t, fixtureDirectorySource, permission+locations)
+	i := doc.Config.Plugins[0].Instances[0]
+	if b, err := config.BindDirectory(i, "resource://music/Albums/song"); err != nil || b.Location.Protocol != "ftp" {
+		t.Fatalf("valid FTP grant: %v", err)
 	}
-	i := loaded.Config.Plugins[0].Instances[0]
-	dir, err := config.OpenDirectory(context.Background(), i, "resource://music/Albums")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer dir.Close()
-	content, err := fs.ReadFile(dir, "song")
-	if err != nil || string(content) != "track" {
-		t.Fatalf("read %q: %v", content, err)
-	}
-	for _, outside := range []string{root, "resource://music", "resource://music/AlbumsOther", "resource://music/Albums/../Private", "resource://other/Albums"} {
-		if got, err := config.OpenDirectory(context.Background(), i, outside); err == nil {
-			got.Close()
+	for _, outside := range []string{"/music", "resource://music", "resource://music/AlbumsOther", "resource://music/Albums/../Private", "resource://other/Albums"} {
+		if _, err := config.BindDirectory(i, outside); err == nil {
 			t.Fatalf("unexpected grant for %s", outside)
 		}
 	}
-	raw = strings.Replace(raw, "resource://music/Albums", "resource://missing", 1)
-	if _, err := config.ParseDocument([]byte(raw), doc.Path, overrides); err == nil {
-		t.Fatal("accepted an undeclared location grant")
-	}
 }
 
-func TestEmptyGlobalLocationListRoundTrip(t *testing.T) {
+func TestEmptyGlobalLocationListIsRejected(t *testing.T) {
 	doc, overrides := directoryDocument(t, fixtureDirectorySource, "")
-	raw := append(doc.Raw, []byte("resourceLocations: []\n")...)
-	loaded, err := config.ParseDocument(raw, doc.Path, overrides)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(config.AllowedDirectories(loaded.Config.Plugins[0].Instances[0])) != 0 {
-		t.Fatal("empty list inherited default directories")
-	}
-	data, err := yaml.Marshal(loaded.Config)
-	if err != nil || !strings.Contains(string(data), "resourceLocations: []") {
-		t.Fatalf("empty list lost on save: %v", err)
+	if _, err := config.ParseDocument(append(doc.Raw, []byte("resourceLocations: []\n")...), doc.Path, overrides); err == nil {
+		t.Fatal("global location list was accepted")
 	}
 }
 
 func TestLocalMusicSelectsReadableLocalDirectories(t *testing.T) {
-	doc, overrides := directoryDocument(t, "musicfs.plugin.source.localfiles", "")
-	raw := strings.Replace(string(doc.Raw), "        config: {}", "        importDefaults: {importLyrics: false}\n        config: {musicRoots: [{id: albums, name: Albums, path: 'local://music/Albums'}]}", 1)
+	doc, overrides := directoryDocument(t, "musicfs.plugin.source.localfiles", "        importDefaults: {importLyrics: false}\n")
+	sidecar := filepath.Join(doc.Config.DataRoot, "plugin-config", "musicfs.plugin.source.localfiles.yaml")
+	raw, err := os.ReadFile(sidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = []byte(strings.Replace(string(raw), "config: {}", "config: {musicRoots: [{id: albums, name: Albums, path: 'local://music/Albums'}]}", 1))
+	if err = os.WriteFile(sidecar, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "Albums"), 0700); err != nil {
 		t.Fatal(err)
@@ -89,8 +64,10 @@ func TestLocalMusicSelectsReadableLocalDirectories(t *testing.T) {
 			if test.allowed {
 				testkit.SetLocalMusicDirectories(t, doc.Config.DataRoot, map[string]string{"music": dir}, nil)
 			}
-			if err := os.WriteFile(doc.Path, []byte(raw+test.locations), 0600); err != nil {
-				t.Fatal(err)
+			if test.locations != "" {
+				if _, err := config.ParseDocument(append(slices.Clone(doc.Raw), []byte(test.locations)...), doc.Path, overrides); err == nil {
+					t.Fatal("accepted global file grants")
+				}
 			}
 			store, err := config.OpenStore(t.Context(), doc.Path, overrides, nil)
 			if err != nil {

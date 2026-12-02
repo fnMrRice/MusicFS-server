@@ -25,7 +25,9 @@ func discoveredDocument(t *testing.T, extra string, files []string) *config.Docu
 		}
 	}
 	raw := minimalYAML + "pluginBundle: './musicfs-plugins'\n" + extra
-	doc, err := config.ParseDocument([]byte(raw), filepath.Join(dir, "server.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
+	path := filepath.Join(dir, "server.yaml")
+	raw = string(testkit.DeploymentFixture(t, []byte(raw), path))
+	doc, err := config.ParseDocument([]byte(raw), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +68,7 @@ func TestBundledDiscoveryDefaultsAndPendingConfiguration(t *testing.T) {
 	if strings.Contains(string(encoded), `"role":`) {
 		t.Fatal("discovery persisted plugin roles as deployment configuration")
 	}
-	if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, encoded)); err != nil {
+	if err := fixtureSchemas(t).Validate(testkit.DecodeJSON(t, encoded)); err != nil {
 		t.Fatal(err)
 	}
 }

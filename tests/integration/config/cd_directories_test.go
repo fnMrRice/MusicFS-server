@@ -1,7 +1,6 @@
 package config_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +18,7 @@ import (
 func TestCDDirectoryBindingUsesCurrentLocalReaderMapping(t *testing.T) {
 	const target = "resource://archive"
 	other := t.TempDir()
-	doc, _ := directoryDocument(t, cdalbum.PluginID, fmt.Sprintf("resourceLocations: [{id: archive, protocol: file, root: %q}]\n", filepath.ToSlash(other)))
+	doc, _ := directoryDocument(t, cdalbum.PluginID, "resourceLocations: [{id: archive, protocol: ftp, host: nas.test, root: /archive}]\n")
 	c := doc.Config
 	i := c.Plugins[0].Instances[0]
 	if len(config.AllowedDirectories(i)) != 0 {

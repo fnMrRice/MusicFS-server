@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"context"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestExclusionYAMLValidationAndSnapshotIsolation(t *testing.T) {
 		}
 	}
 	file := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(file, []byte(withRules(`['cache']`)), 0600); err != nil {
+	if err := os.WriteFile(file, testkit.DeploymentFixture(t, []byte(withRules(`['cache']`)), file), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), file, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)

@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/lib/musicfs/data /var/lib/musicfs/media /var/cache/musicfs /etc/musicfs /music \
     && chown -R 10001:10001 /var/lib/musicfs /var/cache/musicfs /etc/musicfs
+COPY --chmod=0444 plugins/*.wasm /opt/musicfs/plugins/
 COPY --chmod=0555 bin/ /opt/musicfs/bin/
 COPY --chmod=0444 LICENSE release.json SHA256SUMS /opt/musicfs/
 COPY --chown=10001:10001 licenses/ /opt/musicfs/licenses/

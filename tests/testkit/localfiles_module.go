@@ -43,7 +43,7 @@ func LocalFilesArtifact(t testing.TB) ([]byte, string) {
 // InstallLocalFilesArtifact 把真实模块写入独立的测试部署目录。
 func InstallLocalFilesArtifact(t testing.TB) (string, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "musicfs-plugin-local.wasm")
+	path := filepath.Join(t.TempDir(), "musicfs.plugin.source.localfiles.wasm")
 	image, digest := LocalFilesArtifact(t)
 	if err := os.WriteFile(path, image, 0600); err != nil {
 		t.Fatal(err)

@@ -38,7 +38,7 @@ func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
 `
 	module, digest := testkit.InstallLocalFilesArtifact(t)
 	raw = strings.Replace(raw, "    enabled: true", fmt.Sprintf("    executable: %q\n    sha256: %s\n    enabled: true", filepath.ToSlash(module), digest), 1)
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	repo, err := sqlite.Open(context.Background(), filepath.Join(dir, "state.sqlite"))

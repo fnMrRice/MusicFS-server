@@ -30,6 +30,10 @@ func ServeWithOptions(ctx context.Context, c config.Config, log *slog.Logger, op
 	if options.ShutdownTimeout < 0 {
 		return errors.New("shutdown timeout must be positive")
 	}
+	c.NormalizeRuntime()
+	if err := c.ValidateStartupArtifacts(); err != nil {
+		return err
+	}
 	if err := c.ResolveDatabaseOptions(); err != nil {
 		return err
 	}

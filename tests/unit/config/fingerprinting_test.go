@@ -29,7 +29,7 @@ func TestFingerprintConfigurationDefaultsPathsAndSchema(t *testing.T) {
 	if !filepath.IsAbs(doc.Config.Fingerprinting.FpcalcPath) || filepath.Base(doc.Config.Fingerprinting.FpcalcPath) != "fpcalc" || doc.Config.Fingerprinting.FpcalcSHA256 != strings.Repeat("ab", 32) {
 		t.Fatal("path or checksum normalization failed")
 	}
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for name, tc := range map[string]struct {
 		raw   string
 		valid bool

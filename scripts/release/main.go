@@ -118,7 +118,7 @@ func run() error {
 		if program.name == "musicfs" {
 			guest := b
 			guest.env = targetEnvironment("wasip1", "wasm")
-			path := filepath.Join(b.out, "bin", localWasm)
+			path := filepath.Join(b.out, localWasm)
 			if _, err := guest.command("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", linkFlags, "-o", path, "./plugins/source/localfiles/cmd/musicfs-plugin-local"); err != nil {
 				return err
 			}

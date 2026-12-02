@@ -39,4 +39,4 @@ fileAccess:
 
 单次读写最多 256 KiB，目录每页最多 256 项。禁止绝对路径及 `..` 分段。沙箱在 `host.activate` 和 `host.runtime.get` 得到实例的有效逻辑根。管理接口在 `instances[].runtime` 显示各实例范围，插件层 `runtime` 只汇总各可见实例共有的目标。
 
-CD 抓轨直接使用本插件的可读目录。打开「设置抓轨目录」可选择已授权的目录或其子目录。保存可写目录不会赋予 CD 读取权限。普通本地音乐以 `local://标识` 或其子目录引用这些可读根。远程音乐根通过 `resourceLocations` 配置，引用格式为 `resource://位置ID`。[CD 抓轨目录设置](../library/work-packages.md#配置-cd-抓轨目录)
+CD 抓轨直接使用本插件的可读目录。打开「设置抓轨目录」可选择已授权的目录或其子目录。保存可写目录不会赋予 CD 读取权限。普通本地音乐以 `local://标识` 或其子目录引用这些可读根。远程音乐根通过对应读取插件 YAML 的 `locations` 配置，引用格式为 `resource://位置ID`。[CD 抓轨目录设置](../library/work-packages.md#配置-cd-抓轨目录)

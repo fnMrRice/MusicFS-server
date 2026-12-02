@@ -23,11 +23,14 @@ allowedOrigins: ['http://127.0.0.1:8080']
 plugins:
   - pluginId: musicfs.plugin.decoder.ncm
     enabled: true # Keep the plugin comment.
-    instances:
-      - instanceId: 96412f52-9ff4-5a82-9eaa-7644a5837cda
-        name: '中文 实例'
-        enabled: true # Keep the instance comment.
-        config: {}
+`
+
+const ncmInstances = `
+instances:
+  - instanceId: 96412f52-9ff4-5a82-9eaa-7644a5837cda
+    name: '中文 实例'
+    enabled: true # Keep the instance comment.
+    config: {}
 `
 
 func prepare(t *testing.T) (string, *sqlite.Store) {
@@ -35,6 +38,13 @@ func prepare(t *testing.T) (string, *sqlite.Store) {
 	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-secret-that-must-never-be-persisted")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "配置 file.yaml")
+	pluginDir := filepath.Join(dir, "data", "plugin-config")
+	if err := os.MkdirAll(pluginDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "musicfs.plugin.decoder.ncm.yaml"), []byte(ncmInstances), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(configuration), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +109,12 @@ func TestStorePreservesCommentsAndNeverWritesEffectiveOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"# Keep this header.", "# Keep this comment.", "# Keep the plugin comment.", "# Keep the instance comment.", "中文 实例", "127.0.0.1:8080"} {
+	for _, expected := range []string{"# Keep this header.", "# Keep this comment.", "# Keep the plugin comment.", "127.0.0.1:8080"} {
 		if !strings.Contains(string(raw), expected) {
 			t.Fatalf("unrelated YAML content was lost: %s", expected)
 		}
 	}
-	for _, forbidden := range []string{"test-secret", "9900", "web-artifact", "maxCacheBytes", "dataRoot"} {
+	for _, forbidden := range []string{"test-secret", "9900", "web-artifact", "maxCacheBytes", "dataRoot", "instances", "中文 实例"} {
 		if strings.Contains(string(raw), forbidden) {
 			t.Fatalf("effective configuration leaked to YAML: %s", forbidden)
 		}
@@ -149,8 +159,11 @@ func TestExternalEditsAndFailedReloadKeepLoadedConfiguration(t *testing.T) {
 	if got := s.Snapshot(); got.Revision != before.Revision || !got.Config.Plugins[0].Enabled {
 		t.Fatal("failed reload partially changed configuration")
 	}
-	updated := strings.Replace(configuration, "enabled: true # Keep the instance", "enabled: false # Keep the instance", 1)
-	if err := os.WriteFile(path, []byte(updated), 0600); err != nil {
+	updated := strings.Replace(ncmInstances, "enabled: true # Keep the instance", "enabled: false # Keep the instance", 1)
+	if err := os.WriteFile(path, []byte(configuration), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(path), "data", "plugin-config", "musicfs.plugin.decoder.ncm.yaml"), []byte(updated), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Reload(context.Background()); err != nil {

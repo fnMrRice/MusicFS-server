@@ -3,6 +3,7 @@ package plugincontrol_test
 import (
 	"context"
 	"errors"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -50,7 +51,7 @@ func setupDocument(t *testing.T, raw string, wrap ...func(plugincontrol.Reposito
 	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-only-long-administrator-token")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "server.yaml")
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	repo, err := sqlite.Open(context.Background(), filepath.Join(dir, "state.sqlite"))

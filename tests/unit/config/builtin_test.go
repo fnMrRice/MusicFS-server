@@ -104,7 +104,7 @@ func TestBuiltinReadinessDoesNotRequirePluginExecutables(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(input)
-	if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, body)); err != nil {
+	if err := fixtureSchemas(t).Validate(testkit.DecodeJSON(t, body)); err != nil {
 		t.Fatalf("editor schema rejected builtin configuration: %v", err)
 	}
 }
@@ -194,7 +194,7 @@ func TestStorageExecutionMatchesEffectiveBackend(t *testing.T) {
 				t.Fatal(err)
 			}
 			body, _ := json.Marshal(input)
-			if err := configurationSchema(t).Validate(testkit.DecodeJSON(t, body)); (err == nil) != tc.valid {
+			if err := fixtureSchemas(t).Validate(testkit.DecodeJSON(t, body)); (err == nil) != tc.valid {
 				t.Fatalf("schema validity differs: %v", err)
 			}
 		})

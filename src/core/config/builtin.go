@@ -61,9 +61,9 @@ func (c *Config) NormalizeRuntime() {
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]
 		p.Execution = p.ExecutionMode()
-		if p.PluginID == localFilesPluginID && p.ExecutionMode() == "sandbox" && p.Executable == "" {
-			p.Executable = localFilesWasmPath()
-			if p.SHA256 == "" {
+		if p.ExecutionMode() == "sandbox" && p.Executable == "" {
+			p.Executable = wasmPath(c.PluginBundle, p.PluginID)
+			if p.PluginID == localFilesPluginID && p.SHA256 == "" {
 				p.SHA256 = bundledplugin.LocalFilesWasmSHA256
 			}
 		}

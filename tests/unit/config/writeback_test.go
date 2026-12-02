@@ -24,7 +24,7 @@ func TestWriteBackConfigurationStrictGrantsAndDefaults(t *testing.T) {
 	if doc.Config.WriteBack.Enabled || doc.Config.WriteBack.AllowOverwrite || doc.Config.WriteBack.MaxFileBytes != 8<<30 || len(doc.Config.WriteBack.Roots) != 0 {
 		t.Fatal("writeback defaults grant implicit writes")
 	}
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for name, tc := range map[string]struct {
 		value string
 		valid bool
@@ -91,7 +91,7 @@ func TestWriteBackReferencesEnablementAndClone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "writeback.yaml")
 	roots := map[string]string{"music": t.TempDir()}
 	testkit.SetLocalMusicDirectories(t, filepath.Join(filepath.Dir(path), "data"), roots, roots)
-	if err := os.WriteFile(path, []byte(base+"writeBack: {roots: "+writeBackGrant+"}\n"), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(base+"writeBack: {roots: "+writeBackGrant+"}\n"), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)

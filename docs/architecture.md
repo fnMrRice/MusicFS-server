@@ -20,7 +20,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 目录按功能聚合，扫描、识别、补全和写回由各业务调度。具体插件位于 `plugins/` 下，公共 SDK、HTTP 文件读取与在线平台实现各有独立 Go 模块。[开发说明](development/README.md)
 
-每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `musicfs-plugin-local.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。安装包内两份文件配套交付。FFmpeg、ffprobe 和 fpcalc 继续按任务启动。[执行与授权](plugins/execution.md)
+每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `plugins/musicfs.plugin.source.localfiles.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。安装包内两份文件配套交付。FFmpeg、ffprobe 和 fpcalc 继续按任务启动。[执行与授权](plugins/execution.md)
 
 当前具备目录来源扫描、原流/处理/NCM 播放、识别与人工关联、内容补全与受限写回、在线资料与歌单接口、缓存、备份和生命周期协议。网易云与 Bilibili 的平台音频按需读取，各来源的账号、元数据和播放验收范围见[在线来源](providers/online.md)和 [Bilibili 实现说明](providers/bilibili.md)。目录来源已可读取本地、SMB、NFS、HTTP(S)、FTP 和 WebDAV 位置，实体 NAS 兼容性仍待验收。
 
@@ -63,7 +63,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 普通插件停用只保存期望配置，当前 Worker、任务、播放及新工作准入保持，重启 Server 后生效。启用和实例设置可动态应用；restartRequired、effectiveEnabled、appliedRevision 区分保存意图与实际运行。旧 drain/force 不再触发热停用，见[插件管理](plugins/plugin-management.md)。
 
-本地音乐实例通过「本地文件读取」的 `readRoots` 选择本机音乐根（`local://标识`），通过部署 YAML 的 `resourceLocations` 选择远程音乐根（`resource://位置ID`）。所选目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
+本地音乐实例通过「本地文件读取」的 `readRoots` 选择本机音乐根（`local://标识`），通过各远程读取插件 YAML 的 `locations` 选择远程音乐根（`resource://位置ID`）。所选目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
 
 部署配置 `storage.backend` 选择 SQLite 或 PostgreSQL。两种数据库插件都固定启用，Server 启动时只打开所选实现，并将其文件或连接配置用于主库、插件实例状态和维护操作。数据库插件负责建库和迁移，宿主负责业务事务契约、数据锁和生命周期。只读预加载不建库。[存储插件](plugins/storage-plugins.md)
 

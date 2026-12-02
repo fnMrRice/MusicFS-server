@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,14 +27,11 @@ func TestOfficialExampleEnablesBuiltinPluginsAndPreservesDisable(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := source
-			if tc.setting != "" {
-				input = strings.Replace(input, tc.setting, strings.Replace(tc.setting, "true", "false", 1), 1)
-				if input == source {
-					t.Fatal("official example does not declare the enabled setting")
-				}
-			}
-			// 使用全新安装路径，避免仓库运行数据影响示例的初始状态。
 			path := filepath.Join(t.TempDir(), "configs", "server.yaml")
+			if tc.name != "default" {
+				input += "pluginBundle: ../plugins\nplugins:\n  - pluginId: musicfs.plugin.source.localfiles\n    enabled: " + strconv.FormatBool(tc.pluginEnabled) + "\n    instances: [{instanceId: local, enabled: " + strconv.FormatBool(tc.instanceEnabled) + ", config: {}}]\n"
+				input = string(testkit.DeploymentFixture(t, []byte(input), path))
+			}
 			document, err := config.ParseDocument([]byte(input), path, map[string]string{"ACCESS_TOKEN": "official-example-test-credential-only"})
 			if err != nil {
 				t.Fatal(err)

@@ -2,8 +2,8 @@ package config_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,12 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/state"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library/musicdirs"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
@@ -59,7 +57,7 @@ plugins:
 		module, digest := testkit.InstallLocalFilesArtifact(t)
 		raw = strings.Replace(raw, "    enabled: true", fmt.Sprintf("    executable: %q\n    sha256: %s\n    enabled: true", filepath.ToSlash(module), digest), 1)
 	}
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
@@ -164,14 +162,21 @@ func TestSavedDefaultPermissionsDoNotOverrideRevocationOrEmptySettings(t *testin
 	if _, err := config.InitializeLocalDirectories(context.Background(), doc.Config, func() []string { return []string{music} }); err != nil {
 		t.Fatal(err)
 	}
-	db, err := state.Open(context.Background(), config.PluginDatabasePath(doc.Config), doc.Config.Plugins[0].PluginID, doc.Config.Plugins[0].Instances[0].InstanceID)
+	sidecar := filepath.Join(doc.Config.DataRoot, "plugin-config", fixtureDirectorySource+".yaml")
+	raw, err := os.ReadFile(sidecar)
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, _ := json.Marshal(config.LocalSettings{Name: "Saved empty selection", MusicRoots: []config.MusicRoot{}})
-	_, err = db.CompareAndSet(context.Background(), pluginproto.StateRequest{Key: plugindb.ConfigurationKey, Value: value})
-	db.Close()
+	var fields map[string][]map[string]any
+	if err := yaml.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["instances"][0]["name"] = "Saved empty selection"
+	raw, err = yaml.Marshal(fields)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sidecar, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	restarted, err := config.ReadDocument(doc.Path, overrides)
@@ -182,8 +187,12 @@ func TestSavedDefaultPermissionsDoNotOverrideRevocationOrEmptySettings(t *testin
 	if len(i.Config.MusicRoots) != 0 || !i.PendingConfiguration || i.Name != "Saved empty selection" {
 		t.Fatal("default discovery replaced saved settings")
 	}
-	revoked := append(append([]byte{}, doc.Raw...), []byte("        permissions:\n          readDirectories: []\n")...)
-	if err := os.WriteFile(doc.Path, revoked, 0600); err != nil {
+	fields["instances"][0]["permissions"] = map[string]any{"readDirectories": []string{}}
+	revoked, err := yaml.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sidecar, revoked, 0600); err != nil {
 		t.Fatal(err)
 	}
 	restarted, err = config.ReadDocument(doc.Path, overrides)
@@ -194,8 +203,16 @@ func TestSavedDefaultPermissionsDoNotOverrideRevocationOrEmptySettings(t *testin
 
 func TestSelectedDirectoryDoesNotExtendDefaultPermissions(t *testing.T) {
 	doc, overrides := directoryDocument(t, fixtureDirectorySource, "")
-	raw := strings.Replace(string(doc.Raw), "        config: {}", "        config:\n          musicRoots:\n            - id: chosen\n              name: Selected\n              path: './outside'", 1)
-	parsed, err := config.ParseDocument([]byte(raw), doc.Path, overrides)
+	sidecar := filepath.Join(doc.Config.DataRoot, "plugin-config", fixtureDirectorySource+".yaml")
+	raw, err := os.ReadFile(sidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = []byte(strings.Replace(string(raw), "config: {}", "config: {musicRoots: [{id: chosen, name: Selected, path: './outside'}]}", 1))
+	if err = os.WriteFile(sidecar, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := config.ReadDocument(doc.Path, overrides)
 	if err != nil {
 		t.Fatal(err)
 	}

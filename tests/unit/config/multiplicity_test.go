@@ -11,7 +11,7 @@ import (
 )
 
 func TestSingleInstancePluginsCountDisabledConfigurations(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for _, pluginID := range []string{"musicfs.plugin.source.localfiles", "musicfs.plugin.decoder.ffmpeg", "musicfs.plugin.decoder.ncm"} {
 		t.Run(pluginID, func(t *testing.T) {
 			raw := minimalYAML + fmt.Sprintf(`plugins:

@@ -18,7 +18,7 @@ func watchYAML(value string) string {
 }
 
 func TestWatchConfigurationSchema(t *testing.T) {
-	schema := configurationSchema(t)
+	schema := fixtureSchemas(t)
 	for _, tc := range []struct {
 		value string
 		valid bool
@@ -63,7 +63,7 @@ func TestWatchYAMLStrictDefaultsAndSnapshot(t *testing.T) {
 		t.Fatal("nonlocal watch accepted")
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte(watchYAML("{enabled: true}")), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(watchYAML("{enabled: true}")), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)

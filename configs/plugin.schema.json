@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://musicfs.invalid/configs/plugin.schema.json",
+  "title": "插件配置",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "integer", "minimum": 0 },
+    "preference": { "type": "object" },
+    "configuration": { "type": "object" },
+    "instances": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Instance" }
+    },
+    "locations": {
+      "type": "array",
+      "maxItems": 256,
+      "description": "当前读取插件提供的远端位置。加载时检查协议归属和跨插件 ID 唯一性。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "id", "protocol", "root" ],
+        "properties": {
+          "id": { "$ref": "#/$defs/ID" },
+          "protocol": { "enum": [ "smb", "nfs", "http", "https", "ftp", "webdav" ] },
+          "root": { "$ref": "#/$defs/NonemptyPath" },
+          "host": { "type": "string", "minLength": 1 },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "username": { "type": "string" },
+          "domain": { "type": "string" },
+          "passwordEnv": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "uid": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "gid": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "protocol": { "enum": [ "smb", "nfs", "ftp" ] }
+              }
+            },
+            "then": { "required": [ "host" ] },
+            "else": {
+              "properties": { "host": false, "port": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "enum": [ "file", "nfs" ] }
+              }
+            },
+            "then": {
+              "properties": { "username": false, "domain": false, "passwordEnv": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "nfs" }
+              }
+            },
+            "else": {
+              "properties": { "uid": false, "gid": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "smb" }
+              }
+            },
+            "else": {
+              "properties": { "domain": false }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "http" }
+              }
+            },
+            "then": {
+              "properties": {
+                "root": { "pattern": "^http://" },
+                "username": false,
+                "passwordEnv": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "https" }
+              }
+            },
+            "then": {
+              "properties": {
+                "root": { "pattern": "^https://" }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "webdav" }
+              }
+            },
+            "then": {
+              "properties": {
+                "root": { "pattern": "^https?://" }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "const": "ftp" }
+              }
+            },
+            "then": {
+              "properties": {
+                "root": { "pattern": "^/" }
+              },
+              "dependentRequired": { "passwordEnv": [ "username" ] }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "protocol": { "enum": [ "https", "webdav" ] }
+              }
+            },
+            "then": {
+              "dependentRequired": { "username": [ "passwordEnv" ], "passwordEnv": [ "username" ] }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "Instance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "instanceId", "config" ],
+      "properties": {
+        "instanceId": { "$ref": "#/$defs/InstanceID" },
+        "fileAccess": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "readRoots": { "$ref": "#/$defs/FileRootIDs" },
+            "writeRoots": { "$ref": "#/$defs/FileRootIDs" }
+          }
+        },
+        "permissions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "readDirectories" ],
+          "properties": {
+            "readDirectories": {
+              "type": "array",
+              "maxItems": 256,
+              "items": { "$ref": "#/$defs/NonemptyPath" }
+            }
+          }
+        },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean", "default": false },
+        "config": { "type": "object" },
+        "importDefaults": { "$ref": "#/$defs/ImportOverrides" }
+      }
+    },
+    "ImportOverrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recursive": { "type": "boolean" },
+        "maxDepth": { "type": "integer", "minimum": 0, "maximum": 64, "description": "开启递归时 0 表示不限深度，1—64 表示最多进入的子目录层数；关闭递归时只能为 0。" },
+        "importLyrics": { "type": "boolean" },
+        "skipHidden": { "type": "boolean", "description": "跳过点开头条目和 Windows 隐藏文件、目录。" },
+        "respectNoMedia": { "type": "boolean", "description": "遵循 .nomedia 标记，跳过所在目录及子目录。" },
+        "excludePatterns": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "description": "根相对 / 路径，*、? 和独立段 **；大小写敏感。匹配目录排除整支。运行时另验证UTF-8字节上限、禁止绝对/点路径、反斜线、字符类和否定。"
+        },
+        "importArtwork": { "type": "boolean", "description": "扫描成功后提取内嵌或同名旁置封面并保存媒体数据目录；只补缺失且未锁定的封面。Local Files 默认开启，可按目录或本次扫描关闭。" }
+      },
+      "if": {
+        "properties": {
+          "recursive": { "const": true }
+        },
+        "required": [ "recursive" ]
+      },
+      "then": {
+        "properties": {
+          "maxDepth": { "minimum": 0 }
+        }
+      },
+      "else": {
+        "if": { "required": [ "recursive" ] },
+        "then": {
+          "properties": {
+            "maxDepth": { "const": 0 }
+          }
+        }
+      },
+      "description": "部分覆盖；关闭且未给深度规范为 0；从关闭切换开启且未给深度恢复 0；开启递归时 0 表示不限深度，1—64 表示子目录层数。null 与未知字段拒绝。importLyrics 在成功扫描后按资产版本补齐缺失且未人工锁定的歌词；需启用本地 Scraper。"
+    },
+    "FileRootIDs": {
+      "type": "array",
+      "description": "至多 64 个不同的逻辑根标识，重复值合并。",
+      "items": {
+        "allOf": [
+          { "$ref": "#/$defs/ID" },
+          {
+            "not": { "enum": [ "config", "serverConfig" ] }
+          }
+        ]
+      }
+    },
+    "ID": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "InstanceID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": { "const": "00000000-0000-0000-0000-000000000000" }
+    },
+    "Path": {
+      "type": "string",
+      "not": { "pattern": "\u0000" }
+    },
+    "NonemptyPath": { "$ref": "#/$defs/Path", "minLength": 1 },
+    "MusicRoot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "id", "name", "path" ],
+      "properties": {
+        "id": { "$ref": "#/$defs/ID" },
+        "name": { "type": "string", "minLength": 1 },
+        "path": { "$ref": "#/$defs/NonemptyPath" },
+        "importDefaults": { "$ref": "#/$defs/ImportOverrides" }
+      }
+    },
+    "ResourcePath": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^(local|resource)://[A-Za-z0-9_-]{1,128}(/[^/:\\\\\u0000-\u001f-]+)*$",
+      "not": { "pattern": "/\\.\\.?(/|$)" },
+      "description": "读取器的逻辑根及其中的相对子目录。"
+    },
+    "Watch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "宿主通知提示与周期复核，默认关闭。每实例最多256目录、合并一个待处理提示；最多8个双层启用的监听实例。maxDelayMs须不小于debounceMs，通知失败退化周期复核，paused任务停止自动提交直至重启。",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "debounceMs": { "type": "integer", "minimum": 100, "maximum": 30000, "default": 1000 },
+        "maxDelayMs": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 10000 },
+        "fullRescanSeconds": { "type": "integer", "minimum": 30, "maximum": 86400, "default": 3600 }
+      }
+    },
+    "LocalSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "musicRoots": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/MusicRoot" }
+        },
+        "watch": { "$ref": "#/$defs/Watch" }
+      }
+    },
+    "FFmpegSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ffmpegPath": { "$ref": "#/$defs/Path" },
+        "ffprobePath": { "$ref": "#/$defs/Path" }
+      }
+    },
+    "localfiles": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/Instance" }
+            ],
+            "properties": {
+              "permissions": false,
+              "config": {
+                "allOf": [
+                  { "$ref": "#/$defs/LocalSettings" }
+                ],
+                "properties": {
+                  "musicRoots": {
+                    "items": {
+                      "properties": {
+                        "path": { "$ref": "#/$defs/ResourcePath" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "locations": false
+      }
+    },
+    "cd_album": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "allOf": [
+            {
+              "maxItems": 1,
+              "items": {
+                "allOf": [
+                  { "$ref": "#/$defs/Instance" }
+                ],
+                "properties": {
+                  "permissions": false,
+                  "config": {
+                    "allOf": [
+                      { "$ref": "#/$defs/LocalSettings" }
+                    ],
+                    "properties": {
+                      "musicRoots": {
+                        "items": {
+                          "properties": {
+                            "path": { "$ref": "#/$defs/ResourcePath" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "items": {
+                "properties": {
+                  "fileAccess": {
+                    "properties": {
+                      "readRoots": { "maxItems": 0 },
+                      "writeRoots": { "maxItems": 0 }
+                    }
+                  },
+                  "config": {
+                    "properties": {
+                      "musicRoots": {
+                        "items": {
+                          "properties": {
+                            "path": { "pattern": "^resource://" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "locations": false
+      }
+    },
+    "ffmpeg": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/Instance" }
+            ],
+            "properties": {
+              "config": { "$ref": "#/$defs/FFmpegSettings" },
+              "importDefaults": false
+            }
+          }
+        },
+        "locations": false
+      }
+    },
+    "ncm": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "maxItems": 1,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/Instance" }
+            ],
+            "properties": {
+              "config": { "type": "object", "maxProperties": 0 },
+              "importDefaults": false
+            }
+          }
+        },
+        "locations": false
+      }
+    },
+    "scraper": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/Instance" }
+            ],
+            "properties": {
+              "config": { "type": "object", "additionalProperties": false },
+              "importDefaults": false
+            }
+          },
+          "maxItems": 16
+        },
+        "locations": false
+      }
+    },
+    "online": {
+      "allOf": [
+        { "$ref": "#" }
+      ],
+      "properties": {
+        "instances": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/Instance" }
+            ],
+            "properties": {
+              "config": { "type": "object", "additionalProperties": false },
+              "importDefaults": false
+            }
+          }
+        },
+        "locations": false
+      }
+    }
+  }
+}

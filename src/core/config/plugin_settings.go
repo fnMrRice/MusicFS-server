@@ -2,25 +2,12 @@ package config
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugindb"
 )
-
-// LocalSettings 保存来源选择的扫描设置。
-type LocalSettings struct {
-	Name           string                       `json:"name"`
-	MusicRoots     []MusicRoot                  `json:"musicRoots"`
-	Watch          *WatchConfig                 `json:"watch"`
-	ImportDefaults *pluginproto.ImportOverrides `json:"importDefaults"`
-}
 
 func PluginDatabasePath(c Config) string {
 	if path := c.Storage.Options["statePath"]; (c.Storage.Backend == "" || c.Storage.Backend == "sqlite") && path != "" {
@@ -30,10 +17,6 @@ func PluginDatabasePath(c Config) string {
 		return filepath.Join(c.DataRoot, path)
 	}
 	return filepath.Join(c.DataRoot, filepath.FromSlash(plugindb.PortableStatePath))
-}
-
-func localSettings(i Instance) LocalSettings {
-	return LocalSettings{i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults}
 }
 
 // AllowedDirectories 返回来源可浏览的逻辑根，本机目录的标识由本地读取器提供。
@@ -87,34 +70,7 @@ func validateRootAuthority(i Instance, roots []MusicRoot) error {
 	return nil
 }
 
-func loadPluginSettings(ctx context.Context, doc *Document) error {
-	for pi := range doc.Config.Plugins {
-		p := &doc.Config.Plugins[pi]
-		if !pluginconfig.SupportsDirectories(p.PluginID) {
-			continue
-		}
-		for ii := range p.Instances {
-			i := &p.Instances[ii]
-			v, err := plugindb.ReadBackend(ctx, PluginDatabaseBackend(doc.Config), PluginDatabasePath(doc.Config), p.PluginID, i.InstanceID, plugindb.ConfigurationKey)
-			if err != nil {
-				return err
-			}
-			if v.Revision == 0 {
-				continue
-			}
-			var settings LocalSettings
-			if err := json.Unmarshal(v.Value, &settings); err != nil {
-				return fmt.Errorf("invalid stored plugin configuration")
-			}
-			i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults = settings.Name, settings.MusicRoots, settings.Watch, settings.ImportDefaults
-			*i = doc.Config.PreparedInstance(*p, *i)
-			doc.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%s:%d", doc.Revision, p.PluginID, i.InstanceID, v.Revision))))
-		}
-	}
-	return nil
-}
-
-func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config, LocalSettings, error) {
+func validateLocalSettings(ctx context.Context, c Config, change Change) error {
 	next := cloneConfig(c)
 	for pi := range next.Plugins {
 		p := &next.Plugins[pi]
@@ -128,7 +84,7 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 			}
 			s := change.Settings
 			if s.FFmpegPath != nil || s.FFprobePath != nil {
-				return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Invalid local provider settings")
+				return domain.Fail("INVALID_ARGUMENT", "Invalid local provider settings")
 			}
 			if s.Name != nil {
 				i.Name = *s.Name
@@ -158,25 +114,25 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 							r.Path = old.Path
 						}
 						if i.directoryIdentity(r.Path) != i.directoryIdentity(old.Path) {
-							return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Existing root IDs cannot change directories")
+							return domain.Fail("INVALID_ARGUMENT", "Existing root IDs cannot change directories")
 						}
 					}
 					if !IsResourcePath(r.Path) && !filepath.IsAbs(r.Path) {
-						return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Music directories require absolute server paths")
+						return domain.Fail("INVALID_ARGUMENT", "Music directories require absolute server paths")
 					}
 					if err := validateRootAuthority(*i, []MusicRoot{r}); err != nil {
-						return Config{}, LocalSettings{}, err
+						return err
 					}
 					if input.Path != nil {
 						root, err := OpenDirectory(ctx, *i, r.Path)
 						if err != nil {
-							return Config{}, LocalSettings{}, err
+							return err
 						}
 						root.Close()
 					}
 					identity := i.directoryIdentity(r.Path)
 					if selectedPaths[identity] {
-						return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Music directory is already selected")
+						return domain.Fail("INVALID_ARGUMENT", "Music directory is already selected")
 					}
 					selectedPaths[identity] = true
 					roots = append(roots, r)
@@ -185,14 +141,13 @@ func prepareLocalSettings(ctx context.Context, c Config, change Change) (Config,
 			}
 			*i = next.PreparedInstance(*p, *i)
 			if err := validateRootAuthority(*i, i.Config.MusicRoots); err != nil {
-				return Config{}, LocalSettings{}, err
+				return err
 			}
 			if err := next.Validate(); err != nil {
-				return Config{}, LocalSettings{}, domain.Fail("INVALID_ARGUMENT", "Invalid plugin configuration")
+				return domain.Fail("INVALID_ARGUMENT", "Invalid plugin configuration")
 			}
-			next.BindPluginPermissions()
-			return next, localSettings(*i), nil
+			return nil
 		}
 	}
-	return Config{}, LocalSettings{}, domain.Fail("NOT_FOUND", "Plugin instance not found")
+	return domain.Fail("NOT_FOUND", "Plugin instance not found")
 }

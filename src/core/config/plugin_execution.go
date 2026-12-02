@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -33,18 +34,46 @@ func (p Plugin) InProcess() bool {
 	return ok && d.Execution == "native" && !d.ExternalNative
 }
 
-func localFilesWasmPath() string {
+func wasmPath(dir, id string) string {
+	if dir != "" {
+		return filepath.Join(dir, id+".wasm")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(exe), "musicfs-plugin-local.wasm")
+	base := filepath.Dir(exe)
+	// 安装包的宿主位于 bin，开发构建的宿主位于输出目录根部。
+	if strings.EqualFold(filepath.Base(base), "bin") {
+		base = filepath.Dir(base)
+	}
+	return filepath.Join(base, "plugins", id+".wasm")
 }
 
 // 开发构建可能没有随包制品，实例保留待配置状态，获取制品时仍须核验摘要。
 func (p Plugin) awaitingBundledWasm() bool {
 	return p.PluginID == localFilesPluginID && p.ExecutionMode() == "sandbox" && p.SHA256 == "" &&
-		(p.Executable == "" || p.Executable == localFilesWasmPath()) && bundledplugin.LocalFilesWasmSHA256 == ""
+		bundledplugin.LocalFilesWasmSHA256 == ""
+}
+
+// ValidateStartupArtifacts 在打开数据库和监听端口前核验所有已启用的外部制品。
+func (c Config) ValidateStartupArtifacts() error {
+	for _, p := range c.Plugins {
+		if !p.Enabled || p.InProcess() {
+			continue
+		}
+		info, err := os.Stat(p.Executable)
+		if err != nil {
+			return fmt.Errorf("enabled plugin %s: %w", p.PluginID, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("enabled plugin %s: invalid artifact %s", p.PluginID, p.Executable)
+		}
+		if _, err := p.LoadArtifact(); err != nil {
+			return fmt.Errorf("enabled plugin %s (%s): %w", p.PluginID, p.Executable, err)
+		}
+	}
+	return nil
 }
 
 func (p Plugin) validateExecution() error {

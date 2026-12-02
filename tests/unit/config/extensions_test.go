@@ -41,7 +41,7 @@ func TestExtensionConfigurationAndEditorSchema(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = configurationSchema(t).Validate(testkit.DecodeJSON(t, raw))
+			err = fixtureSchemas(t).Validate(testkit.DecodeJSON(t, raw))
 			// 静态 Schema 接受注册形状；是否存在对应工厂由加载器校验。
 			if (err == nil) != (tc.ok) {
 				t.Fatalf("schema validity differs: %v", err)
@@ -57,7 +57,7 @@ func TestStorageSnapshotRedactionAndCopyIsolation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "server.yaml")
 	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite}\n"
 	writeDatabaseYAML(t, filepath.Dir(path), "sqlite", "  path: PRIVATE-library.sqlite\n")
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := config.OpenStore(context.Background(), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}, nil)
@@ -84,7 +84,7 @@ func TestStartupSettingsPreserveExplicitEmptyCollections(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	raw := minimalYAML + "plugins: []\nstorage: {backend: sqlite}\n" +
 		"audioDSP: {chain: [], plugins: [{name: example, executable: './dsp', sha256: '" + digest + "', args: []}]}\n"
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
@@ -109,7 +109,7 @@ func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "server.yaml")
 			original := minimalYAML + pluginYAML
-			if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+			if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(original), path), 0600); err != nil {
 				t.Fatal(err)
 			}
 			overrides := map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"}
@@ -123,7 +123,7 @@ func TestDeploymentChangesRequireRestartBeforeDatabaseReads(t *testing.T) {
 				if snapshot := store.Snapshot(); !snapshot.DiskChanged || !snapshot.RestartRequired {
 					t.Fatal("database plugin configuration changes must require restart")
 				}
-			} else if err = os.WriteFile(path, []byte(original+change), 0600); err != nil {
+			} else if err = os.WriteFile(path, testkit.DeploymentFixture(t, []byte(original+change), path), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if err = store.Reload(context.Background()); err == nil || !strings.Contains(err.Error(), "restart") {
@@ -150,7 +150,7 @@ func TestPrivateStatePathIsCheckedBeforePluginPreload(t *testing.T) {
         enabled: false
         config: {}
 `
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+	if err := os.WriteFile(path, testkit.DeploymentFixture(t, []byte(raw), path), 0600); err != nil {
 		t.Fatal(err)
 	}
 	writeDatabaseYAML(t, root, "sqlite", "  statePath: ../server.yaml\n")

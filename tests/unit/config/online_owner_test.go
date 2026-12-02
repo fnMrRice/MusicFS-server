@@ -14,7 +14,7 @@ func TestOnlineInstanceOwnerConfiguration(t *testing.T) {
         config: {}
 `
 	raw := strings.Replace(minimalYAML+onlineYAML, "        config: {}", "        ownerUserId: previous-owner\n        config: {}", 1)
-	if _, err := parse(t, raw); err != nil {
-		t.Fatal("old instance owner blocked startup", err)
+	if _, err := parse(t, raw); err == nil {
+		t.Fatal("accepted an obsolete instance owner")
 	}
 }

@@ -15,7 +15,7 @@
 sh scripts/release.sh --os linux --output ./build/releases/linux-amd64 --web-root ../web/dist
 ```
 
-Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicfs`（Windows 为 `musicfs.exe`）和本地音乐模块 `musicfs-plugin-local.wasm`。运行时只启动宿主。
+Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicfs`（Windows 为 `musicfs.exe`），本地音乐模块位于安装目录的 `plugins/musicfs.plugin.source.localfiles.wasm`。运行时只启动宿主。
 
 发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、三个源码模块和实际编译依赖，并在 `components[].execution` 中记录插件的唯一执行模式；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
 
@@ -29,7 +29,7 @@ Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicf
 
 本版官方 FFmpeg 实现为 `0.2.0`，Server 仍精确校验握手；内置代码随 Server 升级，显式外部模式须同步升级对应程序和固定摘要。四类新增算法及其他插件各自维护发行版本，不依赖 Server 版本号代替。
 
-内置插件默认自动发现。将示例复制为 `configs/server.yaml`。使用远程资源时，在顶层 `resourceLocations` 声明其协议和位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 插件管理 → 本地文件读取 → 配置」中添加可读目录，再到「设置 → 音乐源 → 本地音乐」选择导入目录，保存后自动扫描。
+内置插件默认自动发现。将示例复制为 `configs/server.yaml`。使用远程资源时，在远程读取插件 YAML 中的 `locations` 声明其协议和位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 插件管理 → 本地文件读取 → 配置」中添加可读目录，再到「设置 → 音乐源 → 本地音乐」选择导入目录，保存后自动扫描。
 
 ```powershell
 $env:MUSICFS_ACCESS_TOKEN = (& ./bin/musicfs.exe token).Trim()
