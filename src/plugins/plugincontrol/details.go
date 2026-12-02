@@ -23,19 +23,20 @@ func (m *Manager) Details(ctx context.Context) (Snapshot, error) {
 		if item.Plugin == nil {
 			continue
 		}
-		p := plugins[item.PluginID]
-		if identity := deployment.PluginOptionIdentity(item.PluginID); identity != nil {
+		pluginID := item.Plugin.ID
+		p := plugins[pluginID]
+		if identity := deployment.PluginOptionIdentity(pluginID); identity != nil {
 			item.Plugin.Preference = identity.Preference
 			item.Plugin.Configuration = identity.Configuration
 		}
 		var approved [][]string
-		if grants, ok := m.runningPermissions[item.PluginID]; ok {
+		if grants, ok := m.runningPermissions[pluginID]; ok {
 			approved = append(approved, grants.Granted)
 		}
 		rt, _ := pluginservices.Resolve(item.Plugin, nil, p.Network, approved...)
 		item.SettingsAvailable = item.SettingsAvailable || len(item.Plugin.Preference)+len(item.Plugin.Configuration) > 0
-		if deployment.PluginOptionIdentity(item.PluginID) != nil {
-			preference, configuration, err := deployment.PluginValues(ctx, item.PluginID)
+		if deployment.PluginOptionIdentity(pluginID) != nil {
+			preference, configuration, err := deployment.PluginValues(ctx, pluginID)
 			if err == nil {
 				rt.Preference, rt.Configuration = preference, configuration
 			} else if item.Storage != nil && ctx.Err() == nil {
@@ -57,8 +58,8 @@ func (m *Manager) Details(ctx context.Context) (Snapshot, error) {
 			if !ok {
 				continue
 			}
-			instance = deployment.BindDirectoryInstance(item.PluginID, instance)
-			scopes := deployment.Files(item.PluginID, instance).Scopes(ctx)
+			instance = deployment.BindDirectoryInstance(pluginID, instance)
+			scopes := deployment.Files(pluginID, instance).Scopes(ctx)
 			for _, root := range instance.Config.MusicRoots {
 				if _, err := config.BindDirectory(instance, root.Path); err == nil {
 					for _, name := range []string{"resource.file.read", "resource.directory.list"} {
@@ -73,7 +74,7 @@ func (m *Manager) Details(ctx context.Context) (Snapshot, error) {
 		if len(individual) > 0 {
 			rt = commonScopes(individual)
 		} else {
-			rt = pluginservices.WithScopes(rt, deployment.Files(item.PluginID, config.Instance{}).Scopes(ctx))
+			rt = pluginservices.WithScopes(rt, deployment.Files(pluginID, config.Instance{}).Scopes(ctx))
 		}
 		item.Runtime = &rt
 	}

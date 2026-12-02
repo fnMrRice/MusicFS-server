@@ -94,7 +94,7 @@ func TestScanFailureWorkerProcess(t *testing.T) {
 		os.Exit(4)
 	}
 	ready := pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{
-		PluginID: testkit.NativeFixtureID, Plugin: testkit.NativeFixtureIdentity(), PluginVersion: "0.1.0-retry-test", ProtocolVersion: pluginproto.ProtocolVersion,
+		Plugin: testkit.NativeFixtureIdentity(), PluginVersion: "0.1.0-retry-test", ProtocolVersion: pluginproto.ProtocolVersion,
 		SourceType: "local", Roles: []string{"provider"}, Capabilities: []string{"library.scan"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems, Configuration: pluginconfig.LocalFiles(),
 	}}
 	body, err := json.Marshal(ready)

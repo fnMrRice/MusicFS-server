@@ -73,7 +73,7 @@ func TestOnlineHTTPRelaysWorkerOwnedPluginIdentity(t *testing.T) {
 			}
 			found = true
 			plugin := item.Plugin
-			if plugin == nil || plugin.ID != "musicfs.plugin.source.identity-fixture" || plugin.Name != "Fixture Music" || plugin.LocalizedNames["zh-Hans"] != "测试音乐" || plugin.LocalizedNames["fr"] != "Musique de test" || len(plugin.Features) != 1 || plugin.Features[0] != "music-source" || item.Name != plugin.Name {
+			if plugin == nil || plugin.ID != "musicfs.plugin.source.identity-fixture" || plugin.Name != "Fixture Music" || plugin.LocalizedNames["zh-Hans"] != "测试音乐" || plugin.LocalizedNames["fr"] != "Musique de test" || len(plugin.Types) != 1 || plugin.Types[0] != "music-source" || item.Name != plugin.Name {
 				t.Fatal("worker metadata was not preserved", item)
 			}
 		}

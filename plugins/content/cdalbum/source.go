@@ -9,11 +9,11 @@ import (
 func Identity() *pluginproto.PluginIdentity {
 	p := &pluginproto.PluginIdentity{ID: PluginID, Name: "CD Rips", Execution: "native",
 		Desc:           "Import CD albums and tracks from authorized disc rip directories.",
-		Types:          []string{"provider", "directory-source", "content-type"},
+		Types:          []string{pluginproto.TypeMusicSource, pluginproto.TypeContent},
 		LocalizedNames: map[string]string{"zh": "CD 抓轨", "zh-Hans": "CD 抓轨", "zh-Hant": "CD 擷取", "ja": "CD リッピング"},
-		Features:       []string{"content-type", "music-source", "directory-source"},
+		Features:       []string{"directory-source"},
 	}
-	p.IdentityOptions = pluginproto.DefaultIdentityOptions(p.ID, p.Types)
+	p.IdentityOptions = pluginproto.DirectorySourceIdentityOptions()
 	return p
 }
 

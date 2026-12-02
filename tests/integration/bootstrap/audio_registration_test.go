@@ -29,7 +29,7 @@ func (p *registeredProcessor) SetGate(g *plugincontrol.Gate) { p.gate = g }
 
 func TestRegisteredAudioFactoryOwnsRuntimeAndGate(t *testing.T) {
 	const id = "test.bootstrap.audio"
-	identity := &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio processor.", Types: []string{"audio"}, ID: id, Name: "Independent audio", LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}
+	identity := &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio processor.", Types: []string{"audio-codec"}, ID: id, Name: "Independent audio", LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}
 	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Role: "audio", Version: "3.2.1", Identity: identity, AudioProcessing: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestRegisteredAudioFactoryOwnsRuntimeAndGate(t *testing.T) {
 		t.Fatal("factory runtime was not assigned its active gate")
 	}
 	for _, plugin := range snapshot.Items {
-		if plugin.PluginID == id {
+		if plugin.Plugin.ID == id {
 			if plugin.Version != "3.2.1" || len(plugin.Instances) != 1 || plugin.Instances[0].RuntimeState != "ready" {
 				t.Fatalf("registered processor is not ready: %+v", plugin)
 			}

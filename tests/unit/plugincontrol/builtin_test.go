@@ -2,9 +2,11 @@ package plugincontrol_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -19,7 +21,11 @@ func TestContentPluginsReportTheirInstalledVersions(t *testing.T) {
 	defer m.Close()
 	for _, d := range builtinplugins.ContentTypes() {
 		p := managedItem(t, m, d.PluginID)
-		if p.Plugin.Name != d.Name || p.Version != d.PluginVersion || p.Builtin == nil || p.StateMutable {
+		name, types := d.Name, []string{"content-type"}
+		if d.PluginID == cdalbum.PluginID {
+			name, types = cdalbum.Identity().Name, []string{"music-source", "content-type"}
+		}
+		if p.Plugin.Name != name || !slices.Equal(p.Plugin.Types, types) || p.Version != d.PluginVersion || p.Builtin == nil || p.StateMutable {
 			t.Fatalf("incorrect managed content plugin: %+v", p)
 		}
 	}
@@ -39,7 +45,7 @@ func TestBuiltinAlgorithmInventoryDescribesConfigurationWithoutRuntimeClaims(t *
 		"musicfs.plugin.transform.thumbnail":  true,
 	} {
 		p := managedItem(t, m, id)
-		if p.Builtin == nil || p.Builtin.Configured != enabled || p.ConfiguredEnabled != enabled || p.Execution != "native" || p.StateMutable || p.Required || len(p.Instances) != 0 || len(p.Builtin.Capabilities) != 1 {
+		if p.Builtin == nil || p.Builtin.Configured != enabled || p.ConfiguredEnabled != enabled || p.Plugin.Execution != "native" || p.StateMutable || p.Required || len(p.Instances) != 0 || len(p.Builtin.Capabilities) != 1 {
 			t.Fatalf("invalid builtin declaration: %+v", p)
 		}
 		if err := p.Plugin.Validate(id); err != nil {
@@ -49,7 +55,7 @@ func TestBuiltinAlgorithmInventoryDescribesConfigurationWithoutRuntimeClaims(t *
 			"musicfs.plugin.tags.flac":           "tags.flac.rewrite",
 			"musicfs.plugin.transform.thumbnail": "artwork.thumbnail256",
 		}[id]; capability != "" {
-			if len(p.Plugin.Features) != 1 || p.Plugin.Features[0] != "metadata" || p.Builtin.Capabilities[0] != capability {
+			if len(p.Plugin.Types) != 1 || p.Plugin.Types[0] != "metadata" || p.Builtin.Capabilities[0] != capability {
 				t.Fatalf("metadata inventory lost its classification or specific capability: %+v", p)
 			}
 		}
@@ -57,7 +63,7 @@ func TestBuiltinAlgorithmInventoryDescribesConfigurationWithoutRuntimeClaims(t *
 			"musicfs.plugin.analysis.chromaprint": "fingerprint.chromaprint",
 			"musicfs.plugin.matching.standard":    "matching.candidates",
 		}[id]; capability != "" {
-			if len(p.Plugin.Features) != 1 || p.Plugin.Features[0] != "audio-analysis" || p.Builtin.Capabilities[0] != capability {
+			if len(p.Plugin.Types) != 1 || p.Plugin.Types[0] != "audio-analysis" || p.Builtin.Capabilities[0] != capability {
 				t.Fatalf("audio analysis inventory lost its classification or specific capability: %+v", p)
 			}
 		}

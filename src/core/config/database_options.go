@@ -35,7 +35,7 @@ func (c Config) DatabaseOptions(backend string) (map[string]string, error) {
 	if id == nil {
 		return nil, errors.New("storage backend is not registered")
 	}
-	files := NewPluginOptionFiles(c.DataRoot)
+	files := NewPluginOptionFiles(c)
 	info, err := os.Lstat(files.dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
 		return nil, errors.New("invalid database plugin settings directory")
@@ -102,7 +102,7 @@ func (c *Config) ResolveDatabaseOptions() error {
 	c.Storage.Options = values
 	if err := c.Storage.Validate(); err != nil {
 		id := databaseIdentity(c.Storage.Backend)
-		return fmt.Errorf("invalid database plugin settings in %s: %w", NewPluginOptionFiles(c.DataRoot).path(id.ID), err)
+		return fmt.Errorf("invalid database plugin settings in %s: %w", NewPluginOptionFiles(*c).path(id.ID), err)
 	}
 	c.captureIdleDatabaseFiles()
 	return nil

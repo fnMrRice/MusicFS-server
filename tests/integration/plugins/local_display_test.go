@@ -33,8 +33,8 @@ func TestLocalDisplayHelperProcess(t *testing.T) {
 		identity = nil
 	case "wrong-id":
 		identity.ID = "musicfs.plugin.source.netease"
-	case "missing-feature":
-		identity.Features = []string{}
+	case "missing-type":
+		identity.Types = []string{}
 	case "invalid-name":
 		identity.Name = "Invalid\nName"
 	}
@@ -43,7 +43,7 @@ func TestLocalDisplayHelperProcess(t *testing.T) {
 		if method != "host.hello" || json.Unmarshal(raw, &hello) != nil {
 			return nil, pluginproto.Failure("UNSUPPORTED", "Unsupported fixture method")
 		}
-		manifest := pluginproto.Manifest{PluginID: testkit.NativeFixtureID, Plugin: identity, PluginVersion: "0.3.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "local", Roles: []string{"provider"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}
+		manifest := pluginproto.Manifest{Plugin: identity, PluginVersion: "0.3.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "local", Roles: []string{"provider"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}
 		return pluginproto.Ready{Manifest: manifest, InstanceID: hello.InstanceID, Nonce: hello.Nonce}, nil
 	})
 	<-peer.Done()
@@ -81,7 +81,7 @@ func TestLocalMusicIdentityFlowsFromWorkerAndSurvivesStop(t *testing.T) {
 	read := func(want, availability string) library.Provider {
 		t.Helper()
 		providers := service.Providers(ctx, "owner")
-		if len(providers) != 1 || providers[0].Plugin == nil || providers[0].Plugin.ID != testkit.NativeFixtureID || providers[0].Plugin.Name != want || providers[0].Availability != availability || providers[0].Plugin.LocalizedNames["fr"] != "Musique locale" || len(providers[0].Plugin.Features) != 1 || providers[0].Plugin.Features[0] != "music-source" {
+		if len(providers) != 1 || providers[0].Plugin == nil || providers[0].Plugin.ID != testkit.NativeFixtureID || providers[0].Plugin.Name != want || providers[0].Availability != availability || providers[0].Plugin.LocalizedNames["fr"] != "Musique locale" || len(providers[0].Plugin.Types) != 1 || providers[0].Plugin.Types[0] != "music-source" {
 			t.Fatalf("plugin identity was not retained: %+v", providers)
 		}
 		return providers[0]
@@ -91,7 +91,7 @@ func TestLocalMusicIdentityFlowsFromWorkerAndSurvivesStop(t *testing.T) {
 	w.PluginIdentity().LocalizedNames["fr"] = "Worker copy mutation"
 	provider := read("Test provider", "available")
 	provider.Plugin.Name = "API copy mutation"
-	provider.Plugin.Features[0] = "other"
+	provider.Plugin.Types[0] = "other"
 	current, _ := service.Runtime("local")
 	current.Plugin.LocalizedNames["fr"] = "Runtime copy mutation"
 	service.Runtimes()[0].Plugin.Name = "Runtime list mutation"
@@ -122,7 +122,7 @@ func TestLocalMusicIdentityFlowsFromWorkerAndSurvivesStop(t *testing.T) {
 }
 
 func TestLocalWorkerRequiresValidMusicSourceDeclaration(t *testing.T) {
-	for _, mode := range []string{"missing", "wrong-id", "missing-feature", "invalid-name"} {
+	for _, mode := range []string{"missing", "wrong-id", "missing-type", "invalid-name"} {
 		t.Run(mode, func(t *testing.T) {
 			if worker, err := pluginhost.Start(context.Background(), localDisplayConfig(t, mode)); err == nil {
 				_ = worker.Close()

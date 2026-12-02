@@ -49,7 +49,7 @@ type OnlineResult[T any] struct {
 
 type OnlineDescriptor struct {
 	DownloadQualities *QualityOptions         `json:"downloadQualities,omitempty"`
-	Plugin            *OnlinePlugin           `json:"plugin,omitempty"`
+	Plugin            *PluginIdentity         `json:"plugin,omitempty"`
 	Platform          string                  `json:"platform"`
 	SourceType        string                  `json:"sourceType"`
 	Authentication    string                  `json:"authentication"`
@@ -84,8 +84,8 @@ func (d OnlineDescriptor) Validate(platform string) error {
 	if err := d.Plugin.Validate(OnlinePluginID(platform)); err != nil {
 		return err
 	}
-	if !slices.Contains(d.Plugin.Features, "music-source") {
-		return Failure("PROTOCOL_MISMATCH", "Online plugin must declare the music-source feature")
+	if !slices.Contains(d.Plugin.Types, TypeMusicSource) {
+		return Failure("PROTOCOL_MISMATCH", "Online plugin must declare the music-source type")
 	}
 	if err := validateOnlineCapabilities(d.Capabilities); err != nil {
 		return err
@@ -114,7 +114,7 @@ func OnlineCapabilities(descriptor OnlineDescriptor) []string {
 }
 
 func ValidateOnlineManifest(m Manifest, platform string) error {
-	if m.Validate("provider") != nil || m.SourceType != SourceNetwork || OnlinePluginID(platform) == "" || !m.SupportsMultipleInstances || m.PluginID != OnlinePluginID(platform) || !ValidPluginVersion(m.PluginVersion) || !reflect.DeepEqual(m.Roles, []string{"provider"}) || !onlineCapabilitySubset(m.Capabilities, online.CapabilityNames()) || m.Configuration != nil || m.MaxPageItems != online.MaxPageItems || m.MaxMessageBytes != MaxMessageBytes {
+	if m.Validate(OnlinePluginID(platform), "provider") != nil || m.SourceType != SourceNetwork || !m.SupportsMultipleInstances || !reflect.DeepEqual(m.Roles, []string{"provider"}) || !onlineCapabilitySubset(m.Capabilities, online.CapabilityNames()) || m.Configuration != nil || m.MaxPageItems != online.MaxPageItems || m.MaxMessageBytes != MaxMessageBytes {
 		return Failure("PROTOCOL_MISMATCH", "Online manifest does not match the expected platform")
 	}
 	return nil

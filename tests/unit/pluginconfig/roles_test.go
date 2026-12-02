@@ -22,7 +22,7 @@ func TestOfficialManifestInstancePolicy(t *testing.T) {
 		t.Run(pluginID, func(t *testing.T) {
 			role := pluginconfig.Role(pluginID)
 			manifest := pluginproto.Manifest{
-				PluginID: pluginID, Plugin: pluginconfig.Identity(pluginID),
+				Plugin:                    pluginconfig.Identity(pluginID),
 				SupportsMultipleInstances: multiple, PluginVersion: "1.0.0", ProtocolVersion: pluginproto.ProtocolVersion,
 				Roles: []string{role}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems,
 			}
@@ -32,17 +32,17 @@ func TestOfficialManifestInstancePolicy(t *testing.T) {
 					manifest.SourceType = pluginproto.SourceLocal
 				}
 			}
-			if role == "audio" && (len(manifest.Plugin.Features) != 1 || manifest.Plugin.Features[0] != "audio-codec") {
+			if role == "audio" && (len(manifest.Plugin.Types) != 1 || manifest.Plugin.Types[0] != "audio-codec") {
 				t.Fatal("official audio plugin is not classified as an audio codec", manifest.Plugin)
 			}
-			if pluginID == "musicfs.scraper.local" && (role != "scraper" || len(manifest.Plugin.Features) != 2 || !slices.Contains(manifest.Plugin.Features, "metadata") || !slices.Contains(manifest.Plugin.Features, "scraper")) {
-				t.Fatal("local scraper must declare its metadata and scraper features", manifest.Plugin)
+			if pluginID == "musicfs.scraper.local" && (role != "scraper" || !slices.Equal(manifest.Plugin.Types, []string{"scraper"})) {
+				t.Fatal("local scraper must declare its scraper type", manifest.Plugin)
 			}
-			if err := pluginconfig.ValidateManifest(manifest, role); err != nil {
+			if err := pluginconfig.ValidateManifest(manifest, pluginID, role); err != nil {
 				t.Fatal(err)
 			}
 			manifest.SupportsMultipleInstances = !multiple
-			if pluginconfig.ValidateManifest(manifest, role) == nil {
+			if pluginconfig.ValidateManifest(manifest, pluginID, role) == nil {
 				t.Fatal("host accepted contradictory instance support")
 			}
 			manifest.Plugin.Name = "Caller mutation"

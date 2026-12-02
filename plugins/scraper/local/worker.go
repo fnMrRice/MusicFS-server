@@ -62,7 +62,7 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 		}
 		w.hello = hello
 		w.client = localClient(u.Host)
-		return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{PluginID: PluginID, Plugin: pluginconfig.Identity(PluginID), PluginVersion: bundledplugin.LocalScraperVersion, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances("musicfs.scraper.local"), Roles: []string{pluginconfig.Role("musicfs.scraper.local")}, Capabilities: []string{"scrape.search", "scrape.fetch", "lyrics", "artwork"}, Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: enrichment.MaxCandidates}}, nil
+		return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{Plugin: pluginconfig.Identity(PluginID), PluginVersion: bundledplugin.LocalScraperVersion, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances("musicfs.scraper.local"), Roles: []string{pluginconfig.Role("musicfs.scraper.local")}, Capabilities: []string{"scrape.search", "scrape.fetch", "lyrics", "artwork"}, Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: enrichment.MaxCandidates}}, nil
 	}
 	if w.hello.Nonce == "" {
 		return nil, fmt.Errorf("PROTOCOL_MISMATCH: scraper handshake required")

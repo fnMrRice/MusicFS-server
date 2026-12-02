@@ -35,7 +35,7 @@ func TestInvalidIdleDatabaseConfigurationIsIsolated(t *testing.T) {
 			t.Fatalf("plugin inventory status = %d", status)
 		}
 		for _, item := range snapshot.Items {
-			if item.PluginID == pluginID {
+			if item.Plugin.ID == pluginID {
 				return item
 			}
 		}
@@ -92,12 +92,12 @@ func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, p := range snapshot.Items {
-		if seen[p.PluginID] {
-			t.Fatal("duplicate plugin in management snapshot", p.PluginID)
+		if seen[p.Plugin.ID] {
+			t.Fatal("duplicate plugin in management snapshot", p.Plugin.ID)
 		}
-		seen[p.PluginID] = true
-		if p.PluginID == "musicfs.plugin.content.cd_album" && (p.Plugin == nil || !slices.Contains(p.Plugin.Features, "content-type") ||
-			!slices.Contains(p.Plugin.Features, "music-source") || len(p.Instances) != 1 || p.Instances[0].Role != "provider" || !p.StateMutable) {
+		seen[p.Plugin.ID] = true
+		if p.Plugin.ID == "musicfs.plugin.content.cd_album" && (p.Plugin == nil || !slices.Contains(p.Plugin.Types, "content-type") ||
+			!slices.Contains(p.Plugin.Types, "music-source") || len(p.Instances) != 1 || p.Instances[0].Role != "provider" || !p.StateMutable) {
 			t.Fatal("CD plugin must own both the content type and the configurable source", p)
 		}
 		if p.Storage != nil {
@@ -105,17 +105,17 @@ func TestServerStartsSourcesUsingDeclaredImplementations(t *testing.T) {
 			if p.Storage.Backend == "sqlite" {
 				want = "ready"
 			}
-			if p.Storage.Mode != "builtin" || p.Storage.Selected != (p.Storage.Backend == "sqlite") || p.Storage.RuntimeState != want {
+			if p.Storage.Selected != (p.Storage.Backend == "sqlite") || p.Storage.RuntimeState != want {
 				t.Fatal("incorrect storage selection or health", p.Storage)
 			}
 			continue
 		}
-		if p.Execution != "native" && !(p.PluginID == "musicfs.plugin.source.localfiles" && p.Execution == "sandbox") {
-			t.Fatal("unexpected plugin execution declaration", p.PluginID)
+		if p.Plugin.Execution != "native" && !(p.Plugin.ID == "musicfs.plugin.source.localfiles" && p.Plugin.Execution == "sandbox") {
+			t.Fatal("unexpected plugin execution declaration", p.Plugin.ID)
 		}
 		for _, i := range p.Instances {
 			if i.RuntimeState != "ready" {
-				t.Fatal("declared plugin implementation did not become ready", p.PluginID, i.RuntimeState, i.Reason)
+				t.Fatal("declared plugin implementation did not become ready", p.Plugin.ID, i.RuntimeState, i.Reason)
 			}
 		}
 	}

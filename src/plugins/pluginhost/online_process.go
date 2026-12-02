@@ -218,7 +218,7 @@ func StartOnline(parent context.Context, config OnlineConfig) (worker *OnlineWor
 		return nil, onlineError(startup, err)
 	}
 	var ready pluginproto.Ready
-	if pluginproto.DecodeOnline(raw, &ready) != nil || ready.Nonce != nonce || ready.InstanceID != config.InstanceID || pluginconfig.ValidateManifest(ready.Manifest, "provider") != nil || pluginproto.ValidateOnlineManifest(ready.Manifest, config.Platform) != nil || !slices.Contains(ready.Manifest.Systems, runtime.GOOS) || !slices.Contains(ready.Manifest.Architectures, runtime.GOARCH) {
+	if pluginproto.DecodeOnline(raw, &ready) != nil || ready.Nonce != nonce || ready.InstanceID != config.InstanceID || pluginconfig.ValidateManifest(ready.Manifest, pluginproto.OnlinePluginID(config.Platform), "provider") != nil || pluginproto.ValidateOnlineManifest(ready.Manifest, config.Platform) != nil || !slices.Contains(ready.Manifest.Systems, runtime.GOOS) || !slices.Contains(ready.Manifest.Architectures, runtime.GOARCH) {
 		return nil, domain.Fail("PROTOCOL_MISMATCH", "Online worker handshake mismatch")
 	}
 	if err = pluginservices.Activate(startup, w.peer, ready.Manifest.Plugin, config.HostServices); err != nil {

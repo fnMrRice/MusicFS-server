@@ -48,7 +48,7 @@ func ncmTestPeer(t *testing.T, executable, nonce string) (*pluginproto.Peer, con
 		t.Fatal(err)
 	}
 	testkit.ValidatePlugin(t, "Ready", ready)
-	if ready.Manifest.PluginID != "musicfs.plugin.decoder.ncm" || ready.Nonce != nonce {
+	if ready.Manifest.Plugin == nil || ready.Manifest.Plugin.ID != "musicfs.plugin.decoder.ncm" || ready.Nonce != nonce {
 		t.Fatal("invalid NCM worker identity")
 	}
 	return peer, ctx

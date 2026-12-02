@@ -16,8 +16,8 @@ func init() {
 	for _, p := range online.Catalog(http.DefaultClient, online.EnvironmentCredentials()) {
 		d := p.Descriptor()
 		provider, configurable := p.(scraper.SettingsProvider)
-		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, Execution: "native", Desc: "Retrieve metadata from " + d.Name + ".", Types: []string{"scraper"}, LocalizedNames: map[string]string{}, Features: []string{"metadata", d.Type}}
-		identity.IdentityOptions = pluginproto.DefaultIdentityOptions(identity.ID, identity.Types)
+		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, Execution: "native", Desc: "Retrieve metadata from " + d.Name + ".", Types: []string{pluginproto.TypeScraper}, LocalizedNames: map[string]string{}}
+		identity.IdentityOptions = pluginproto.DefaultIdentityOptions()
 		if configurable {
 			for _, f := range provider.SettingsSchema().Fields {
 				identity.Preference = append(identity.Preference, settings.Declaration(f))

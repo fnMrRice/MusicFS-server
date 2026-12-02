@@ -32,7 +32,7 @@ func badWorker(mode string) {
 			if err := pluginproto.DecodeOnline(raw, &hello); err != nil {
 				return nil, err
 			}
-			return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{PluginID: pluginproto.OnlinePluginID(testkit.ResultFixturePlatform), Plugin: testkit.OnlineFixtureDescriptor(testkit.ResultFixturePlatform).Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: "1.0", SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.ResultFixturePlatform)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}}, nil
+			return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{Plugin: testkit.OnlineFixtureDescriptor(testkit.ResultFixturePlatform).Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: "1.0", SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.ResultFixturePlatform)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}}, nil
 		}
 		if method == "provider.online.describe" {
 			var r pluginproto.OnlineScope

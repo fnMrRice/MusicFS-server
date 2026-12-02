@@ -19,7 +19,7 @@ func main() {
 			if err := json.Unmarshal(raw, &h); err != nil {
 				return nil, err
 			}
-			m := pluginproto.Manifest{PluginID: fileprobe.ID, Plugin: fileprobe.Identity(), PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "local", Roles: []string{"provider"}, Systems: []string{"wasip1"}, Architectures: []string{"wasm"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}
+			m := pluginproto.Manifest{Plugin: fileprobe.Identity(), PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "local", Roles: []string{"provider"}, Systems: []string{"wasip1"}, Architectures: []string{"wasm"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}
 			return pluginproto.Ready{Manifest: m, Nonce: h.Nonce, InstanceID: h.InstanceID}, nil
 		case "provider.resolve":
 			var q pluginproto.ResolveRequest

@@ -46,8 +46,8 @@ func bindPluginOptions(files *config.PluginOptionFiles, items []plugincontrol.Pl
 	idleDatabases := map[string]bool{}
 	for _, item := range items {
 		if item.Plugin != nil {
-			identities[item.PluginID] = item.Plugin.Clone()
-			idleDatabases[item.PluginID] = item.Storage != nil && !item.Storage.Selected
+			identities[item.Plugin.ID] = item.Plugin.Clone()
+			idleDatabases[item.Plugin.ID] = item.Storage != nil && !item.Storage.Selected
 		}
 	}
 	register := func(id *pluginproto.PluginIdentity) error {
@@ -72,8 +72,11 @@ func bindPluginOptions(files *config.PluginOptionFiles, items []plugincontrol.Pl
 		bound[p.ID] = true
 	}
 	for _, item := range items {
-		pluginID := item.PluginID
-		if item.Plugin == nil || bound[pluginID] {
+		if item.Plugin == nil {
+			continue
+		}
+		pluginID := item.Plugin.ID
+		if bound[pluginID] {
 			continue
 		}
 		id := identities[pluginID]

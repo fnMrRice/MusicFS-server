@@ -9,13 +9,13 @@ import (
 
 func compatibleOnlinePlugin() (pluginproto.Manifest, pluginproto.OnlineDescriptor) {
 	descriptor := pluginproto.OnlinePolicy(online.Netease)
-	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"provider"},
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"music-source"},
 		ID: pluginproto.OnlinePluginID(online.Netease), Name: "Metadata provider",
-		LocalizedNames: map[string]string{}, Features: []string{"music-source"},
+		LocalizedNames: map[string]string{},
 	}
 	descriptor.Capabilities = []online.Capability{{Name: "metadata.track", Supported: true, Reason: "Metadata only"}}
 	manifest := pluginproto.Manifest{
-		PluginID: descriptor.Plugin.ID, Plugin: descriptor.Plugin.Clone(),
+		Plugin:                    descriptor.Plugin.Clone(),
 		SupportsMultipleInstances: true, PluginVersion: "2.3.4-beta.2+build.19",
 		ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "network", Roles: []string{"provider"},
 		Capabilities: []string{"metadata.track"}, MaxPageItems: online.MaxPageItems,

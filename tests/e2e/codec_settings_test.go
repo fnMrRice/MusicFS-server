@@ -138,11 +138,11 @@ func assertCodecManagement(t *testing.T, c *client, waitIdle bool) {
 		}
 		seen, active := 0, 0
 		for _, item := range snapshot.Items {
-			if item.PluginID != codecsettings.FFmpegID && item.PluginID != codecsettings.NCMID {
+			if item.Plugin.ID != codecsettings.FFmpegID && item.Plugin.ID != codecsettings.NCMID {
 				continue
 			}
 			seen++
-			if !item.SettingsAvailable || item.Plugin == nil || len(item.Plugin.Features) != 1 || item.Plugin.Features[0] != "audio-codec" {
+			if !item.SettingsAvailable || item.Plugin == nil || len(item.Plugin.Types) != 1 || item.Plugin.Types[0] != "audio-codec" {
 				t.Fatal("codec settings or classification missing", item)
 			}
 			for _, instance := range item.Instances {

@@ -43,7 +43,7 @@ func TestWorkerHelperProcess(t *testing.T) {
 	}
 	var hello pluginproto.Hello
 	json.Unmarshal(request.Params, &hello)
-	ready := pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{PluginID: testkit.NativeFixtureID, PluginVersion: "0.1.0", ProtocolVersion: "9.0", Roles: []string{"provider"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}}
+	ready := pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{PluginVersion: "0.1.0", ProtocolVersion: "9.0", Roles: []string{"provider"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}}
 	result, _ := json.Marshal(ready)
 	framer.Write(pluginproto.Envelope{ID: request.ID, Result: result})
 	time.Sleep(time.Minute)

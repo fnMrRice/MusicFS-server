@@ -31,12 +31,12 @@ func main() {
 			if err := json.Unmarshal(raw, &hello); err != nil {
 				return nil, err
 			}
-			manifest := pluginproto.Manifest{PluginID: pluginproto.OnlinePluginID(testkit.HostFixturePlatform), Plugin: descriptor.Plugin,
+			manifest := pluginproto.Manifest{Plugin: descriptor.Plugin,
 				SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion,
 				SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.HostFixturePlatform)),
 				Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
 			if mode != "online" {
-				manifest.PluginID, manifest.Plugin = testkit.NativeFixtureID, testkit.NativeFixtureIdentity()
+				manifest.Plugin = testkit.NativeFixtureIdentity()
 				manifest.SourceType = pluginproto.SourceLocal
 				manifest.SupportsMultipleInstances, manifest.Capabilities = false, nil
 				manifest.MaxPageItems = pluginproto.MaxPageItems

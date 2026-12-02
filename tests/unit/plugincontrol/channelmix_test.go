@@ -14,9 +14,9 @@ func TestServerInventoryOmitsPlaybackClientEffects(t *testing.T) {
 	}
 	defer manager.Close()
 	for _, item := range manager.Snapshot().Items {
-		for _, feature := range item.Plugin.Features {
+		for _, feature := range item.Plugin.Types {
 			if feature == "audio-dsp" {
-				t.Fatal("playback client effect exposed by the server", item.PluginID)
+				t.Fatal("playback client effect exposed by the server", item.Plugin.ID)
 			}
 		}
 	}

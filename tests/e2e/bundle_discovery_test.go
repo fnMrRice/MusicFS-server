@@ -44,11 +44,11 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 			testkit.ValidateHTTP(t, "PluginManagementSnapshot", raw)
 			valid := len(snapshot.Items) == expectedItems && snapshot.RestartRequired == restartRequired
 			for _, p := range snapshot.Items {
-				if isPlaybackEffect(p.PluginID) {
-					t.Fatalf("server discovered a playback-device effect: %s", p.PluginID)
+				if isPlaybackEffect(p.Plugin.ID) {
+					t.Fatalf("server discovered a playback-device effect: %s", p.Plugin.ID)
 				}
 				if p.Builtin != nil {
-					valid = valid && p.Execution == "native" && p.StateMutable == config.ResourcePlugin(p.PluginID) && len(p.Instances) == 0
+					valid = valid && p.Plugin.Execution == "native" && p.StateMutable == config.ResourcePlugin(p.Plugin.ID) && len(p.Instances) == 0
 					continue
 				}
 				if p.Storage != nil {
@@ -60,10 +60,10 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 					continue
 				}
 				want := "ready"
-				if p.PluginID == "musicfs.plugin.source.localfiles" || p.PluginID == "musicfs.plugin.content.cd_album" || p.PluginID == "musicfs.plugin.decoder.ffmpeg" {
+				if p.Plugin.ID == "musicfs.plugin.source.localfiles" || p.Plugin.ID == "musicfs.plugin.content.cd_album" || p.Plugin.ID == "musicfs.plugin.decoder.ffmpeg" {
 					want = "pending_configuration"
 				}
-				if p.PluginID == "musicfs.plugin.decoder.ncm" {
+				if p.Plugin.ID == "musicfs.plugin.decoder.ncm" {
 					want = ncmState
 					if restartRequired && len(p.Instances) == 1 {
 						i := p.Instances[0]

@@ -65,9 +65,9 @@ func TestBilibiliMetadataActualDTOsMatchWireAndHTTPContracts(t *testing.T) {
 	ctx := context.Background()
 	descriptor := bilibili.Plugin(bilibili.Options{}).Descriptor
 	bilibiliMetadataContract(t, "Descriptor", descriptor)
-	manifest := pluginproto.Manifest{PluginID: pluginproto.OnlinePluginID(online.Bilibili), Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: "1.0", SourceType: pluginproto.SourceNetwork, Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(onlineplugins.Describe(online.Bilibili)), Systems: []string{"windows"}, Architectures: []string{"amd64"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
+	manifest := pluginproto.Manifest{Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: "1.0", SourceType: pluginproto.SourceNetwork, Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(onlineplugins.Describe(online.Bilibili)), Systems: []string{"windows"}, Architectures: []string{"amd64"}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
 	onlineContract(t, "Manifest", manifest)
-	instance := onlinehost.Instance{InstanceID: bilibiliContractInstance, Name: "Bilibili", PluginID: manifest.PluginID, Availability: "available", OnlineDescriptor: descriptor}
+	instance := onlinehost.Instance{InstanceID: bilibiliContractInstance, Name: "Bilibili", PluginID: manifest.Plugin.ID, Availability: "available", OnlineDescriptor: descriptor}
 	body, _ := json.Marshal(instance)
 	testkit.ValidateHTTP(t, "OnlineInstance", body)
 	query := online.SearchRequest{Kind: "tracks", Query: "BV13x41117TL", Limit: 1}

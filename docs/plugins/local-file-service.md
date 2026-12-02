@@ -4,16 +4,18 @@
 
 ## 通用文件授权
 
-本地资源插件首次初始化后，管理员编辑 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 中的 `configuration`。每行填写一个逻辑根与绝对目录。例如在 Linux 主机上可以填写：
+在插件管理中打开本地文件读取插件的「配置」。可读目录和可写目录分别列出已经保存的逻辑标识和 Server 绝对路径。可逐行新增或删除，也可清空其中一组。保存后，两组目录写入 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 的 `preference`，后续文件请求立即使用新范围。
 
 ```yaml
-configuration:
-  readRoots: |
-    lyrics=/srv/musicfs/lyrics
-    export=/srv/musicfs/export
-  writeRoots: |
-    export=/srv/musicfs/export
+preference:
+  readRoots:
+    - {id: lyrics, path: /srv/musicfs/lyrics}
+    - {id: export, path: /srv/musicfs/export}
+  writeRoots:
+    - {id: export, path: /srv/musicfs/export}
 ```
+
+升级已有部署时，将旧 `configuration.readRoots`、`configuration.writeRoots` 中的每行 `标识=目录` 分别移到上面对应的列表，然后删除旧字段。原先为空的字段可以直接删除，新增列表默认为空。保留根标识后，已有实例授权仍指向同一个根。
 
 为需要访问文件的插件，在部署 YAML 的对应 `plugins[].instances[]` 下填写：
 

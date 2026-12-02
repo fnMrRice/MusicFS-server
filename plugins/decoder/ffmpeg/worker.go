@@ -49,7 +49,7 @@ func (w *audioWorker) handle(ctx context.Context, method string, raw json.RawMes
 		if b.Capabilities.Normalization {
 			capabilities = append(capabilities, "audio.normalize")
 		}
-		return pluginproto.Ready{InstanceID: b.InstanceID, Nonce: b.Nonce, Manifest: pluginproto.Manifest{PluginID: "musicfs.plugin.decoder.ffmpeg", Plugin: pluginconfig.Identity("musicfs.plugin.decoder.ffmpeg"), PluginVersion: audioPluginVersion, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances("musicfs.plugin.decoder.ffmpeg"), Roles: []string{pluginconfig.Role("musicfs.plugin.decoder.ffmpeg")}, Capabilities: capabilities, Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}}, nil
+		return pluginproto.Ready{InstanceID: b.InstanceID, Nonce: b.Nonce, Manifest: pluginproto.Manifest{Plugin: pluginconfig.Identity("musicfs.plugin.decoder.ffmpeg"), PluginVersion: audioPluginVersion, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances("musicfs.plugin.decoder.ffmpeg"), Roles: []string{pluginconfig.Role("musicfs.plugin.decoder.ffmpeg")}, Capabilities: capabilities, Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems}}, nil
 	}
 	w.mu.Lock()
 	ready := w.ready

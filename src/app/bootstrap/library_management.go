@@ -191,10 +191,10 @@ func retainedWritebackRoots(initial library.Runtime, before, after config.Instan
 
 func startManagedLibraryWatch(ctx context.Context, lib *library.Service, instance config.Instance, r library.Runtime, log *slog.Logger) (*scanwatch.Watcher, error) {
 	settings := instance.Config.Watch
-	if settings == nil || !settings.Enabled || r.Worker == nil || r.Configuration == nil {
+	if settings == nil || !settings.Enabled || r.Worker == nil || r.Worker.Manifest.Plugin == nil || r.Configuration == nil {
 		return nil, nil
 	}
-	plan := pluginproto.ScanPlan{PlanVersion: pluginproto.ScanPlanVersion, Mode: "full", PluginID: r.Worker.Manifest.PluginID, PluginVersion: r.Worker.Manifest.PluginVersion, SchemaRevision: r.Configuration.SchemaRevision, ConfigRevision: r.ConfigRevision, Options: r.ImportDefaults}
+	plan := pluginproto.ScanPlan{PlanVersion: pluginproto.ScanPlanVersion, Mode: "full", PluginID: r.Worker.Manifest.Plugin.ID, PluginVersion: r.Worker.Manifest.PluginVersion, SchemaRevision: r.Configuration.SchemaRevision, ConfigRevision: r.ConfigRevision, Options: r.ImportDefaults}
 	plan.RootOptions = r.RootImportDefaults
 	for _, root := range r.Worker.Access.Roots() {
 		if root.Location.Protocol != "" && root.Location.Protocol != "file" {

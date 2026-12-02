@@ -13,7 +13,7 @@ func TestOnlineCapabilitiesAndLoginBelongToPluginDeclaration(t *testing.T) {
 	d.Authentication = "anonymous"
 	d.Resources.Albums = []online.ReferenceRule{{IDPattern: `^([a-z0-9_]+)$`, URLTemplate: "https://catalog.example.org/album/${1}"}}
 	d.Capabilities = online.DeclareCapabilities("metadata.album", "stream.resolve")
-	m.PluginID, m.Plugin, m.Capabilities = d.Plugin.ID, d.Plugin.Clone(), pluginproto.OnlineCapabilities(d)
+	m.Plugin, m.Capabilities = d.Plugin.Clone(), pluginproto.OnlineCapabilities(d)
 	if err := pluginproto.ValidateOnlineDescriptor(m, d, d.Platform); err != nil {
 		t.Fatal("new plugin capabilities require host platform edits", err)
 	}

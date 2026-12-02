@@ -69,12 +69,12 @@ func TestSwitchingDatabaseKeepsIdleDatabaseDirectoriesPrivate(t *testing.T) {
 	}
 	testkit.WriteDatabasePluginConfig(t, data, "sqlite", map[string]string{"path": filepath.Join(sqlDir, "catalog.db")})
 	testkit.WriteDatabasePluginConfig(t, data, "postgres", map[string]string{"host": "localhost", "database": "library", "user": "library", "passwordFile": filepath.Join(credentials, "password")})
-	files := config.NewPluginOptionFiles(data)
+	files := config.NewPluginOptionFiles(config.Config{DataRoot: data})
 	if err := files.Register((local.Plugin{}).Identity()); err != nil {
 		t.Fatal(err)
 	}
-	roots := "library=" + public + "\nsql=" + sqlDir + "\ncredentials=" + credentials
-	doc, err := yaml.Marshal(map[string]any{"configuration": map[string]string{"readRoots": roots, "writeRoots": roots}})
+	roots := []pluginproto.DirectoryRoot{{ID: "library", Path: public}, {ID: "sql", Path: sqlDir}, {ID: "credentials", Path: credentials}}
+	doc, err := yaml.Marshal(map[string]any{"preference": map[string][]pluginproto.DirectoryRoot{"readRoots": roots, "writeRoots": roots}})
 	if err != nil {
 		t.Fatal(err)
 	}

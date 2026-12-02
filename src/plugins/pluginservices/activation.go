@@ -7,6 +7,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/extensionnet"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
 type ValueReader func(context.Context) (map[string]any, map[string]any, error)
@@ -22,7 +23,7 @@ func Resolve(identity *pluginproto.PluginIdentity, roots []string, network exten
 	if identity.Execution == "native" {
 		available["execution.native"] = pluginproto.PermissionGrant{Granted: true}
 	}
-	if slices.Contains(identity.Types, "directory-source") {
+	if pluginconfig.SupportsDirectories(identity.ID) {
 		for _, capability := range []string{"resource.directory.list", "resource.file.read"} {
 			available[capability] = pluginproto.PermissionGrant{Granted: true, Scope: roots}
 		}

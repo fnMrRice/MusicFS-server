@@ -22,7 +22,7 @@ func OnlineFixtureDescriptor(platform string) pluginproto.OnlineDescriptor {
 	d.Plugin.ID = pluginproto.OnlinePluginID(platform)
 	d.Plugin.Name = "Fixture Music"
 	d.Plugin.LocalizedNames = map[string]string{"zh-Hans": "测试音乐", "fr": "Musique de test"}
-	d.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(d.Plugin.ID, d.Plugin.Types)
+	d.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions()
 	return d
 }
 

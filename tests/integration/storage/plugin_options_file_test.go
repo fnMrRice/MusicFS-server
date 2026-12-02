@@ -22,7 +22,8 @@ func TestPluginOptionFileSharedBySettingsAndRuntime(t *testing.T) {
 	choice := fields("formats", "multiselection", []string{})
 	choice.Selections = []string{"flac", "mp3"}
 	identity := &pluginproto.PluginIdentity{ID: id, IdentityOptions: pluginproto.IdentityOptions{Preference: []pluginproto.SettingDeclaration{choice, fields("count", "number", 1)}, Configuration: []pluginproto.SettingDeclaration{fields("label", "text", "default")}}}
-	cfg := config.Config{PluginOptions: config.NewPluginOptionFiles(dir)}
+	cfg := config.Config{DataRoot: dir}
+	cfg.PluginOptions = config.NewPluginOptionFiles(cfg)
 	provider := settings.BindDeclaration(settings.Provider{ID: id, Schema: pluginsettings.Schema{Revision: "r1"}}, identity)
 	if err := cfg.PluginOptions.Register(identity); err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestPluginOptionFileSharedBySettingsAndRuntime(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	// 模拟重新启动，插件读取和网页渲染必须取得同一份归一化值。
-	cfg.PluginOptions = config.NewPluginOptionFiles(dir)
+	cfg.PluginOptions = config.NewPluginOptionFiles(cfg)
 	if err := cfg.PluginOptions.Register(identity); err != nil {
 		t.Fatal(err)
 	}

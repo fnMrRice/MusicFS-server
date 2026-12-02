@@ -18,8 +18,8 @@ import (
 func TestRegisteredOnlinePlatformUsesDeclaredResourcesCapabilitiesAndLogin(t *testing.T) {
 	const platform = "independent-catalog"
 	descriptor := pluginproto.OnlinePolicy(platform)
-	descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Independent catalog", Desc: "Read the test catalog.", Execution: "native", Types: []string{"provider", "online-source"}, LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
-	descriptor.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions(descriptor.Plugin.ID, descriptor.Plugin.Types)
+	descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Independent catalog", Desc: "Read the test catalog.", Execution: "native", Types: []string{"music-source"}, LocalizedNames: map[string]string{}}
+	descriptor.Plugin.IdentityOptions = pluginproto.DefaultIdentityOptions()
 	descriptor.Authentication = "anonymous"
 	descriptor.Capabilities = online.DeclareCapabilities("metadata.album")
 	descriptor.Login = &online.LoginDescriptor{Method: "deviceCode", Validation: "pluginConfirmed"}

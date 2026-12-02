@@ -12,6 +12,8 @@
 
 ## 2. 层级与状态
 
+插件项的 `plugin.id`、`plugin.type`、`plugin.execution` 来自插件声明。`runtime.execution` 和 `runtime.permission` 记录宿主实际采用的执行模式与授权。实例与操作单独返回各自引用的 `pluginId`。
+
 | 对象/字段 | 规则 |
 | --- | --- |
 | pluginId / instanceId | 插件总开关作用于全部实例；各实例仍有独立保存开关和稳定 ID |

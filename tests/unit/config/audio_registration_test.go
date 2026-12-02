@@ -15,7 +15,7 @@ func TestAudioRolesAllowReplacementAndRejectAmbiguousActiveInstances(t *testing.
 	}{
 		{"test.decoder.first", false}, {"test.decoder.second", false}, {"test.processor.first", true}, {"test.processor.second", true},
 	} {
-		if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: item.id, Role: "audio", Version: "1.0.0", AudioProcessing: item.processing, Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio implementation.", Types: []string{"audio"}, ID: item.id, Name: item.id, LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}}); err != nil {
+		if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: item.id, Role: "audio", Version: "1.0.0", AudioProcessing: item.processing, Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Test audio implementation.", Types: []string{"audio-codec"}, ID: item.id, Name: item.id, LocalizedNames: map[string]string{}, Features: []string{"audio-decode"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

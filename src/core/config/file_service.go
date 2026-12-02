@@ -5,13 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
-// FileAccess 是单个消费实例获准使用的逻辑根，实际目录只在资源插件的只读配置中声明。
+// FileAccess 是单个消费实例获准使用的逻辑根，实际目录由本地资源插件的偏好设置提供。
 type FileAccess struct {
 	ReadRoots  []string `yaml:"readRoots,omitempty" json:"readRoots,omitempty"`
 	WriteRoots []string `yaml:"writeRoots,omitempty" json:"writeRoots,omitempty"`
@@ -50,60 +50,70 @@ func fileRoots(value any) (map[string]string, error) {
 	if value == nil {
 		return roots, nil
 	}
-	text, ok := value.(string)
+	entries, ok := value.([]pluginproto.DirectoryRoot)
 	if !ok {
-		return nil, fileDenied()
+		return nil, domain.Fail("INVALID_ARGUMENT", "A directory list is required")
 	}
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
+	for _, entry := range entries {
+		if !validConfigID(entry.ID) || entry.ID == "config" || entry.ID == "serverConfig" {
+			return nil, domain.Fail("INVALID_ARGUMENT", "Invalid or reserved directory ID")
 		}
-		id, path, ok := strings.Cut(line, "=")
-		id, path = strings.TrimSpace(id), strings.TrimSpace(path)
-		if !ok || !validConfigID(id) || id == "config" || id == "serverConfig" || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
-			return nil, fileDenied()
+		path := filepath.Clean(entry.Path)
+		if !filepath.IsAbs(entry.Path) || ValidateDirectoryPath(entry.Path) != nil || filepath.Dir(path) == path {
+			return nil, domain.Fail("INVALID_ARGUMENT", "An absolute server directory below the filesystem root is required")
 		}
-		path = filepath.Clean(path)
-		if filepath.Dir(path) == path {
-			return nil, fileDenied()
-		}
-		if prior, exists := roots[id]; exists {
-			if prior != path {
-				return nil, fileDenied()
-			}
-			continue
-		}
-		if len(roots) >= 64 {
-			return nil, fileDenied()
-		}
-		roots[id] = path
+		roots[entry.ID] = path
 	}
 	return roots, nil
 }
 
 type filePolicy struct{ read, write map[string]string }
 
-func (c Config) filePolicy(ctx context.Context) filePolicy {
-	_, options, err := c.PluginValues(ctx, local.PluginID)
-	if err != nil {
-		return filePolicy{}
-	}
+func readFilePolicy(options map[string]any) (filePolicy, error) {
 	read, err := fileRoots(options["readRoots"])
 	if err != nil {
-		return filePolicy{}
+		return filePolicy{}, err
 	}
 	write, err := fileRoots(options["writeRoots"])
 	if err != nil {
-		return filePolicy{}
+		return filePolicy{}, err
 	}
 	for id, path := range read {
 		if other, ok := write[id]; ok && other != path {
 			delete(read, id)
 			delete(write, id)
+			err = domain.Fail("INVALID_ARGUMENT", "A directory ID must refer to the same path for reading and writing")
 		}
 	}
-	return filePolicy{read, write}
+	return filePolicy{read, write}, err
+}
+
+func (c Config) filePolicy(ctx context.Context) filePolicy {
+	preferences, _, err := c.PluginValues(ctx, local.PluginID)
+	if err != nil {
+		return filePolicy{}
+	}
+	// 手工配置的冲突标识已移除，其余互不冲突的授权仍可使用。
+	policy, _ := readFilePolicy(preferences)
+	return policy
+}
+
+func (c Config) validateFilePreferences(preferences map[string]any) error {
+	policy, err := readFilePolicy(preferences)
+	if err != nil {
+		return err
+	}
+	for _, path := range policy.read {
+		if !c.safeFileScope(path, false) {
+			return domain.Fail("INVALID_ARGUMENT", "The readable directory overlaps a protected server path")
+		}
+	}
+	for _, path := range policy.write {
+		if !c.safeFileScope(path, true) {
+			return domain.Fail("INVALID_ARGUMENT", "The writable directory overlaps a protected server path")
+		}
+	}
+	return nil
 }
 
 // Files 将调用者固定在单个插件实例。每次操作重读受管配置，额外根的撤销即时生效。

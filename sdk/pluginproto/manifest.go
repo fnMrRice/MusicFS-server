@@ -1,6 +1,10 @@
 package pluginproto
 
-import "fmt"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
 
 const ProtocolVersion = "1.0"
 const MaxMessageBytes = 1 << 20
@@ -12,7 +16,6 @@ const (
 )
 
 type Manifest struct {
-	PluginID                  string          `json:"pluginId"`
 	Plugin                    *PluginIdentity `json:"plugin"`
 	SupportsMultipleInstances bool            `json:"supportsMultipleInstances"`
 	PluginVersion             string          `json:"pluginVersion"`
@@ -28,8 +31,24 @@ type Manifest struct {
 	Configuration   *Configuration `json:"configuration"`
 }
 
-func (m Manifest) Validate(role string) error {
-	if m.PluginID == "" || !ValidPluginVersion(m.PluginVersion) || m.ProtocolVersion != ProtocolVersion {
+// 握手只接受当前协议字段，避免不同版本使用不同的身份来源。
+func (m *Manifest) UnmarshalJSON(raw []byte) error {
+	type wire Manifest
+	var value wire
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	*m = Manifest(value)
+	return nil
+}
+
+func (m Manifest) Validate(expectedID, role string) error {
+	if err := m.Plugin.Validate(expectedID); err != nil {
+		return err
+	}
+	if !ValidPluginVersion(m.PluginVersion) || m.ProtocolVersion != ProtocolVersion {
 		return fmt.Errorf("PROTOCOL_MISMATCH: invalid plugin identity or protocol version")
 	}
 	found := false
@@ -46,9 +65,6 @@ func (m Manifest) Validate(role string) error {
 	}
 	if !found || m.MaxMessageBytes <= 0 || m.MaxMessageBytes > MaxMessageBytes || m.MaxPageItems <= 0 || m.MaxPageItems > MaxPageItems {
 		return fmt.Errorf("PROTOCOL_MISMATCH: invalid role or resource limits")
-	}
-	if err := m.Plugin.Validate(m.PluginID); err != nil {
-		return err
 	}
 	if m.Configuration != nil {
 		if role != "provider" {

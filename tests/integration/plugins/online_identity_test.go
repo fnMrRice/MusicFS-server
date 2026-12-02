@@ -22,7 +22,7 @@ func TestOnlineWorkerCachesPluginIdentityAndRejectsUntrustedDescriptors(t *testi
 	}
 	d.Plugin.Name = "Changed copy"
 	d.Plugin.LocalizedNames["zh-Hans"] = "Changed translation"
-	d.Plugin.Features[0] = "changed-feature"
+	d.Plugin.Types[0] = "changed-feature"
 	d.Capabilities[0].Supported = !d.Capabilities[0].Supported
 	d.ConfigSchema["properties"].(map[string]any)["injected"] = true
 	if after := w.Descriptor(); after.Plugin.Name != "Fixture Music" || after.Plugin.LocalizedNames["zh-Hans"] != "测试音乐" || after.Validate(testkit.IdentityFixturePlatform) != nil {
@@ -37,7 +37,7 @@ func TestOnlineWorkerCachesPluginIdentityAndRejectsUntrustedDescriptors(t *testi
 	if w.PluginVersion() != "0.1.0" {
 		t.Fatal("offline worker lost its verified version")
 	}
-	for _, mode := range []string{"bad-id", "bad-name", "bad-locale", "stale-revision", "missing-plugin", "missing-source-feature", "changed-display", "wrong-multiplicity", "bad-version", "bad-protocol", "capability-mismatch"} {
+	for _, mode := range []string{"bad-id", "bad-name", "bad-locale", "stale-revision", "missing-plugin", "missing-source-type", "changed-display", "wrong-multiplicity", "bad-version", "bad-protocol", "capability-mismatch"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := onlineConfig(t, path, testkit.IdentityFixturePlatform)
 			cfg.Args = []string{mode}

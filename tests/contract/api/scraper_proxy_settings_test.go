@@ -18,7 +18,7 @@ import (
 
 func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *testing.T) {
 	server, _, _ := libraryHTTP(t)
-	files := config.NewPluginOptionFiles(t.TempDir())
+	files := config.NewPluginOptionFiles(config.Config{DataRoot: t.TempDir()})
 	cookie := login(t, server)
 	scrapers, err := onlinescrape.NewWithSettings(online.Catalog(nil, online.Credentials{}), files)
 	if err != nil {
@@ -118,8 +118,8 @@ func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *test
 	}
 	configurable := make(map[string]bool)
 	for _, item := range management.Items {
-		if strings.HasPrefix(item.PluginID, "musicfs.scraper.") {
-			configurable[item.PluginID] = item.SettingsAvailable
+		if strings.HasPrefix(item.Plugin.ID, "musicfs.scraper.") {
+			configurable[item.Plugin.ID] = item.SettingsAvailable
 		}
 	}
 	for _, source := range scrapers.List() {
@@ -133,7 +133,7 @@ func TestScraperProxySettingsHTTPSchemaAuthorizationRevisionAndIsolation(t *test
 		}
 	}
 	for _, item := range management.Items {
-		if item.PluginID == "musicfs.scraper.bangumi" {
+		if item.Plugin.ID == "musicfs.scraper.bangumi" {
 			if item.Plugin == nil || len(item.Plugin.Preference) == 0 || item.Runtime == nil || item.Runtime.Preference["proxyUrl"] != valid.Values["proxyUrl"] {
 				t.Fatal("management snapshot omitted declared fields or scoped preference values")
 			}

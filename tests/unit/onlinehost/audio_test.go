@@ -21,7 +21,7 @@ type disabledAudioProvider struct {
 
 func (p *disabledAudioProvider) Descriptor() pluginproto.OnlineDescriptor {
 	d := onlineplugins.Describe(online.Bilibili)
-	d.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Test online metadata provider.", Types: []string{"provider"}, ID: pluginproto.OnlinePluginID(online.Bilibili), Name: "Metadata fixture", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	d.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Test online metadata provider.", Types: []string{"music-source"}, ID: pluginproto.OnlinePluginID(online.Bilibili), Name: "Metadata fixture", LocalizedNames: map[string]string{}}
 	for i := range d.Capabilities {
 		if d.Capabilities[i].Name == "stream.resolve" {
 			d.Capabilities[i].Supported = false

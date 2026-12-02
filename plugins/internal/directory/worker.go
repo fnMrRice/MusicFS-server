@@ -46,7 +46,7 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 			return nil, pluginproto.Failure("UNSUPPORTED", "Unknown directory provider")
 		}
 		return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{
-			PluginID: d.ID, Plugin: d.Identity, PluginVersion: d.Version, ProtocolVersion: pluginproto.ProtocolVersion,
+			Plugin: d.Identity, PluginVersion: d.Version, ProtocolVersion: pluginproto.ProtocolVersion,
 			SupportsMultipleInstances: d.SupportsMultipleInstances, SourceType: d.SourceType, Roles: []string{d.Role},
 			Capabilities:  []string{"library.scan", "metadata.read", "stream.resolve", "track.details", "library.packages", directoryidentity.Capability},
 			Configuration: d.Configuration(), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH},

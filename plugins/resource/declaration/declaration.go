@@ -37,7 +37,7 @@ func Native(d resource.Descriptor, englishName, englishDescription, chineseDescr
 	return &pluginproto.PluginIdentity{
 		ID: d.ID, Name: d.Name, LocalizedNames: map[string]string{"en": englishName, "zh-Hans": d.Name, "zh_CN": d.Name},
 		Desc: englishDescription, LocalizedDescriptions: map[string]string{"zh_CN": chineseDescription},
-		Execution: "native", Types: []string{resource.Feature}, Features: []string{resource.Feature},
+		Execution: "native", Types: []string{pluginproto.TypeResourceAcquisition},
 		IdentityOptions: pluginproto.IdentityOptions{Permission: permission},
 	}
 }

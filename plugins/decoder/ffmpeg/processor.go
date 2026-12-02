@@ -303,13 +303,13 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 	if err != nil {
 		return err
 	}
-	if err = pluginconfig.ValidateManifest(ready.Manifest, "audio"); err != nil {
+	if err = pluginconfig.ValidateManifest(ready.Manifest, "musicfs.plugin.decoder.ffmpeg", "audio"); err != nil {
 		return err
 	}
 	if ready.Nonce != token || ready.InstanceID != p.config.InstanceID {
 		return fmt.Errorf("PROTOCOL_MISMATCH: audio worker identity mismatch")
 	}
-	if ready.Manifest.PluginID != "musicfs.plugin.decoder.ffmpeg" || ready.Manifest.PluginVersion != audioPluginVersion {
+	if ready.Manifest.PluginVersion != audioPluginVersion {
 		return fmt.Errorf("PROTOCOL_MISMATCH: audio worker implementation differs")
 	}
 	for _, dsp := range p.config.DSPPlugins {

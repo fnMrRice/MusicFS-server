@@ -222,12 +222,11 @@ func (m *Manager) Snapshot() Snapshot {
 		s.RestartRequired = s.RestartRequired || v.DiskChanged
 	}
 	for _, p := range m.desired.Plugins {
-		v := Plugin{PluginID: p.PluginID, Plugin: pluginconfig.Identity(p.PluginID), Version: pluginconfig.Version(p.PluginID), SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances(p.PluginID), ConfiguredEnabled: p.Enabled, StateMutable: true, Instances: []Instance{}}
+		v := Plugin{Plugin: pluginconfig.Identity(p.PluginID), Version: pluginconfig.Version(p.PluginID), SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances(p.PluginID), ConfiguredEnabled: p.Enabled, StateMutable: true, Instances: []Instance{}}
 		if p.PermissionsResolved != nil {
 			v.MissingPermissions = p.PermissionsResolved.Clone().Missing
 		}
 		v.SettingsAvailable = pluginconfig.HasSettings(p.PluginID)
-		v.Execution = p.ExecutionMode()
 		for _, i := range p.Instances {
 			if r := m.runtimes[i.InstanceID]; r != nil && r.hooks.PluginIdentity != nil {
 				if identity := r.hooks.PluginIdentity(); identity != nil && identity.Validate(p.PluginID) == nil {

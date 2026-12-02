@@ -17,13 +17,22 @@ func ContentTypes() []contenttype.Descriptor {
 
 func init() {
 	for _, d := range ContentTypes() {
-		identity := &pluginproto.PluginIdentity{ID: d.PluginID, Name: d.Name, Execution: "native", Desc: d.Description, Types: []string{"content-type"}, LocalizedNames: map[string]string{}, Features: []string{"content-type"}}
-		identity.IdentityOptions = pluginproto.DefaultIdentityOptions(identity.ID, identity.Types)
 		if err := plugincontrol.RegisterBuiltin(plugincontrol.BuiltinDeclaration{
-			PluginID: d.PluginID, Identity: identity, Version: d.PluginVersion,
+			PluginID: d.PluginID, Identity: contentIdentity(d), Version: d.PluginVersion,
 			Capabilities: d.Views, Configured: func(config.Config) bool { return true },
 		}); err != nil {
 			panic(err)
 		}
+	}
+}
+
+func contentIdentity(d contenttype.Descriptor) *pluginproto.PluginIdentity {
+	if d.PluginID == cdalbum.PluginID {
+		return cdalbum.Identity()
+	}
+	return &pluginproto.PluginIdentity{
+		ID: d.PluginID, Name: d.Name, Execution: "native", Desc: d.Description,
+		Types: []string{pluginproto.TypeContent}, LocalizedNames: map[string]string{},
+		IdentityOptions: pluginproto.DefaultIdentityOptions(),
 	}
 }

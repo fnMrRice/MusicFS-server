@@ -20,7 +20,7 @@ func TestResourceManagementUsesReaderDeclaration(t *testing.T) {
 	defer manager.Close()
 	public := map[string]*pluginproto.PluginIdentity{}
 	for _, item := range manager.Snapshot().Items {
-		public[item.PluginID] = item.Plugin
+		public[item.Plugin.ID] = item.Plugin
 	}
 	for _, reader := range resourceplugins.Builtins() {
 		identity := reader.Identity()
@@ -48,8 +48,9 @@ func TestResourceManagementUsesReaderDeclaration(t *testing.T) {
 		if !leaves["resource.file.read"] || leaves["resource.file.write"] != (identity.ID == local.PluginID) || leaves["resource.directory.list"] != (identity.ID != "musicfs.resource.http") {
 			t.Fatalf("incorrect provided operations for %s: %v", identity.ID, leaves)
 		}
-		if identity.ID == local.PluginID && (len(identity.Configuration) != 2 || identity.Configuration[0].ID != "readRoots" || identity.Configuration[1].ID != "writeRoots") {
-			t.Fatalf("missing root declarations: %+v", identity.Configuration)
+		if identity.ID == local.PluginID && (len(identity.Preference) != 2 || identity.Preference[0].ID != "readRoots" || identity.Preference[1].ID != "writeRoots" ||
+			identity.Preference[0].Type != "directoryList" || identity.Preference[1].Type != "directoryList") {
+			t.Fatalf("missing editable root declarations: %+v", identity.Preference)
 		}
 	}
 }

@@ -33,11 +33,11 @@ func Configuration(id string) *pluginproto.Configuration {
 }
 
 // ValidateManifest 将 Worker 声明与可信装配中的角色和来源类型核对。
-func ValidateManifest(manifest pluginproto.Manifest, role string) error {
-	if err := manifest.Validate(role); err != nil {
+func ValidateManifest(manifest pluginproto.Manifest, expectedID, role string) error {
+	if err := manifest.Validate(expectedID, role); err != nil {
 		return err
 	}
-	d, ok := Lookup(manifest.PluginID)
+	d, ok := Lookup(expectedID)
 	if !ok || d.Role != role || manifest.SupportsMultipleInstances != d.SupportsMultipleInstances || manifest.SourceType != d.SourceType {
 		return pluginproto.Failure("PROTOCOL_MISMATCH", "Plugin instance support does not match its declaration")
 	}

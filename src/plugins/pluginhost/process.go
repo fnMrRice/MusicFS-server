@@ -211,12 +211,12 @@ func Start(ctx context.Context, cfg Config) (worker *Worker, startErr error) {
 	err = w.peer.Call(handshake, "host.hello", pluginproto.Hello{ProtocolVersion: pluginproto.ProtocolVersion, InstanceID: cfg.InstanceID, Nonce: nonce, ConfigRevision: "1"}, &ready)
 	defer stopHandshake()
 	if err == nil {
-		err = pluginconfig.ValidateManifest(ready.Manifest, "provider")
+		err = pluginconfig.ValidateManifest(ready.Manifest, cfg.PluginID, "provider")
 	}
-	if err == nil && (ready.InstanceID != cfg.InstanceID || ready.Nonce != nonce || ready.Manifest.PluginID != cfg.PluginID) {
+	if err == nil && (ready.InstanceID != cfg.InstanceID || ready.Nonce != nonce) {
 		err = fmt.Errorf("PROTOCOL_MISMATCH: invalid handshake")
 	}
-	if err == nil && (ready.Manifest.Plugin == nil || !slices.Contains(ready.Manifest.Plugin.Features, "music-source")) {
+	if err == nil && (ready.Manifest.Plugin == nil || !slices.Contains(ready.Manifest.Plugin.Types, pluginproto.TypeMusicSource)) {
 		err = fmt.Errorf("PROTOCOL_MISMATCH: music source declaration is required")
 	}
 	if err != nil {

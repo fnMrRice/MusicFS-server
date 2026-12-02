@@ -44,12 +44,12 @@ var registerGraph = sync.OnceValue(func() error {
 		if d.offer != "" {
 			p.Provides = []pluginproto.PermissionNode{{Name: d.offer}}
 		}
-		id := &pluginproto.PluginIdentity{ID: d.id, Name: "Graph test", Desc: "Permission graph fixture.", Execution: "native", Types: []string{"provider"}, Features: []string{}, LocalizedNames: map[string]string{}, IdentityOptions: pluginproto.IdentityOptions{Permission: p}}
+		id := &pluginproto.PluginIdentity{ID: d.id, Name: "Graph test", Desc: "Permission graph fixture.", Execution: "native", Types: []string{"music-source"}, LocalizedNames: map[string]string{}, IdentityOptions: pluginproto.IdentityOptions{Permission: p}}
 		if err := pluginconfig.Register(pluginconfig.Declaration{ID: d.id, Role: "provider", SourceType: pluginproto.SourceLocal, Execution: "native", Version: "1.0.0", Identity: id}); err != nil {
 			return err
 		}
 	}
-	identity := &pluginproto.PluginIdentity{ID: artifactReader, Name: "Graph module", Features: []string{}, LocalizedNames: map[string]string{}, Desc: "Externally installed test provider.", Execution: "sandbox", Types: []string{"provider"}, IdentityOptions: pluginproto.IdentityOptions{Permission: pluginproto.PermissionDeclaration{Provides: []pluginproto.PermissionNode{{Name: "samples"}}}}}
+	identity := &pluginproto.PluginIdentity{ID: artifactReader, Name: "Graph module", LocalizedNames: map[string]string{}, Desc: "Externally installed test provider.", Execution: "sandbox", Types: []string{"music-source"}, IdentityOptions: pluginproto.IdentityOptions{Permission: pluginproto.PermissionDeclaration{Provides: []pluginproto.PermissionNode{{Name: "samples"}}}}}
 	return pluginconfig.Register(pluginconfig.Declaration{ID: artifactReader, Role: "provider", SourceType: pluginproto.SourceLocal, Execution: "sandbox", Directories: true, Configuration: pluginconfig.LocalFiles, Version: "1.0.0", Identity: identity})
 })
 

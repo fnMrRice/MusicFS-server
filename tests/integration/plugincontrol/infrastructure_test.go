@@ -24,12 +24,12 @@ func TestInfrastructureHTTPInventoryAndStateProtection(t *testing.T) {
 	for _, item := range snapshot.Items {
 		if item.Storage == nil && item.Builtin == nil {
 			if !item.StateMutable {
-				t.Fatal("ordinary plugin lost state control", item.PluginID)
+				t.Fatal("ordinary plugin lost state control", item.Plugin.ID)
 			}
 			continue
 		}
-		seen[item.PluginID] = true
-		if item.StateMutable != config.ResourcePlugin(item.PluginID) || len(item.Instances) != 0 {
+		seen[item.Plugin.ID] = true
+		if item.StateMutable != config.ResourcePlugin(item.Plugin.ID) || len(item.Instances) != 0 {
 			t.Fatal("infrastructure exposed optional instance control", item)
 		}
 		if item.Storage != nil {
@@ -42,10 +42,10 @@ func TestInfrastructureHTTPInventoryAndStateProtection(t *testing.T) {
 			continue
 		}
 		for _, body := range []string{`{"enabled":false}`, `{"enabled":false,"mode":"force"}`, `{"enabled":true}`} {
-			result := managementRequest(server, cookie, "PUT", "/admin/plugins/"+item.PluginID+"/state", body, revision, "protected-"+item.PluginID)
+			result := managementRequest(server, cookie, "PUT", "/admin/plugins/"+item.Plugin.ID+"/state", body, revision, "protected-"+item.Plugin.ID)
 			requireHTTP(t, result, 415, "UNSUPPORTED")
 		}
-		result := managementRequest(server, cookie, "GET", "/admin/plugins/"+item.PluginID+"/instances", "", "", "")
+		result := managementRequest(server, cookie, "GET", "/admin/plugins/"+item.Plugin.ID+"/instances", "", "", "")
 		requireHTTP(t, result, 200, "")
 		testkit.ValidateHTTP(t, "ManagedPluginInstances", result.Body.Bytes())
 	}

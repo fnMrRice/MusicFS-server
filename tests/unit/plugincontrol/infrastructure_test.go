@@ -24,7 +24,7 @@ func (r *infrastructureRepository) Available() bool                             
 func managedItem(t *testing.T, manager *plugincontrol.Manager, id string) plugincontrol.Plugin {
 	t.Helper()
 	for _, item := range manager.Snapshot().Items {
-		if item.PluginID == id {
+		if item.Plugin.ID == id {
 			return item
 		}
 	}
@@ -51,18 +51,18 @@ func TestDatabasePluginsAlwaysEnabledAndConfigurationRemainsReadOnly(t *testing.
 				if !item.Required || item.StateMutable || !item.ConfiguredEnabled || !item.SettingsAvailable || len(item.Instances) != 0 {
 					t.Fatal("database plugin must remain enabled and have settings", item)
 				}
-				if item.Plugin.Validate(item.PluginID) != nil || item.Version != declaration.Version || len(item.Plugin.Configuration) == 0 || len(item.Plugin.Preference) != 0 {
+				if item.Plugin.Validate(declaration.Identity.ID) != nil || item.Version != declaration.Version || len(item.Plugin.Configuration) == 0 || len(item.Plugin.Preference) != 0 {
 					t.Fatal("missing database plugin metadata or read-only settings", item.Plugin)
 				}
 				wantState := "idle"
 				if declaration.Backend == selected {
 					wantState = "ready"
 				}
-				if item.Storage == nil || item.Storage.Backend != declaration.Backend || item.Storage.Mode != "builtin" || item.Storage.Selected != (declaration.Backend == selected) || item.Storage.RuntimeState != wantState {
+				if item.Storage == nil || item.Storage.Backend != declaration.Backend || item.Storage.Selected != (declaration.Backend == selected) || item.Storage.RuntimeState != wantState {
 					t.Fatal("incorrect database plugin selection or health", item.Storage)
 				}
 				for _, instanceID := range []string{"", "unknown-instance"} {
-					if _, err := manager.Change(t.Context(), "admin", config.Change{PluginID: item.PluginID, InstanceID: instanceID, Enabled: false}); err == nil || !strings.Contains(err.Error(), "startup configuration") {
+					if _, err := manager.Change(t.Context(), "admin", config.Change{PluginID: item.Plugin.ID, InstanceID: instanceID, Enabled: false}); err == nil || !strings.Contains(err.Error(), "startup configuration") {
 						t.Fatal("database state change was not rejected", err)
 					}
 				}

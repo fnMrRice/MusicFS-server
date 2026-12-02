@@ -9,8 +9,6 @@ import (
 	"unicode"
 )
 
-const Feature = "resource-acquisition"
-
 type Descriptor struct {
 	ID        string
 	Name      string

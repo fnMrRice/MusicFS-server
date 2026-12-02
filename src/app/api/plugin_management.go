@@ -32,7 +32,7 @@ func (s *Server) RegisterPluginManagement(manager *plugincontrol.Manager) {
 			return err
 		}
 		for _, p := range v.Items {
-			if p.PluginID == r.PathValue("pluginId") {
+			if p.Plugin.ID == r.PathValue("pluginId") {
 				return WriteJSON(w, 200, struct {
 					Revision string                   `json:"revision"`
 					Items    []plugincontrol.Instance `json:"items"`

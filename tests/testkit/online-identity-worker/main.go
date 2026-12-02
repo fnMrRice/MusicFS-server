@@ -30,8 +30,8 @@ func main() {
 		descriptor.SchemaRevision = "online-authenticated-v2"
 	case "missing-plugin":
 		descriptor.Plugin = nil
-	case "missing-source-feature":
-		descriptor.Plugin.Features = []string{}
+	case "missing-source-type":
+		descriptor.Plugin.Types = []string{}
 	case "capability-subset", "capability-mismatch":
 		descriptor.Capabilities = []online.Capability{{Name: "metadata.track", Supported: true, Reason: "Fixture capability"}}
 	}
@@ -41,7 +41,7 @@ func main() {
 			if err := pluginproto.DecodeOnline(raw, &hello); err != nil {
 				return nil, err
 			}
-			manifest := pluginproto.Manifest{PluginID: pluginproto.OnlinePluginID(testkit.IdentityFixturePlatform), Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.IdentityFixturePlatform)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
+			manifest := pluginproto.Manifest{Plugin: descriptor.Plugin, SupportsMultipleInstances: true, PluginVersion: "0.1.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: "network", Roles: []string{"provider"}, Capabilities: pluginproto.OnlineCapabilities(testkit.OnlineFixtureDescriptor(testkit.IdentityFixturePlatform)), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
 			if mode == "changed-display" {
 				manifest.Plugin = descriptor.Plugin.Clone()
 				manifest.Plugin.Name = "Different handshake name"

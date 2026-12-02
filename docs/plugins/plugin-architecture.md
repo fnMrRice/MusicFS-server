@@ -23,9 +23,9 @@ CD 专辑、ASMR 和电台在 `plugins/content` 中通过进程内接口分别�
 
 表中用途与通用 Manifest 的 `provider/scraper/audio` 三种角色是不同层次。分析、标签、评分和内容变换通过进程内 Go 接口组装，没有新增外部进程入口。DSP 和存储不向通用 Manifest 添加角色，也不使用普通实例启停接口；基础能力在管理列表中只读展示，修改部署配置后重启生效。
 
-插件管理的功能分类同样独立于上述角色和接口：`plugins/transform/thumbnail`、`plugins/tags/*`、`plugins/scraper/*` 统一声明 `plugin.features=["metadata"]`，显示为“元数据”。本地刮削仍保留 `scraper` 角色及歌词、封面的业务能力，标签重写与缩略图仍使用各自的进程内接口；插件 ID 和源码目录保持稳定。
+管理页根据 `plugin.type` 筛选。封面缩略图和 FLAC 标签处理归入 `metadata`，刮削插件归入 `scraper`。刮削结果字段和可执行操作由实际能力声明决定。
 
-Chromaprint 指纹提取与标准录音匹配统一声明 `plugin.features=["audio-analysis"]`，显示为“音频分析”；两者仍分别使用分析和评分接口，录音匹配的显示名、候选能力与设置页面保持原有职责。
+Chromaprint 指纹提取与标准录音匹配同属 `audio-analysis`，分别通过分析和评分接口提供服务。[插件身份与类型](plugin-identity.md)
 
 算法管理清单由可信装配通过 `plugincontrol.RegisterBuiltin` 声明身份、发行版本、能力及业务开关；默认构建在 `builtinplugins` 集中注册四种官方算法。替代构建使用 `NewWithBuiltins` 注入实际算法清单，管理器不会补回 Chromaprint 或 FLAC。声明只反映装配与配置，不宣称工具可用或任务正在运行；算法仍通过各自的业务接口执行。
 

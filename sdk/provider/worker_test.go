@@ -63,9 +63,9 @@ func (c *testClient) Search(context.Context, online.SearchRequest) (online.Searc
 func fixturePlugin(client provider.Client) provider.Plugin {
 	d := pluginproto.OnlinePolicy(online.Netease)
 	d.Resources = online.ResourcePolicy{Tracks: []online.ReferenceRule{{IDPattern: `^([1-9][0-9]{0,19})$`, URLTemplate: "https://music.163.com/song?id=${1}"}}}
-	d.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"provider"},
+	d.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Online fixture used in protocol tests.", Types: []string{"music-source"},
 		ID: pluginproto.OnlinePluginID(online.Netease), Name: "Test metadata provider",
-		LocalizedNames: map[string]string{}, Features: []string{"music-source"},
+		LocalizedNames: map[string]string{},
 	}
 	d.Capabilities = []online.Capability{{Name: "metadata.track", Supported: true, Reason: "Metadata only"}}
 	return provider.Plugin{Descriptor: d, Version: "3.2.1", NewClient: func(online.Scope, time.Duration) (provider.Client, error) { return client, nil }}

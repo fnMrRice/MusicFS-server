@@ -1,6 +1,6 @@
 # 插件的执行模式与授权
 
-Server 为每个已注册的插件 ID 装配一种实现。插件身份包含稳定的 `id`、多语言显示名 `name`、多语言说明 `description`、类型数组 `type` 和单值 `execution`。例如，本地音乐来源的执行声明为 `"type": ["provider", "directory-source"], "execution": "sandbox"`。注册表确定可用的执行器，角色协议约束宿主提供的业务方法。类型、目标地址和权限由宿主核验。
+Server 为每个已注册的插件 ID 装配一种实现。插件身份包含稳定的 `id`、多语言显示名 `name`、多语言说明 `description`、类型数组 `type` 和单值 `execution`。例如，本地音乐来源的执行声明为 `"type": ["music-source"], "execution": "sandbox"`。注册表确定可用的执行器，角色协议约束宿主提供的业务方法。类型、目标地址和权限由宿主核验。
 
 | 执行声明 | Server 如何启动 | 需要审核的内容 |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Server 根据本次启动的完整目录解析提供者和依赖，并检查实�
 }
 ```
 
-管理接口 `GET /api/v1/admin/plugins` 同时返回 `items[].plugin` 的字段声明和 `items[].runtime` 的实际值。管理页按声明渲染控件，按生效值填充。每个插件的文件为 `<dataRoot>/plugin-config/<pluginId>.yaml`。网页可保存 `preference`，`configuration` 由管理员手工编辑。两组字段 ID 共享命名空间。支持文本 `text`、整数 `number`、小数 `decimal`、开关 `option`、单选 `selection` 和多选 `multiselection`。选择项来自 `selections`，多选按首次出现顺序自动去重。
+管理接口 `GET /api/v1/admin/plugins` 同时返回 `items[].plugin` 的字段声明和 `items[].runtime` 的实际值。管理页按声明渲染控件，按生效值填充。每个插件的文件为 `<dataRoot>/plugin-config/<pluginId>.yaml`。网页可保存 `preference`，`configuration` 由管理员手工编辑。两组字段 ID 共享命名空间。支持文本 `text`、整数 `number`、小数 `decimal`、开关 `option`、单选 `selection`、多选 `multiselection` 和目录列表 `directoryList`。选择项来自 `selections`，多选按首次出现顺序自动去重。 目录列表以 `{id, path}` 表示每个条目。
 
 安装、移除及启停都在重启后生效。失去最后一个必需权限提供者的插件会被连带禁用，管理操作返回 `affectedPlugins`。页面的“权限缺失”可以展开查看 `missingPermissions`。可选权限缺失不阻止启动。
 

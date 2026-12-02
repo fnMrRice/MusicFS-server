@@ -1,0 +1,46 @@
+[
+  {
+    "name": "local-file-editable-directory-list",
+    "schema": "PluginSettingDeclaration",
+    "valid": true,
+    "value": {
+      "id": "readRoots", "type": "directoryList", "name": {"common":"Readable directories"},
+      "description": {"common":"Directories readable by authorized instances."}, "default": []
+    }
+  },
+  {
+    "name": "local-file-runtime-directory-values",
+    "schema": "PluginRuntimeValues",
+    "valid": true,
+    "value": {
+      "execution": "native", "permission": {},
+      "preference": {"readRoots":[{"id":"library","path":"/mnt/music"}],"writeRoots":[]}, "configuration": {}
+    }
+  },
+  {
+    "name": "local-file-directory-value-requires-path",
+    "schema": "PluginDirectoryList",
+    "valid": false,
+    "value": [{"id":"library"}]
+  },
+  {
+    "name": "database-identity-without-feature-tags",
+    "schema": "PluginIdentity",
+    "valid": true,
+    "value": {
+      "id": "example.storage", "type": ["database"], "execution": "native",
+      "name": {"common":"Example"}, "description": {"common":"Example database."},
+      "permission": {"provides":[], "requires":[]}
+    }
+  },
+  {
+    "name": "protocol-role-is-not-a-plugin-type",
+    "schema": "PluginIdentity",
+    "valid": false,
+    "value": {
+      "id": "example.music", "type": ["provider"], "execution": "sandbox",
+      "name": {"common":"Example"}, "description": {"common":"Example source."},
+      "permission": {"provides":[], "requires":[]}
+    }
+  }
+]

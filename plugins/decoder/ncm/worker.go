@@ -58,7 +58,7 @@ func (w *ncmWorker) handle(ctx context.Context, method string, raw json.RawMessa
 		}
 		w.hello = hello
 		return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{
-			PluginID: "musicfs.plugin.decoder.ncm", Plugin: pluginconfig.Identity("musicfs.plugin.decoder.ncm"), PluginVersion: bundledplugin.NCMVersion, ProtocolVersion: pluginproto.ProtocolVersion,
+			Plugin: pluginconfig.Identity("musicfs.plugin.decoder.ncm"), PluginVersion: bundledplugin.NCMVersion, ProtocolVersion: pluginproto.ProtocolVersion,
 			SupportsMultipleInstances: pluginconfig.SupportsMultipleInstances("musicfs.plugin.decoder.ncm"), Roles: []string{pluginconfig.Role("musicfs.plugin.decoder.ncm")}, Capabilities: []string{"audio.decrypt"}, Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH},
 			MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: pluginproto.MaxPageItems,
 		}}, nil

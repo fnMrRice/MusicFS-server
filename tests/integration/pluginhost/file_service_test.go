@@ -35,7 +35,8 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := config.Config{DataRoot: settingsDir, SourcePath: filepath.Join(admin, "server.yaml"), PluginOptions: config.NewPluginOptionFiles(settingsDir)}
+	c := config.Config{DataRoot: settingsDir, SourcePath: filepath.Join(admin, "server.yaml")}
+	c.PluginOptions = config.NewPluginOptionFiles(c)
 	if err := os.WriteFile(c.SourcePath, []byte("private deployment"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +47,9 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 		}
 	}
 	providerSettings := filepath.Join(settingsDir, "plugin-config", local.PluginID+".yaml")
-	setRoots := func(read, write string) {
+	setRoots := func(read, write []pluginproto.DirectoryRoot) {
 		t.Helper()
-		doc, err := yaml.Marshal(map[string]any{"configuration": map[string]string{"readRoots": read, "writeRoots": write}})
+		doc, err := yaml.Marshal(map[string]any{"preference": map[string][]pluginproto.DirectoryRoot{"readRoots": read, "writeRoots": write}})
 		if err == nil {
 			err = os.WriteFile(providerSettings, doc, 0600)
 		}
@@ -56,7 +57,9 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	setRoots("shared="+libraryDir+"\nshared="+libraryDir+"\nproviderOnly="+libraryDir, "shared="+libraryDir+"\ndanger="+settingsDir+"\nadmin="+admin)
+	shared := pluginproto.DirectoryRoot{ID: "shared", Path: libraryDir}
+	setRoots([]pluginproto.DirectoryRoot{shared, shared, {ID: "providerOnly", Path: libraryDir}},
+		[]pluginproto.DirectoryRoot{shared, {ID: "danger", Path: settingsDir}, {ID: "admin", Path: admin}})
 	if _, ok := pluginconfig.Lookup(fileprobe.ID); !ok {
 		if err := pluginconfig.Register(pluginconfig.Declaration{ID: fileprobe.ID, Role: "provider", SourceType: "local", Version: "0.1.0", Directories: true, Execution: "sandbox", Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
 			t.Fatal(err)
@@ -173,7 +176,7 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 	}
 	var managed *plugincontrol.Plugin
 	for n := range items.Items {
-		if items.Items[n].PluginID == fileprobe.ID {
+		if items.Items[n].Plugin.ID == fileprobe.ID {
 			managed = &items.Items[n]
 		}
 	}
@@ -196,9 +199,9 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 			t.Fatal("cross-instance scope leak", i)
 		}
 	}
-	setRoots("shared="+libraryDir+"\nshared="+admin, "")
+	setRoots([]pluginproto.DirectoryRoot{shared, {ID: "shared", Path: admin}}, nil)
 	checkDenied("host.file.read", target)
-	setRoots("", "")
+	setRoots(nil, nil)
 	checkDenied("host.file.read", target)
 	checkDenied("host.file.write", write(target))
 }

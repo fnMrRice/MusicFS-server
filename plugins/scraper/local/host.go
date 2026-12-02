@@ -195,7 +195,7 @@ func (h *Host) Open(parent context.Context, scope pluginproto.Context, target en
 	if err = peer.Call(startup, "host.hello", hello, &ready); err != nil {
 		return nil, err
 	}
-	if pluginconfig.ValidateManifest(ready.Manifest, "scraper") != nil || ready.Manifest.PluginID != PluginID || !slices.Contains(ready.Manifest.Capabilities, "scrape.search") || !slices.Contains(ready.Manifest.Capabilities, "scrape.fetch") || ready.Nonce != nonce || ready.InstanceID != scope.InstanceID {
+	if pluginconfig.ValidateManifest(ready.Manifest, PluginID, "scraper") != nil || !slices.Contains(ready.Manifest.Capabilities, "scrape.search") || !slices.Contains(ready.Manifest.Capabilities, "scrape.fetch") || ready.Nonce != nonce || ready.InstanceID != scope.InstanceID {
 		return nil, fmt.Errorf("PROTOCOL_MISMATCH: scraper worker identity mismatch")
 	}
 	if err = ctx.Err(); err != nil {

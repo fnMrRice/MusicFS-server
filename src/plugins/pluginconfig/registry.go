@@ -3,7 +3,6 @@ package pluginconfig
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sync"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -33,9 +32,6 @@ func Register(d Declaration) error {
 	if d.Identity == nil || d.Identity.Validate(d.ID) != nil || !pluginproto.ValidPluginVersion(d.Version) || (d.Role != "provider" && d.Role != "audio" && d.Role != "scraper") {
 		return fmt.Errorf("invalid plugin registration")
 	}
-	if (d.Execution == "sandbox" || d.ExternalNative) && (d.Identity.Desc == "" || !slices.Contains(d.Identity.Types, d.Role)) {
-		return fmt.Errorf("external plugin declaration requires a description and its registered type")
-	}
 	if d.Role == "provider" && d.SourceType != pluginproto.SourceLocal && d.SourceType != pluginproto.SourceNetwork || d.Role != "provider" && d.SourceType != "" {
 		return fmt.Errorf("invalid registered source type")
 	}
@@ -57,11 +53,10 @@ func Register(d Declaration) error {
 			return &copy
 		}
 	}
-	if d.Identity.Execution != "" && d.Identity.Execution != d.Execution {
+	if d.Identity.Execution != d.Execution {
 		return fmt.Errorf("plugin identity and execution declaration disagree")
 	}
 	d.Identity = d.Identity.Clone()
-	d.Identity.Execution = d.Execution
 	registered.Lock()
 	defer registered.Unlock()
 	if _, ok := registered.items[d.ID]; ok {

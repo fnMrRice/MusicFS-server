@@ -13,8 +13,8 @@ import (
 const NativeFixtureID = "test.source.native-fixture"
 
 func NativeFixtureIdentity() *pluginproto.PluginIdentity {
-	types := []string{"provider", "directory-source"}
-	return &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DefaultIdentityOptions(NativeFixtureID, types), ID: NativeFixtureID, Execution: "native", Name: "Test provider", Desc: "Directory protocol fixture.", Types: types, LocalizedNames: map[string]string{"zh-Hans": "测试本地音乐", "fr": "Musique locale"}, Features: []string{"music-source"}}
+	types := []string{"music-source"}
+	return &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DirectorySourceIdentityOptions(), ID: NativeFixtureID, Execution: "native", Name: "Test provider", Desc: "Directory protocol fixture.", Types: types, LocalizedNames: map[string]string{"zh-Hans": "测试本地音乐", "fr": "Musique locale"}, Features: []string{"directory-source"}}
 }
 
 var registerFixture = sync.OnceValue(func() error {

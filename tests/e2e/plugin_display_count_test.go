@@ -19,7 +19,7 @@ func pluginDisplaySnapshot(t *testing.T, c *client) map[string]plugincontrol.Plu
 	testkit.ValidateHTTP(t, "PluginManagementSnapshot", raw)
 	items := map[string]plugincontrol.Plugin{}
 	for _, item := range snapshot.Items {
-		items[item.PluginID] = item
+		items[item.Plugin.ID] = item
 	}
 	return items
 }

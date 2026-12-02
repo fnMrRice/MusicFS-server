@@ -335,6 +335,6 @@ func (w *worker) handshake(raw json.RawMessage) (pluginproto.Ready, error) {
 		return pluginproto.Ready{}, pluginproto.Failure("TEMPORARY_FAILURE", "Online plugin factory returned no client")
 	}
 	w.hello, w.client = hello, client
-	manifest := pluginproto.Manifest{PluginID: w.plugin.Descriptor.Plugin.ID, Plugin: w.plugin.Descriptor.Plugin, PluginVersion: w.plugin.Version, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: true, SourceType: "network", Roles: []string{"provider"}, Capabilities: w.plugin.capabilities(), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
+	manifest := pluginproto.Manifest{Plugin: w.plugin.Descriptor.Plugin, PluginVersion: w.plugin.Version, ProtocolVersion: pluginproto.ProtocolVersion, SupportsMultipleInstances: true, SourceType: "network", Roles: []string{"provider"}, Capabilities: w.plugin.capabilities(), Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH}, MaxMessageBytes: pluginproto.MaxMessageBytes, MaxPageItems: online.MaxPageItems}
 	return pluginproto.Ready{Manifest: manifest, InstanceID: hello.InstanceID, Nonce: hello.Nonce}, nil
 }

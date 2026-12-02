@@ -206,7 +206,7 @@ func (p *Processor) Open(ctx context.Context, taskID, assetID string, input io.R
 	if err = peer.Call(startup, "host.hello", hello, &ready); err != nil {
 		return nil, err
 	}
-	if pluginconfig.ValidateManifest(ready.Manifest, "audio") != nil || ready.Manifest.PluginID != "musicfs.plugin.decoder.ncm" || !slices.Contains(ready.Manifest.Capabilities, "audio.decrypt") || ready.Nonce != nonce || ready.InstanceID != hello.InstanceID {
+	if pluginconfig.ValidateManifest(ready.Manifest, "musicfs.plugin.decoder.ncm", "audio") != nil || !slices.Contains(ready.Manifest.Capabilities, "audio.decrypt") || ready.Nonce != nonce || ready.InstanceID != hello.InstanceID {
 		return nil, fmt.Errorf("PROTOCOL_MISMATCH: NCM worker identity mismatch")
 	}
 	if err = pluginservices.Activate(startup, peer, ready.Manifest.Plugin, p.config.HostServices); err != nil {

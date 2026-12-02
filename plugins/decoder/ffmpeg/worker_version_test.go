@@ -36,7 +36,7 @@ func TestOldAudioWorkerHelper(t *testing.T) {
 			return nil, err
 		}
 		return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{
-			PluginID: "musicfs.plugin.decoder.ffmpeg", Plugin: pluginconfig.Identity("musicfs.plugin.decoder.ffmpeg"),
+			Plugin:        pluginconfig.Identity("musicfs.plugin.decoder.ffmpeg"),
 			PluginVersion: version, ProtocolVersion: pluginproto.ProtocolVersion,
 			Roles: []string{"audio"}, Capabilities: []string{"audio.decode", "audio.dsp", "audio.encode", "audio.mux"},
 			Systems: []string{runtime.GOOS}, Architectures: []string{runtime.GOARCH},

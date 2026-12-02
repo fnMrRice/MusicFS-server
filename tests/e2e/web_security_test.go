@@ -84,7 +84,7 @@ func registerWebPolicySource(t *testing.T) {
 	factory := func(platform, host string) onlineplugins.PluginFactory {
 		return func(onlineplugins.Options) provider.Plugin {
 			descriptor := pluginproto.OnlinePolicy(platform)
-			descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Web policy source", Desc: "Image policy test source.", Types: []string{"provider"}, Execution: "native", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+			descriptor.Plugin = &pluginproto.PluginIdentity{ID: pluginproto.OnlinePluginID(platform), Name: "Web policy source", Desc: "Image policy test source.", Types: []string{"music-source"}, Execution: "native", LocalizedNames: map[string]string{}}
 			descriptor.Resources.ImageHosts = []string{host}
 			return provider.Plugin{Descriptor: descriptor, Version: "1.0.0", NewClient: func(online.Scope, time.Duration) (provider.Client, error) {
 				return nil, fmt.Errorf("CSP fixture does not create a worker")

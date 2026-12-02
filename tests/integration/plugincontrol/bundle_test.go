@@ -73,7 +73,7 @@ plugins:
 		t.Helper()
 		for deadline := time.Now().Add(5 * time.Second); ; {
 			for _, p := range m.Snapshot().Items {
-				if p.PluginID == "musicfs.plugin.source.localfiles" && p.Instances[0].RuntimeState == state {
+				if p.Plugin.ID == "musicfs.plugin.source.localfiles" && p.Instances[0].RuntimeState == state {
 					return
 				}
 			}
@@ -85,7 +85,7 @@ plugins:
 	}
 	assertState("pending_configuration")
 	for _, plugin := range m.Snapshot().Items {
-		if plugin.Version == "" || plugin.Version != bundledplugin.Version(plugin.PluginID) {
+		if plugin.Version == "" || plugin.Version != bundledplugin.Version(plugin.Plugin.ID) {
 			t.Fatalf("pending bundle plugin lost its release declaration: %+v", plugin)
 		}
 	}

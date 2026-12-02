@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/settings"
@@ -20,6 +21,7 @@ import (
 
 // PluginOptionFiles 保存当前部署的可信字段声明。每个文件只包含该插件的实际值。
 type PluginOptionFiles struct {
+	deployment   Config
 	writeMu      sync.Mutex
 	dir          string
 	mu           sync.RWMutex
@@ -27,15 +29,18 @@ type PluginOptionFiles struct {
 }
 
 type optionDocument struct {
-	Revision      int64           `yaml:"revision"`
-	Preference    settings.Values `yaml:"preference"`
-	Configuration settings.Values `yaml:"configuration"`
+	Revision int64 `yaml:"revision"`
+	// 使用无名映射，使 YAML 列表内的对象与 JSON 解码得到的 map[string]any 一致。
+	Preference    map[string]any `yaml:"preference"`
+	Configuration map[string]any `yaml:"configuration"`
 }
 
 var pluginOptionID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*(\.[a-zA-Z0-9_-]+)*$`)
 
-func NewPluginOptionFiles(dataRoot string) *PluginOptionFiles {
-	return &PluginOptionFiles{dir: filepath.Join(dataRoot, "plugin-config"), declarations: map[string]*pluginproto.PluginIdentity{}}
+const maxPluginOptionBytes = 1 << 20
+
+func NewPluginOptionFiles(c Config) *PluginOptionFiles {
+	return &PluginOptionFiles{deployment: c, dir: filepath.Join(c.DataRoot, "plugin-config"), declarations: map[string]*pluginproto.PluginIdentity{}}
 }
 
 func (f *PluginOptionFiles) Identity(id string) *pluginproto.PluginIdentity {
@@ -124,7 +129,7 @@ func readOptions(path string, id *pluginproto.PluginIdentity) (optionDocument, [
 	if err != nil {
 		return doc, digest, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 1<<20 {
+	if !info.Mode().IsRegular() || info.Size() > maxPluginOptionBytes {
 		return doc, digest, fmt.Errorf("invalid plugin settings file")
 	}
 	input, err := os.Open(path)
@@ -132,8 +137,8 @@ func readOptions(path string, id *pluginproto.PluginIdentity) (optionDocument, [
 		return doc, digest, err
 	}
 	defer input.Close()
-	raw, err := io.ReadAll(io.LimitReader(input, 1<<20+1))
-	if err != nil || len(raw) > 1<<20 {
+	raw, err := io.ReadAll(io.LimitReader(input, maxPluginOptionBytes+1))
+	if err != nil || len(raw) > maxPluginOptionBytes {
 		return doc, digest, fmt.Errorf("cannot read bounded plugin settings")
 	}
 	doc, err = decodePluginOptions(raw, id)
@@ -142,7 +147,7 @@ func readOptions(path string, id *pluginproto.PluginIdentity) (optionDocument, [
 
 func decodePluginOptions(raw []byte, id *pluginproto.PluginIdentity) (optionDocument, error) {
 	var doc optionDocument
-	if len(raw) > 1<<20 {
+	if len(raw) > maxPluginOptionBytes {
 		return doc, fmt.Errorf("cannot read bounded plugin settings")
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
@@ -283,10 +288,18 @@ func (f *PluginOptionFiles) PutPluginSettings(ctx context.Context, owner, id str
 	if err != nil {
 		return settings.Record{}, err
 	}
+	if id == local.PluginID {
+		if err := f.deployment.validateFilePreferences(doc.Preference); err != nil {
+			return settings.Record{}, err
+		}
+	}
 	doc.Revision++
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return settings.Record{}, err
+	}
+	if len(raw) > maxPluginOptionBytes {
+		return settings.Record{}, domain.Fail("INVALID_ARGUMENT", "Plugin settings exceed the file size limit")
 	}
 	err = atomicWriteConfig(path, raw, func() error {
 		_, current, err := readOptions(path, d)

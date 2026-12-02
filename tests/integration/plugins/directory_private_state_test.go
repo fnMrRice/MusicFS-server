@@ -16,8 +16,8 @@ import (
 
 func TestDirectoryProviderWithoutRebindCapabilityKeepsPrivateState(t *testing.T) {
 	const id = "test.source.private-state"
-	types := []string{"provider", "directory-source"}
-	identity := &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DefaultIdentityOptions(id, types), ID: id, Desc: "Test directory provider.", Types: types, Execution: "native", Name: "Private state provider", LocalizedNames: map[string]string{}, Features: []string{"music-source"}}
+	types := []string{"music-source"}
+	identity := &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DirectorySourceIdentityOptions(), ID: id, Desc: "Test directory provider.", Types: types, Execution: "native", Name: "Private state provider", LocalizedNames: map[string]string{}, Features: []string{"directory-source"}}
 	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestDirectoryProviderWithoutRebindCapabilityKeepsPrivateState(t *testing.T)
 			if err := json.Unmarshal(raw, &hello); err != nil {
 				return nil, err
 			}
-			return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{PluginID: id, Plugin: identity, PluginVersion: "1.0.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: pluginproto.SourceLocal, Roles: []string{"provider"}, Capabilities: []string{"library.packages"}, Configuration: pluginconfig.Configuration(id), MaxPageItems: pluginproto.MaxPageItems, MaxMessageBytes: pluginproto.MaxMessageBytes}}, nil
+			return pluginproto.Ready{InstanceID: hello.InstanceID, Nonce: hello.Nonce, Manifest: pluginproto.Manifest{Plugin: identity, PluginVersion: "1.0.0", ProtocolVersion: pluginproto.ProtocolVersion, SourceType: pluginproto.SourceLocal, Roles: []string{"provider"}, Capabilities: []string{"library.packages"}, Configuration: pluginconfig.Configuration(id), MaxPageItems: pluginproto.MaxPageItems, MaxMessageBytes: pluginproto.MaxMessageBytes}}, nil
 		})
 		peer.Wait()
 		return peer.Err()

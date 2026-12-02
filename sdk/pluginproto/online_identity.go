@@ -23,10 +23,8 @@ type PluginIdentity struct {
 	Execution             string            `json:"execution"`
 	LocalizedNames        map[string]string `json:"-"`
 	LocalizedDescriptions map[string]string `json:"-"`
-	Features              []string          `json:"features"`
+	Features              []string          `json:"features,omitempty"`
 }
-
-type OnlinePlugin = PluginIdentity
 
 // identityWire 是所有控制协议与 HTTP 管理接口共用的插件自述。
 type identityWire struct {
@@ -36,7 +34,7 @@ type identityWire struct {
 	Description map[string]string `json:"description"`
 	Types       []string          `json:"type"`
 	Execution   string            `json:"execution"`
-	Features    []string          `json:"features"`
+	Features    []string          `json:"features,omitempty"`
 }
 
 func localizedText(common string, values map[string]string) map[string]string {
@@ -113,7 +111,7 @@ var onlineLanguageTag = regexp.MustCompile(`^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$`
 var pluginFeature = regexp.MustCompile(`^[a-z][a-z0-9]*([.-][a-z0-9]+)*$`)
 
 func (p *PluginIdentity) Validate(expectedID string) error {
-	if p == nil || expectedID == "" || p.ID != expectedID || !onlineDisplayName(p.Name) || p.LocalizedNames == nil || len(p.LocalizedNames) > 64 || len(p.LocalizedDescriptions) > 64 || p.Features == nil || len(p.Features) > 32 {
+	if p == nil || expectedID == "" || p.ID != expectedID || !onlineDisplayName(p.Name) || p.LocalizedNames == nil || len(p.LocalizedNames) > 64 || len(p.LocalizedDescriptions) > 64 || len(p.Features) > 32 {
 		return Failure("PROTOCOL_MISMATCH", "Invalid plugin display identity")
 	}
 	if !utf8.ValidString(p.Desc) || strings.TrimSpace(p.Desc) != p.Desc || p.Desc == "" || utf8.RuneCountInString(p.Desc) > 1024 || strings.ContainsFunc(p.Desc, unicode.IsControl) || len(p.Types) == 0 || len(p.Types) > 32 {
@@ -121,7 +119,7 @@ func (p *PluginIdentity) Validate(expectedID string) error {
 	}
 	types := make(map[string]bool, len(p.Types))
 	for _, kind := range p.Types {
-		if len(kind) > 64 || !pluginFeature.MatchString(kind) || types[kind] {
+		if !validPluginType(kind) || types[kind] {
 			return Failure("PROTOCOL_MISMATCH", "Invalid or duplicate plugin type")
 		}
 		types[kind] = true

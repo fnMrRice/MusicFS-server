@@ -10,8 +10,8 @@ import (
 
 func TestReplacementBuiltinInventoryUsesActualAssemblyDeclarations(t *testing.T) {
 	declarations := []plugincontrol.BuiltinDeclaration{
-		{PluginID: "example.analysis.alternative", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"metadata"}, ID: "example.analysis.alternative", Name: "Alternative Analyzer", LocalizedNames: map[string]string{}, Features: []string{"audio-analysis"}}, Version: "4.0.0", Capabilities: []string{"fingerprint.alternative"}, Configured: func(c config.Config) bool { return c.Fingerprinting.Enabled }},
-		{PluginID: "example.tags.alternative", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"metadata"}, ID: "example.tags.alternative", Name: "Alternative Tags", LocalizedNames: map[string]string{}, Features: []string{"metadata"}}, Version: "2.0.0", Capabilities: []string{"tags.alternative.rewrite"}, Configured: func(c config.Config) bool { return c.WriteBack.Enabled }},
+		{PluginID: "example.analysis.alternative", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"audio-analysis"}, ID: "example.analysis.alternative", Name: "Alternative Analyzer", LocalizedNames: map[string]string{}}, Version: "4.0.0", Capabilities: []string{"fingerprint.alternative"}, Configured: func(c config.Config) bool { return c.Fingerprinting.Enabled }},
+		{PluginID: "example.tags.alternative", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"metadata"}, ID: "example.tags.alternative", Name: "Alternative Tags", LocalizedNames: map[string]string{}}, Version: "2.0.0", Capabilities: []string{"tags.alternative.rewrite"}, Configured: func(c config.Config) bool { return c.WriteBack.Enabled }},
 	}
 	cfg := config.Config{Fingerprinting: config.FingerprintingConfig{Enabled: true}}
 	m, err := plugincontrol.NewWithBuiltins(t.Context(), cfg, nil, nil, declarations)
@@ -23,7 +23,7 @@ func TestReplacementBuiltinInventoryUsesActualAssemblyDeclarations(t *testing.T)
 	declarations[0].Identity.Name = "mutated"
 	items := map[string]plugincontrol.Plugin{}
 	for _, p := range m.Snapshot().Items {
-		items[p.PluginID] = p
+		items[p.Plugin.ID] = p
 	}
 	for _, id := range []string{"musicfs.plugin.analysis.chromaprint", "musicfs.plugin.tags.flac"} {
 		if _, exists := items[id]; exists {
@@ -39,16 +39,16 @@ func TestReplacementBuiltinInventoryUsesActualAssemblyDeclarations(t *testing.T)
 		t.Fatalf("replacement tag format declaration was lost: %+v", tags)
 	}
 	analyzer.Plugin.Name, analyzer.Builtin.Capabilities[0] = "snapshot mutation", "snapshot mutation"
-	if again := managedItem(t, m, analyzer.PluginID); again.Plugin.Name != "Alternative Analyzer" || again.Builtin.Capabilities[0] != "fingerprint.alternative" {
+	if again := managedItem(t, m, analyzer.Plugin.ID); again.Plugin.Name != "Alternative Analyzer" || again.Builtin.Capabilities[0] != "fingerprint.alternative" {
 		t.Fatal("managed inventory shares mutable declarations")
 	}
-	if _, err = m.Change(t.Context(), "admin", config.Change{PluginID: analyzer.PluginID, Enabled: false}); err == nil || pluginproto.ErrorCode(err) != "UNSUPPORTED" {
+	if _, err = m.Change(t.Context(), "admin", config.Change{PluginID: analyzer.Plugin.ID, Enabled: false}); err == nil || pluginproto.ErrorCode(err) != "UNSUPPORTED" {
 		t.Fatal("replacement builtin accepted instance state mutation", err)
 	}
 }
 
 func TestBuiltinAssemblyRejectsDuplicateAndInvalidDeclarations(t *testing.T) {
-	valid := plugincontrol.BuiltinDeclaration{PluginID: "example.tags.valid", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"metadata"}, ID: "example.tags.valid", Name: "Tags", LocalizedNames: map[string]string{}, Features: []string{"metadata"}}, Version: "1.0.0", Capabilities: []string{"tags.rewrite"}, Configured: func(config.Config) bool { return true }}
+	valid := plugincontrol.BuiltinDeclaration{PluginID: "example.tags.valid", Identity: &pluginproto.PluginIdentity{Execution: "native", Desc: "Replacement implementation fixture.", Types: []string{"metadata"}, ID: "example.tags.valid", Name: "Tags", LocalizedNames: map[string]string{}}, Version: "1.0.0", Capabilities: []string{"tags.rewrite"}, Configured: func(config.Config) bool { return true }}
 	invalid := valid
 	invalid.Version = ""
 	for _, declarations := range [][]plugincontrol.BuiltinDeclaration{{valid, valid}, {invalid}} {

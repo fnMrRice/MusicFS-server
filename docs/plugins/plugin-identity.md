@@ -25,9 +25,8 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
     "id": "musicfs.plugin.source.netease",
     "name": {"common":"NetEase Cloud Music","zh":"网易云音乐","zh_Hans":"网易云音乐","zh_Hant":"網易雲音樂"},
     "description": {"common":"Search and stream music from NetEase Cloud Music."},
-    "type": ["provider","online-source"],
+    "type": ["music-source"],
     "execution": "native",
-    "features": ["music-source"],
     "permission": {"provides":[],"requires":[]}
   }
 }
@@ -39,10 +38,10 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 | --- | --- |
 | `plugin.id` | 插件稳定身份，必须与已验证的握手 manifest 身份一致，不随显示语言改变 |
 | `plugin.name`、`plugin.description` | 多语言名称与说明，均须提供 `common`。可用 `zh_CN`、`zh_Hant` 等语言标签提供译文 |
-| `plugin.type` | 该实现提供的一个或多个业务类型 |
+| `plugin.type` | 管理列表筛选使用的业务类型数组，每个插件显式声明一个或多个。可选值为 `music-source`、`content-type`、`resource-acquisition`、`audio-codec`、`audio-analysis`、`audio-dsp`、`metadata`、`scraper` 和 `database`。 |
 | `plugin.execution` | 插件唯一声明的执行方式，取 `sandbox` 或 `native`，管理/部署配置不能修改 |
 | `plugin.permission` | `provides` 声明服务权限，`requires` 声明所需权限。宿主按注册事实和实例授权检查 |
-| `plugin.features` | 插件提供的功能分类；音乐来源声明 `music-source`，与逐项业务能力 `capabilities` 分开 |
+| `plugin.features` | 可选的具体功能标签。本地音乐与 CD 专辑声明 `directory-source`，用于显示目录管理入口。 |
 | `supportsMultipleInstances` | 插件是否允许多份独立配置；通过握手及管理接口查询 |
 | manifest `pluginVersion` / 管理项 `version` | 必填插件发行版本，使用最多 128 字符的有效 SemVer；不是 Server 版本、协议版本或实例修订 |
 | 管理项 `displayCount` | 可选 `{value, unit, localizedUnits}`；本地音乐由宿主统计授权根，其他来源由插件提供，只汇总当前管理范围内的完整有效值 |
@@ -56,11 +55,11 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 
 名称和说明使用 UTF-8，分别限 1—128、1—1024 个 Unicode 字符，均不含控制字符或首尾空白。每个映射除 `common` 外最多包含 64 项译文，语言标签最多 63 个字符。宿主将 `_` 与 `-` 视为同一分隔符，并拒绝重复的语言标签。
 
-`features` 必须为非 null 数组，最多 32 项、不可重复，每项 1—64 字符并匹配 `^[a-z][a-z0-9]*([.-][a-z0-9]+)*$`。当前在线 Provider 和 Local Files 都必须包含 `music-source`，不因此推断它们支持登录、扫描或列歌单。设置页将来源配置和在线账号操作合并到同一个“音乐来源”区域。
+`features` 在插件有额外功能时提供，最多 32 项。音乐来源由 `type` 中的 `music-source` 标识。登录、扫描和歌单操作分别检查相应业务能力。
 
-NCM 与 FFmpeg 声明 `audio-codec`，在插件列表归入“音频编解码”；声道转换与其他 DSP 声明 `audio-dsp`，归入“DSP”。分类由声明决定，不根据插件 ID 前缀推断。声道转换继续保留稳定 ID `musicfs.plugin.decoder.channelmix`，已有配置、日志关联和处理身份不因源码归类改变；其实现位于 `plugins/dsp/channelmix`。Web 继续识别旧版本插件声明的 `audio-processing`、`audio-decryption` 与 `decode` 分类。
+本地音乐及在线来源的类型均为 `music-source`。CD 专辑同时声明 `music-source` 与 `content-type`。目录管理入口依据插件的 `directory-source` 功能和实例授权显示。NCM 与 FFmpeg 声明 `audio-codec`，声道转换与 DSP 效果声明 `audio-dsp`。
 
-`plugins/transform/thumbnail`、`plugins/tags/*` 和 `plugins/scraper/*` 统一声明 `metadata`，在插件列表归入“元数据”。当前实现分别为封面缩略图、FLAC 标签格式和本地元数据提取；插件 ID、源码目录、执行角色和 SDK 接口保持不变。具体能力继续由 `capabilities` 声明，例如 `artwork.thumbnail256`、`tags.flac.rewrite`，以及 Scraper 的 `scrape.search`、`scrape.fetch`、`lyrics` 和 `artwork`。此分类调整不改变握手校验和多实例策略，不需要迁移现有配置。
+封面缩略图和 FLAC 标签格式声明 `metadata`，各刮削插件声明 `scraper`。实例的业务方法由其协议角色和 `capabilities` 描述，例如 `tags.flac.rewrite`、`scrape.search` 与 `scrape.fetch`。
 
 `plugins/analysis/chromaprint` 与 `plugins/matching/standard` 统一声明 `audio-analysis`，在插件列表归入“音频分析”。标准录音匹配保留原显示名和 `matching.candidates` 能力，继续负责候选评分；功能分类不改变插件 ID、设置页面或人工关联流程。
 
@@ -81,8 +80,7 @@ Web 插件列表通过管理接口的 `displayCount` 展示插件统计。本地
 - 内置 Local Files 使用插件代码内同一个声明函数提供默认名 `Local Music` 和中文名“本地音乐”。首次待选择目录、禁用、清空选择后重启等尚无 Worker 的状态仍返回 `plugin`；该声明不授予扫描能力，也不启用 Worker。成功启动后以实际 Worker 的已验证声明为准，因此自定义 Worker 的名称不会被内置默认名覆盖。
 - 其他从未成功取得声明的实例可省略 HTTP `plugin`。前端显示通用未知来源提示，不根据 `qq-public` 等内部编号或旧配置别名推断名称。运行期间取得的 Worker 声明缓存不持久化到磁盘。
 - Server、随包 Worker 和 Web 必须配套升级；旧插件 ID、缺少必填身份或多实例声明不匹配的 Worker 会被拒绝。管理接口增加插件身份和多实例能力，实例字段改用 UUID；旧客户端的硬编码名称、实例 ID 或严格响应校验需要同步更新。
-- 通用 manifest 的 `plugin` 字段必须存在，音频与 Scraper 同样提供别名。音乐来源还必须声明 `music-source` 功能。
-- 新 Web 可连接未提供 `plugin` 的旧 Server，但这类在线来源只显示通用提示。旧 Web 可忽略新字段，只有更新 Web 才会采用插件提供的名称与译名。桌面 Client 当前只有设计文档，后续实现须消费该声明。
+- 通用 manifest 通过必填的 `plugin.id` 声明身份。音频和刮削插件也提供显示名。音乐来源在 `plugin.type` 中声明 `music-source`。
 
 这些声明不代表未验证第三方插件已获得完整支持；平台登录和业务能力的实际验收范围仍见 [平台账号登录](../providers/platform-login.md)。
 

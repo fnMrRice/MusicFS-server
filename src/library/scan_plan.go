@@ -38,7 +38,7 @@ func (s *Service) BuildScanPlan(ctx context.Context, owner, provider string, inp
 	if err := s.checkProviderWork(ctx, r); err != nil {
 		return pluginproto.ScanPlan{}, err
 	}
-	if r.Worker == nil {
+	if r.Worker == nil || r.Worker.Manifest.Plugin == nil {
 		return pluginproto.ScanPlan{}, domain.Fail("SOURCE_OFFLINE", "Provider is offline")
 	}
 	select {
@@ -65,7 +65,7 @@ func (s *Service) BuildScanPlan(ctx context.Context, owner, provider string, inp
 	for _, root := range r.Worker.Access.Roots() {
 		roots[root.ID] = root.ExpectedIdentity
 	}
-	plan := pluginproto.ScanPlan{PlanVersion: pluginproto.ScanPlanVersion, Mode: input.Mode, PluginID: r.Worker.Manifest.PluginID, PluginVersion: r.Worker.Manifest.PluginVersion, SchemaRevision: input.SchemaRevision, ConfigRevision: r.ConfigRevision, Options: options}
+	plan := pluginproto.ScanPlan{PlanVersion: pluginproto.ScanPlanVersion, Mode: input.Mode, PluginID: r.Worker.Manifest.Plugin.ID, PluginVersion: r.Worker.Manifest.PluginVersion, SchemaRevision: input.SchemaRevision, ConfigRevision: r.ConfigRevision, Options: options}
 	plan.RootOptions = map[string]pluginproto.ImportOptions{}
 	plan.RefreshMetadata = input.RefreshMetadata
 	for _, id := range input.RootIDs {
@@ -97,7 +97,7 @@ func (s *Service) BuildScanPlan(ctx context.Context, owner, provider string, inp
 // Recovered tasks retain their exact plan. A new runtime configuration cannot
 // silently reinterpret a queued request's roots, defaults, or plugin version.
 func validateRuntimePlan(r Runtime, plan pluginproto.ScanPlan) error {
-	if r.Configuration == nil || r.ConfigRevision != plan.ConfigRevision || r.Configuration.SchemaRevision != plan.SchemaRevision || r.Worker.Manifest.PluginID != plan.PluginID || r.Worker.Manifest.PluginVersion != plan.PluginVersion {
+	if r.Worker == nil || r.Worker.Manifest.Plugin == nil || r.Configuration == nil || r.ConfigRevision != plan.ConfigRevision || r.Configuration.SchemaRevision != plan.SchemaRevision || r.Worker.Manifest.Plugin.ID != plan.PluginID || r.Worker.Manifest.PluginVersion != plan.PluginVersion {
 		return domain.Fail("RESOURCE_CHANGED", "Scan configuration changed; submit a new scan")
 	}
 	if err := r.Configuration.ValidateOptions(plan.Options); err != nil {

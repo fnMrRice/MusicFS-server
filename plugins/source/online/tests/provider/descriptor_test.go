@@ -26,19 +26,21 @@ func TestPluginOwnsDisplayIdentityAndAcceptsCustomTranslations(t *testing.T) {
 
 func TestOnlineDescriptorRejectsInvalidIdentityAndPreservesCapabilityPolicy(t *testing.T) {
 	for name, mutate := range map[string]func(*pluginproto.OnlineDescriptor){
-		"missing":                func(d *pluginproto.OnlineDescriptor) { d.Plugin = nil },
-		"identity":               func(d *pluginproto.OnlineDescriptor) { d.Plugin.ID = "musicfs.plugin.source.qqmusic" },
-		"empty":                  func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = "" },
-		"whitespace":             func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = " Name" },
-		"control":                func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = "Bad\nName" },
-		"long":                   func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = strings.Repeat("音", 129) },
-		"missing translations":   func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames = nil },
-		"missing features":       func(d *pluginproto.OnlineDescriptor) { d.Plugin.Features = nil },
-		"missing source feature": func(d *pluginproto.OnlineDescriptor) { d.Plugin.Features = []string{"another-feature"} },
-		"duplicate feature":      func(d *pluginproto.OnlineDescriptor) { d.Plugin.Features = []string{"music-source", "music-source"} },
-		"invalid feature":        func(d *pluginproto.OnlineDescriptor) { d.Plugin.Features = []string{"music-source", "bad_feature"} },
+		"missing":              func(d *pluginproto.OnlineDescriptor) { d.Plugin = nil },
+		"identity":             func(d *pluginproto.OnlineDescriptor) { d.Plugin.ID = "musicfs.plugin.source.qqmusic" },
+		"empty":                func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = "" },
+		"whitespace":           func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = " Name" },
+		"control":              func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = "Bad\nName" },
+		"long":                 func(d *pluginproto.OnlineDescriptor) { d.Plugin.Name = strings.Repeat("音", 129) },
+		"missing translations": func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames = nil },
+		"missing types":        func(d *pluginproto.OnlineDescriptor) { d.Plugin.Types = nil },
+		"wrong source type":    func(d *pluginproto.OnlineDescriptor) { d.Plugin.Types = []string{"metadata"} },
+		"duplicate feature": func(d *pluginproto.OnlineDescriptor) {
+			d.Plugin.Features = []string{"sample-feature", "sample-feature"}
+		},
+		"invalid feature": func(d *pluginproto.OnlineDescriptor) { d.Plugin.Features = []string{"sample-feature", "bad_feature"} },
 		"long feature": func(d *pluginproto.OnlineDescriptor) {
-			d.Plugin.Features = []string{"music-source", strings.Repeat("a", 65)}
+			d.Plugin.Features = []string{"sample-feature", strings.Repeat("a", 65)}
 		},
 		"invalid locale":    func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["zh//CN"] = "名称" },
 		"invalid language":  func(d *pluginproto.OnlineDescriptor) { d.Plugin.LocalizedNames["invalidlanguage"] = "Name" },

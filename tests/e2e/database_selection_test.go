@@ -55,26 +55,26 @@ func assertDatabaseConfig(t *testing.T, c *client, catalog plugincontrol.Snapsho
 			continue
 		}
 		if !p.SettingsAvailable || p.Runtime == nil || p.Plugin == nil || len(p.Plugin.Configuration) == 0 {
-			t.Fatalf("database settings are absent for %s", p.PluginID)
+			t.Fatalf("database settings are absent for %s", p.Plugin.ID)
 		}
-		status, raw, _ := c.request(t, "GET", "/api/v1/plugin-settings/"+p.PluginID, nil, "")
+		status, raw, _ := c.request(t, "GET", "/api/v1/plugin-settings/"+p.Plugin.ID, nil, "")
 		var page settings.Page
 		if status != 200 || json.Unmarshal(raw, &page) != nil {
-			t.Fatalf("database settings unavailable for %s: %d", p.PluginID, status)
+			t.Fatalf("database settings unavailable for %s: %d", p.Plugin.ID, status)
 		}
 		testkit.ValidateHTTP(t, "PluginSettingsPage", raw)
 		if len(page.Schema.Fields) != len(p.Plugin.Configuration) {
-			t.Fatalf("incomplete database settings page for %s", p.PluginID)
+			t.Fatalf("incomplete database settings page for %s", p.Plugin.ID)
 		}
 		for _, field := range page.Schema.Fields {
 			if !field.ReadOnly {
-				t.Fatalf("database setting %s.%s must be read-only", p.PluginID, field.Key)
+				t.Fatalf("database setting %s.%s must be read-only", p.Plugin.ID, field.Key)
 			}
 		}
 		if p.Storage.Backend == backend {
 			for key, want := range options {
 				if fmt.Sprint(p.Runtime.Configuration[key]) != want || fmt.Sprint(page.Values[key]) != want {
-					t.Fatalf("%s does not report its configured %s value", p.PluginID, key)
+					t.Fatalf("%s does not report its configured %s value", p.Plugin.ID, key)
 				}
 			}
 		}

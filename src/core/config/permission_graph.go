@@ -59,12 +59,12 @@ func candidateOffers(p Plugin, identity *pluginproto.PluginIdentity) bool {
 	return true
 }
 
-func hostGrants(p Plugin, identity *pluginproto.PluginIdentity) map[string]bool {
+func hostGrants(p Plugin) map[string]bool {
 	grants := map[string]bool{"configuration.read": true, "database.read": true}
 	if p.ExecutionMode() == "native" {
 		grants["execution.native"] = true
 	}
-	if slices.Contains(identity.Types, "directory-source") {
+	if pluginconfig.SupportsDirectories(p.PluginID) {
 		grants["database.write"] = true
 	}
 	for name, targets := range map[string][]string{"network.http": p.Network.HTTP, "network.websocket": p.Network.WebSocket, "network.tcp": p.Network.TCP, "network.udp": p.Network.UDP} {
@@ -91,7 +91,7 @@ func ResolvePluginPermissions(c Config) map[string]PluginPermissions {
 			continue
 		}
 		enabled := candidateOffers(p, identity)
-		entries[p.PluginID] = permissionEntry{enabled, identity.Permission, hostGrants(p, identity)}
+		entries[p.PluginID] = permissionEntry{enabled, identity.Permission, hostGrants(p)}
 	}
 	for _, reader := range resourceplugins.Builtins() {
 		identity := reader.Identity()

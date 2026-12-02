@@ -112,6 +112,8 @@ func (f SettingDeclaration) ValidValue(value any) bool {
 // NormalizeValue 对文件、默认值和接口使用相同校验。多选保留每项首次出现的顺序。
 func (f SettingDeclaration) NormalizeValue(value any) (any, bool) {
 	switch f.Type {
+	case "directoryList":
+		return normalizeDirectoryList(value)
 	case "text":
 		v, ok := value.(string)
 		return v, ok && utf8.ValidString(v) && utf8.RuneCountInString(v) <= 4096

@@ -42,10 +42,8 @@ type Plugin struct {
 	MissingPermissions        []config.MissingPermission  `json:"missingPermissions,omitempty"`
 	Runtime                   *pluginproto.Runtime        `json:"runtime,omitempty"`
 	SettingsAvailable         bool                        `json:"settingsAvailable,omitempty"`
-	PluginID                  string                      `json:"pluginId"`
 	Plugin                    *pluginproto.PluginIdentity `json:"plugin"`
 	Version                   string                      `json:"version"`
-	Execution                 string                      `json:"execution,omitempty"`
 	Builtin                   *BuiltinStatus              `json:"builtin,omitempty"`
 	DisplayCount              *plugindisplay.Count        `json:"displayCount,omitempty"`
 	SupportsMultipleInstances bool                        `json:"supportsMultipleInstances"`

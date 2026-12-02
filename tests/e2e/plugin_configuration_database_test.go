@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
@@ -62,7 +61,7 @@ func databaseConfiguredLocalDirectory(t *testing.T, backend string, options map[
 	assertDatabaseConfig(t, c, catalog, backend, options)
 	declared := map[string]string{}
 	for _, p := range catalog.Items {
-		if p.Plugin == nil || len(p.Plugin.Features) != 1 || p.Plugin.Features[0] != resource.Feature || p.Builtin == nil {
+		if p.Plugin == nil || len(p.Plugin.Types) != 1 || p.Plugin.Types[0] != "resource-acquisition" || p.Builtin == nil {
 			continue
 		}
 		declared[p.Plugin.Name] = strings.Join(p.Builtin.Capabilities, ",")

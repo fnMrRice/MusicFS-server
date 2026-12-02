@@ -17,7 +17,6 @@ type StorageDeclaration struct {
 
 type StorageStatus struct {
 	Backend            string `json:"backend"`
-	Mode               string `json:"mode"`
 	Selected           bool   `json:"selected"`
 	RuntimeState       string `json:"runtimeState"`
 	ConfigurationError string `json:"configurationError,omitempty"`
@@ -55,7 +54,7 @@ func (m *Manager) databasePlugin(id string) bool {
 func (m *Manager) storagePluginsLocked() []Plugin {
 	plugins := make([]Plugin, 0, len(m.databases))
 	for _, d := range m.databases {
-		status := &StorageStatus{Backend: d.Backend, Mode: "builtin", Selected: d.Backend == m.selectedStorage, RuntimeState: "idle"}
+		status := &StorageStatus{Backend: d.Backend, Selected: d.Backend == m.selectedStorage, RuntimeState: "idle"}
 		if status.Selected {
 			status.RuntimeState = "unknown"
 			if m.repo != nil {
@@ -66,7 +65,7 @@ func (m *Manager) storagePluginsLocked() []Plugin {
 			}
 		}
 		plugins = append(plugins, Plugin{
-			PluginID: d.Identity.ID, Plugin: d.Identity.Clone(), Execution: d.Identity.Execution, Version: d.Version,
+			Plugin: d.Identity.Clone(), Version: d.Version,
 			Required: true, ConfiguredEnabled: true, SettingsAvailable: len(d.Identity.Preference)+len(d.Identity.Configuration) != 0,
 			Storage: status, Instances: []Instance{},
 		})

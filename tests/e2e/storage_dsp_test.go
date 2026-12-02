@@ -132,14 +132,14 @@ func assertStorageCannotBeDisabled(t *testing.T, c *client, managed plugincontro
 			if backend == selected {
 				wantState = "ready"
 			}
-			if seen[backend] || plugin.PluginID != "musicfs.plugin.storage."+backend || !plugin.Required || !plugin.ConfiguredEnabled || plugin.StateMutable ||
-				plugin.Execution != "native" || plugin.Storage.Mode != "builtin" || plugin.Storage.Selected != (backend == selected) || plugin.Storage.RuntimeState != wantState ||
-				plugin.Version != bundledplugin.Version(plugin.PluginID) || len(plugin.Instances) != 0 {
-				t.Fatalf("invalid mandatory storage status for %s: %+v", plugin.PluginID, plugin.Storage)
+			if seen[backend] || plugin.Plugin.ID != "musicfs.plugin.storage."+backend || !plugin.Required || !plugin.ConfiguredEnabled || plugin.StateMutable ||
+				plugin.Plugin.Execution != "native" || plugin.Storage.Selected != (backend == selected) || plugin.Storage.RuntimeState != wantState ||
+				plugin.Version != bundledplugin.Version(plugin.Plugin.ID) || len(plugin.Instances) != 0 {
+				t.Fatalf("invalid mandatory storage status for %s: %+v", plugin.Plugin.ID, plugin.Storage)
 			}
 			seen[backend] = true
 		}
-		if plugin.PluginID == "musicfs.dsp.gain" {
+		if plugin.Plugin.ID == "musicfs.dsp.gain" {
 			t.Fatal("server advertises playback effects")
 		}
 	}

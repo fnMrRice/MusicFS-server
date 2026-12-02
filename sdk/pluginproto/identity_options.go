@@ -46,13 +46,16 @@ func (o IdentityOptions) Clone() IdentityOptions {
 	return o
 }
 
-// DefaultIdentityOptions 返回目录来源等类型的基础依赖。资源读取器自己声明提供的权限。
-func DefaultIdentityOptions(_ string, types []string) IdentityOptions {
+// DefaultIdentityOptions 声明必需权限，其他权限由插件自行列出。
+func DefaultIdentityOptions(required ...string) IdentityOptions {
 	p := PermissionDeclaration{Provides: []PermissionNode{}, Requires: []PermissionRequirement{}}
-	if slices.Contains(types, "directory-source") {
-		for _, name := range []string{"resource.directory.list", "resource.file.read", "database.write"} {
-			p.Requires = append(p.Requires, PermissionRequirement{Name: name, Required: true})
-		}
+	for _, name := range required {
+		p.Requires = append(p.Requires, PermissionRequirement{Name: name, Required: true})
 	}
 	return IdentityOptions{Permission: p}
+}
+
+// DirectorySourceIdentityOptions 是目录来源实现扫描、读取和保存实例状态所需的权限。
+func DirectorySourceIdentityOptions() IdentityOptions {
+	return DefaultIdentityOptions("resource.directory.list", "resource.file.read", "database.write")
 }
