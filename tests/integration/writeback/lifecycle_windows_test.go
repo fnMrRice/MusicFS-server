@@ -8,8 +8,38 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
 )
+
+func TestWriteDirectoryGrantRevokedBeforeReplacementAndRecovery(t *testing.T) {
+	root, original, policy, request, host, journal := setup(t)
+	revoked := false
+	policy.Roots[0].OpenWritable = func() (*os.Root, error) {
+		if revoked {
+			return nil, pluginproto.Failure("ACCESS_DENIED", "Write directory revoked")
+		}
+		return os.OpenRoot(root)
+	}
+	s := service(t, policy, observingJournal{journal, func(record writeback.Record) {
+		if record.Stage == "written" {
+			revoked = true
+		}
+	}}, host)
+	if _, err := s.Apply(t.Context(), "admin", request); pluginproto.ErrorCode(err) != "ACCESS_DENIED" {
+		t.Fatalf("revoked writeback result: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, request.Target.RelativePath)); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("revocation did not preserve the original: %v", err)
+	}
+	if _, err := s.Recover(t.Context(), "admin", request.ID); pluginproto.ErrorCode(err) != "ACCESS_DENIED" {
+		t.Fatalf("recovered outside the writable directory: %v", err)
+	}
+	revoked = false
+	if result, err := s.Recover(t.Context(), "admin", request.ID); err != nil || !result.Changed {
+		t.Fatalf("restored write permission did not recover journal: %+v, %v", result, err)
+	}
+}
 
 func TestNTFSWritebackConcurrentReplay(t *testing.T) {
 	_, _, p, r, h, j := setup(t)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -73,9 +74,14 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 		}
 	}
 	defer stopNative()
-	register := func() {
+	var monitored []string
+	register := func(roots []string) {
 		stopNative()
-		files, err := watchFiles(ctx, o)
+		monitored = roots
+		if len(roots) == 0 {
+			return
+		}
+		files, err := watchFiles(ctx, o, roots)
 		if err == nil {
 			closeNative, err = startNative(ctx, files, func() { signal(hints) }, func() { signal(failures) })
 		}
@@ -88,8 +94,17 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 			o.Logger.Info("scan watch active", "instanceId", o.InstanceID, "directories", len(files))
 		}
 	}
-	register()
+	register(readableRoots(o))
 	p := pending{debounce: o.Debounce, maxDelay: o.MaxDelay}
+	reconcileGrants := func(previous []string, now time.Time) bool {
+		roots := readableRoots(o)
+		if slices.Equal(roots, previous) {
+			return false
+		}
+		register(roots)
+		p.reconcile(now)
+		return true
+	}
 	now := time.Now()
 	p.reconcile(now)
 	nextFull := now.Add(o.FullInterval)
@@ -100,13 +115,17 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	active := ""
+	var activeRoots []string
 	stateUnavailable := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-hints:
-			p.hint(time.Now())
+			// 通知句柄可能早于撤权建立。先更新观察范围，再决定是否提交扫描。
+			if !reconcileGrants(monitored, time.Now()) {
+				p.hint(time.Now())
+			}
 		case <-failures:
 			stopNative()
 			o.Logger.Warn("scan watch degraded to periodic reconciliation", "instanceId", o.InstanceID, "errorCode", "NOTIFICATION_UNAVAILABLE")
@@ -131,6 +150,10 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 				}
 				stateUnavailable = false
 				if job.Status == "paused" {
+					if reconcileGrants(activeRoots, now) {
+						active = ""
+						continue
+					}
 					o.Logger.Warn("scan watch paused until restart", "instanceId", o.InstanceID, "jobId", active)
 					return
 				}
@@ -145,10 +168,10 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 			}
 			// Register newly created directories before scanning their contents.
 			// A racing creation during this handoff is still covered by periodic full scans.
-			register()
-			roots := make([]string, 0, len(o.Plan.Roots))
-			for _, root := range o.Plan.Roots {
-				roots = append(roots, root.RootID)
+			roots := readableRoots(o)
+			register(roots)
+			if len(roots) == 0 {
+				continue
 			}
 			input := library.ScanInput{Mode: mode, SchemaRevision: o.Plan.SchemaRevision, RootIDs: roots}
 			job, merged, err := scanner.Scan(ctx, o.Owner, o.InstanceID, input, domain.NewID())
@@ -157,6 +180,9 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 					return
 				}
 				if pauseError(err) {
+					if reconcileGrants(roots, now) {
+						continue
+					}
 					o.Logger.Warn("scan watch paused until restart", "instanceId", o.InstanceID, "errorCode", pluginproto.ErrorCode(err))
 					return
 				}
@@ -164,6 +190,7 @@ func (w *Watcher) run(ctx context.Context, scanner Scanner, o Options) {
 				continue
 			}
 			active = job.ID
+			activeRoots = roots
 			if merged {
 				p.hint(now)
 			}
@@ -179,7 +206,17 @@ func pauseError(err error) bool {
 	return failure.Code == "AUTH_REQUIRED" || failure.Code == "ACCESS_DENIED" || failure.Code == "SOURCE_OFFLINE"
 }
 
-func watchFiles(ctx context.Context, o Options) (files []*os.File, err error) {
+func readableRoots(o Options) []string {
+	roots := make([]string, 0, len(o.Plan.Roots))
+	for _, root := range o.Plan.Roots {
+		if o.Access.CheckRootAccess(root.RootID) == nil {
+			roots = append(roots, root.RootID)
+		}
+	}
+	return roots
+}
+
+func watchFiles(ctx context.Context, o Options, roots []string) (files []*os.File, err error) {
 	defer func() {
 		if err != nil {
 			for _, f := range files {
@@ -188,8 +225,8 @@ func watchFiles(ctx context.Context, o Options) (files []*os.File, err error) {
 			files = nil
 		}
 	}()
-	for _, root := range o.Plan.Roots {
-		scope, scopeErr := o.Plan.Scope(root.RootID)
+	for _, id := range roots {
+		scope, scopeErr := o.Plan.Scope(id)
 		if scopeErr != nil {
 			return files, scopeErr
 		}

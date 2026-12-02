@@ -49,6 +49,11 @@ func (s *Service) scan(ctx context.Context, j jobs.Job) (int, error) {
 			return len(all), err
 		}
 	}
+	for _, root := range roots {
+		if err := lease.CheckRootAccess(root.RootID); err != nil {
+			return len(all), err
+		}
+	}
 	slog.DebugContext(ctx, "Scan publication started", "jobId", j.ID, "observed", len(all))
 	var stablePathRoots map[string]bool
 	if runtime.GOOS == "windows" && r.Worker.Supports(directoryidentity.Capability) {

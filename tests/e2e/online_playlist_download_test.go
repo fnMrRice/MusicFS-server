@@ -1,7 +1,6 @@
 package e2e_test
 
 import (
-	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"testing"
 	"time"
 
@@ -9,6 +8,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestOnlinePlaylistDownloadWithExplicitQuality(t *testing.T) {

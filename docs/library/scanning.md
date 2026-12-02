@@ -77,7 +77,7 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 
 ## 文件通知与周期补漏
 
-通知调度由宿主实施，仅 Local Files 支持，默认关闭。通过实例配置 API 保存 `watch` 后重建监听器；旧 YAML 仅用作首次配置初始值。插件与实例的当前运行开关也必须启用：
+通知调度由宿主实施，仅 Local Files 支持，默认关闭。示例使用本地文件读取插件中标识为 `collection` 的可读目录。通过实例配置 API 保存 `watch` 后重建监听器；旧 YAML 仅用作首次配置初始值。插件与实例的当前运行开关也必须启用：
 
 ```yaml
 config:
@@ -89,7 +89,7 @@ config:
   musicRoots:
     - id: local
       name: 本地音乐
-      path: /music
+      path: 'local://collection'
 ```
 
 `watch` 可省略，或只覆盖部分字段。`debounceMs`为100—30000毫秒；`maxDelayMs`为100—60000毫秒且不能小于去抖时间；`fullRescanSeconds`为30—86400秒。省略分别采用1000、10000、3600，显式0或null拒绝。时间是触发条件，执行仍须等待扫描队列与来源读取租约，不是完成时限。

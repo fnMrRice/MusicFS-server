@@ -45,9 +45,9 @@ func TestWriteBackActualServerPlaybackGateSelectionAndRestart(t *testing.T) {
 		t.Fatal("synthetic source did not decode to nonzero PCM")
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}, {ID: "read-only-policy", Protocol: "file", Root: ungranted}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music, "read-only-policy": ungranted}, map[string]string{"local": music})
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic writeback", Path: "resource://local"}, {ID: "read-only-policy", Name: "No write grant", Path: "resource://read-only-policy"}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic writeback", Path: "local://local"}, {ID: "read-only-policy", Name: "No write grant", Path: "local://read-only-policy"}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)
@@ -124,6 +124,9 @@ func TestWriteBackActualServerPlaybackGateSelectionAndRestart(t *testing.T) {
 		if !cap.Available || cap.Replacement != "recoverableReplace" || len(cap.Formats) != 1 || cap.Formats[0] != "flac" {
 			t.Fatalf("actual NTFS capability unavailable: %+v", cap)
 		}
+		t.Run("reader-write-grant", func(t *testing.T) {
+			checkWriteBackDirectoryGrant(t, c, cfg.DataRoot, music, ungranted, request)
+		})
 		for _, tc := range []struct {
 			name   string
 			input  writebackhost.Request

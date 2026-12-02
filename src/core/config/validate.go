@@ -244,6 +244,9 @@ func validateSettings(plugin string, settings InstanceConfig, enabled bool, writ
 		}
 		ids[root.ID] = true
 		if IsResourcePath(root.Path) {
+			if IsLocalReaderPath(root.Path) && plugin != localFilesPluginID {
+				return errors.New("local:// roots belong to the local music source")
+			}
 			if err := ValidateDirectoryPath(root.Path); err != nil {
 				return err
 			}

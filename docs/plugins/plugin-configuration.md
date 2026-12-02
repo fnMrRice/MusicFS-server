@@ -1,6 +1,6 @@
 # 插件配置数据库与目录管理
 
-本地音乐来源的扫描目录、名称、扫描默认值与监听设置由管理接口维护，按插件及实例保存到 Server 的配置数据库。部署 YAML 的 `resourceLocations` 定义资源获取插件可以打开的位置。SQLite 的配置数据库位于 `dataRoot/providers/plugin-config.sqlite`。
+本地音乐来源的扫描目录、名称、扫描默认值与监听设置由管理接口维护，按插件及实例保存到 Server 的配置数据库。本机目录由本地文件读取插件授权，远程位置由部署 YAML 的 `resourceLocations` 定义。SQLite 的配置数据库位于 `dataRoot/providers/plugin-config.sqlite`。
 
 上述路径属于默认 SQLite 布局，选择 `storage.backend: postgres` 时，私有配置保存在同一个 PostgreSQL 库的 `musicfs_plugin_values` 表中，重启后的只读预加载使用相同的连接配置。目录配置接口适用于可信注册声明了 `Directories` 的 Provider；Local Files 是默认实现。导入 Schema 与默认值来自插件自己的配置声明，逐目录合并、监听、写回根校验和管理权限统一按目录能力执行。注册新的目录插件时仍须提供对应的运行工厂，并遵守相同的实例配置和目录权限约束。
 
@@ -8,11 +8,12 @@
 
 ### 服务端可读位置
 
-在部署 YAML 的顶层配置 `resourceLocations`。每个位置有独立 ID，由声明对应协议的「资源获取」插件打开。
+在「设置 → 插件管理 → 本地文件读取 → 配置」中，将本机目录添加到「额外可读目录」。例如标识 `collection` 对应服务器路径 `/srv/music`，在普通本地音乐中可选择 `local://collection` 或 `local://collection/Concerts`。这些授权存放在 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 的 `preference.readRoots`。[本地文件配置示例](local-file-service.md#通用文件授权)
+
+远程位置在部署 YAML 的顶层 `resourceLocations` 中配置。每个位置有独立 ID，由对应协议的资源获取插件打开。
 
 | 插件 | protocol | root 的含义 |
 | --- | --- | --- |
-| 本地文件读取 | `file` | 服务端本机目录 |
 | NAS文件读取 | `smb`、`nfs` | SMB 共享名或 NFS 导出目录 |
 | HTTP文件读取 | `http`、`https` | 一个文件的完整 URL，目录选择器将该文件显示为位置的唯一子项 |
 | FTP文件读取 | `ftp` | FTP 账号可见的绝对目录 |
@@ -20,7 +21,6 @@
 
 ```yaml
 resourceLocations:
-  - {id: collection, protocol: file, root: /srv/music}
   - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
   - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
   - {id: concert, protocol: https, root: 'https://media.example.net/live/concert.flac'}
@@ -34,7 +34,8 @@ plugins:
         enabled: true
         config:
           musicRoots:
-            - {id: live, name: 现场录音, path: 'resource://albums/Concerts'}
+            - {id: local-live, name: 本机现场录音, path: 'local://collection/Concerts'}
+            - {id: nas-live, name: NAS 现场录音, path: 'resource://albums/Concerts'}
 ```
 
 FTP 默认为被动模式、TCP 21，省略账号时使用匿名登录。FTP 和 WebDAV 都支持读取普通文件、逐层列目录和按类型分页筛选。本地音乐选择 `resource://incoming/Concerts` 后会扫描该子目录。要限定本地音乐可浏览的 FTP 范围，可将位置的 `root` 设置为对应目录，并使用仅能读取该目录的 FTP 账号。
@@ -43,37 +44,23 @@ WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordE
 
 在线来源使用平台解析的临时 CDN 地址。音频打开时，宿主按实例、任务和平台核准每一跳的目标，HTTP 读取插件传输文件。部署的固定文件位置与平台内置的 CDN 授权分别管理。
 
-`file.root` 是服务端路径，相对路径以 YAML 所在目录为基准。`smb.root` 是共享名，来源通过位置引用选择共享中的子目录。SMB 2/3 默认使用 TCP 445，支持通过 `passwordEnv` 引用环境变量和通过 `domain` 指定域。NFSv3/TCP 的 `root` 是导出路径，`port` 指 rpcbind 端口，默认 111。mountd 和 NFS 服务端口由同一主机的 rpcbind 返回，AUTH_SYS 使用配置的 UID/GID。省略 UID 或 GID 时，对应值为 65534。
+`smb.root` 是共享名，来源通过位置引用选择共享中的子目录。SMB 2/3 默认使用 TCP 445，支持通过 `passwordEnv` 引用环境变量和通过 `domain` 指定域。NFSv3/TCP 的 `root` 是导出路径，`port` 指 rpcbind 端口，默认 111。mountd 和 NFS 服务端口由同一主机的 rpcbind 返回，AUTH_SYS 使用配置的 UID/GID。省略 UID 或 GID 时，对应值为 65534。
 
-本地音乐从 `resourceLocations` 选取音乐根，省略或配置为空列表时，可选位置为空。CD 抓轨通过本地文件读取插件取得可读目录，再从中选择抓轨根。保存或撤销本地可读目录后，后续目录访问会立即使用新授权。[CD 抓轨设置](../library/work-packages.md#配置-cd-抓轨目录)
+本地音乐的目录选择器会合并本地文件读取插件的可读目录和已配置的远程位置。CD 抓轨只使用本地文件读取插件的可读目录，其目录选择器返回 `resource://可读目录标识`。保存或撤销本地可读目录后，后续目录访问会立即使用新授权。[CD 抓轨设置](../library/work-packages.md#配置-cd-抓轨目录)
 
 ### 迁移本地音乐实例
 
-将原先允许读取的每个目录声明为独立的 `file` 位置，选择与旧授权相同的根。例如授权 `D:/Music/Concerts` 时，将该目录本身作为位置的 `root`。然后删除本地音乐实例的 `permissions`，把初始音乐根改为位置引用。
+1. 升级前，记下用于扫描的 `protocol: file` 位置的 ID 与路径。对于 YAML 指定的本机扫描根，保留根 ID，把 `config.musicRoots[].path` 改为 `local://可读目录ID/子目录`。使用过 `permissions.readDirectories` 的部署应移除本地音乐实例的旧 `permissions` 字段。若旧位置仍由其他来源使用，可保留其部署条目。
+2. 启动新版服务后，在「设置 → 插件管理 → 本地文件读取 → 配置 → 额外可读目录」中逐项添加服务器绝对路径。例如把标识 `concerts` 映射到 `D:/Music/Concerts`。容器部署填写容器内的挂载路径。
+3. 在「音乐源 → 本地音乐」移除已保存的旧本机扫描根，重新选择 `local://concerts` 或需要的子目录。已通过管理界面保存的实例以数据库配置为准。远程资源继续使用原有的 `resource://` 位置。
 
-```yaml
-resourceLocations:
-  - {id: concerts, protocol: file, root: 'D:/Music/Concerts'}
-plugins:
-  - pluginId: musicfs.plugin.source.localfiles
-    enabled: true
-    instances:
-      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51
-        enabled: true
-        config:
-          musicRoots:
-            - {id: live, name: 现场录音, path: 'resource://concerts'}
-```
-
-服务端重启后，「插件管理」的资源获取插件按协议列出位置 ID，本地音乐显示已选音乐目录的数量。在「音乐源 → 本地音乐」选择位置或子目录，数据库会保存选中的根。已通过管理界面保存过目录的实例以数据库为准，旧的绝对路径需要在这里重新选择。目录尚未选择或失去授权时，实例进入 `pending_configuration`。
-
-调整 YAML 授权需重启。若授权缩小，数据库设置保留，但越界实例进入待配置且不启动；可通过接口移除越界目录。宿主在设置校验和启动阶段检查路径，在实际读取时从授权目录句柄相对打开所选目录，拒绝通过符号链接或 junction 逃逸。该约束覆盖宿主提供的文件访问接口，不是对插件进程自身 OS 权限的沙箱承诺。
+管理页保存的可读目录对后续访问立即生效。更新部署 YAML 中的远程位置后重启服务。宿主在列目录、保存和读取时按当前授权校验路径，从授权目录句柄相对打开子项，阻止符号链接或 junction 越界。
 
 ## 管理接口
 
 管理员可在目录浏览接口显式传入 `kind=all` 列出文件和目录，`kind=file` 只列普通文件，`kind=directory` 只列目录。每项返回 `kind`，文件长度已知时附带 `sizeBytes`。列表仅包含直接子项，涵盖非音频文件，分页时须继续传相同的 `path` 和 `kind`。例如浏览上述 NAS 目录可请求 `GET /api/v1/admin/plugin-instances/b1548e96-3081-5c9c-8376-bf290e369d51/directories?path=resource%3A%2F%2Falbums%2FConcerts&kind=all`。省略 `kind` 时沿用下述目录选择器响应。
 
-先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`。每项包含名称、路径及可用状态。本地音乐的根路径为 `resource://位置ID`，子目录在其后追加相对路径。离线或不可读的授权根仍显示为 `available: false`。实例处于 `pending_configuration` 时也可浏览。
+先调用 `GET /api/v1/admin/plugin-instances/{instanceId}/directories` 查看允许访问的根目录。省略 `path` 时响应的 `path`、`parentPath` 均为 `null`。每项包含名称、路径及可用状态。普通本地音乐的本机根路径为 `local://可读目录标识`，远程根为 `resource://位置ID`，子目录在其后追加相对路径。离线或不可读的授权根仍显示为 `available: false`。实例处于 `pending_configuration` 时也可浏览。
 
 将选中项的路径作为 URL 编码的 `path` 查询参数请求同一接口。目录选择器省略 `kind`，逐层展示允许根的直接子目录。`parentPath` 最多回到所属授权根，在根本身为 `null`。保存时服务端复核目录权限及与数据、媒体、缓存根的隔离。
 
@@ -88,7 +75,7 @@ plugins:
 ```json
 {
   "musicRoots": [
-    {"id": "collection", "name": "我的收藏", "path": "resource://collection/Concerts", "importDefaults": {"recursive": false, "maxDepth": 0}}
+    {"id": "collection", "name": "我的收藏", "path": "local://collection/Concerts", "importDefaults": {"recursive": false, "maxDepth": 0}}
   ],
   "importDefaults": {
     "recursive": true,

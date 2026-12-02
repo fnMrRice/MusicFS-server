@@ -175,11 +175,8 @@ func TestPermissionProviderRequiresInstalledVerifiedArtifact(t *testing.T) {
 func TestResourceSwitchPersistsWithoutChangingCurrentRoutes(t *testing.T) {
 	path, repo := prepare(t)
 	root := t.TempDir()
-	raw := configuration + "\nresourceLocations:\n  - {id: files, protocol: file, root: '" + root + "'}\n"
-	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
-		t.Fatal(err)
-	}
 	store := open(t, path, repo)
+	testkit.SetLocalMusicDirectories(t, store.Current().DataRoot, map[string]string{"files": root}, nil)
 	m, err := plugincontrol.New(context.Background(), store.Current(), store, repo)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +190,7 @@ func TestResourceSwitchPersistsWithoutChangingCurrentRoutes(t *testing.T) {
 		t.Fatalf("CD dependency was not included in the pending disable: %+v", op.AffectedPlugins)
 	}
 	current := m.RuntimeConfig().BindDirectoryInstance("musicfs.plugin.source.localfiles", config.Instance{})
-	if _, err = config.BindDirectory(current, "resource://files"); err != nil {
+	if _, err = config.BindDirectory(current, "local://files"); err != nil {
 		t.Fatalf("running route changed: %v", err)
 	}
 	restarted := open(t, path, repo)
@@ -207,7 +204,7 @@ func TestResourceSwitchPersistsWithoutChangingCurrentRoutes(t *testing.T) {
 	}
 	after := manager.RuntimeConfig()
 	next := after.BindDirectoryInstance("musicfs.plugin.source.localfiles", config.Instance{})
-	if _, err = config.BindDirectory(next, "resource://files"); err == nil {
+	if _, err = config.BindDirectory(next, "local://files"); err == nil {
 		t.Fatal("disabled resource route survived restart")
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestYAMLChannelPluginDisabledByDefault(t *testing.T) {
@@ -24,9 +25,9 @@ func TestYAMLChannelPluginDisabledByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "local://local"}}}}}},
 		{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 	}
 	disableLocalLyricsImport(&cfg)

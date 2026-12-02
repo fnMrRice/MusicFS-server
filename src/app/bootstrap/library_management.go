@@ -6,8 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/tags/flac"
-	"github.com/fnMrRice/MusicFS-server/sdk/directoryidentity"
 	"github.com/fnMrRice/MusicFS-server/sdk/plugindisplay"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
@@ -174,12 +172,8 @@ func retainedWritebackRoots(initial library.Runtime, before, after config.Instan
 					for _, actual := range current.Worker.Access.Roots() {
 						if actual.ID == root.ID && actual.Path == cap.BoundPath && actual.ExpectedIdentity == cap.BoundIdentity {
 							// 禁用启动后首次启用也重新核验，不能沿用旧 Worker 的能力状态。
-							cap.Available = false
-							grant := writeback.Root{Owner: current.Owner, InstanceID: current.ID, RootID: root.ID, Path: cap.BoundPath, Identity: cap.BoundIdentity, Fields: cap.Fields}
-							if assessed, err := writeback.InspectCapability(grant, flac.New()); err == nil {
-								cap.Available = assessed.Available && current.Worker.Supports(directoryidentity.Capability)
-							}
-							result[root.ID] = cap
+							grant := writeback.Root{Owner: current.Owner, InstanceID: current.ID, RootID: root.ID, Path: cap.BoundPath, Identity: cap.BoundIdentity, Fields: cap.Fields, OpenWritable: actual.OpenWritable}
+							result[root.ID] = rootWriteBackCapability(grant, cap.Enabled)
 						}
 					}
 				}

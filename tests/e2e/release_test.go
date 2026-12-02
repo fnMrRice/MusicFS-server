@@ -103,6 +103,7 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 	listener.Close()
 	base := "http://" + cfg.Listen
 	cfg.AllowedOrigins = []string{base}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 	for i := range cfg.Plugins {
 		p := &cfg.Plugins[i]
 		switch p.PluginID {
@@ -115,8 +116,7 @@ func TestActualInstallationBundleScanAudioWebAndExit(t *testing.T) {
 			for j := range p.Instances {
 				p.Instances[j].Enabled = true
 				if p.PluginID == "musicfs.plugin.source.localfiles" {
-					cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
-					p.Instances[j].Config.MusicRoots = []config.MusicRoot{{ID: "local", Name: "Installation fixtures", Path: "resource://local"}}
+					p.Instances[j].Config.MusicRoots = []config.MusicRoot{{ID: "local", Name: "Installation fixtures", Path: "local://local"}}
 				}
 			}
 		case "musicfs.plugin.decoder.ffmpeg":

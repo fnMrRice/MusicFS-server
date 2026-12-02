@@ -10,6 +10,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestYAMLWatchRealEventsScopeRestartAndDefaultOff(t *testing.T) {
@@ -31,8 +32,8 @@ func TestYAMLWatchRealEventsScopeRestartAndDefaultOff(t *testing.T) {
 	write("original.wav")
 	cfg, base := yamlServiceConfig(t)
 	depth, rules := 1, []string{"private"}
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "root", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{MaxDepth: &depth, ExcludePatterns: &rules}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "resource://root"}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"root": music}, nil)
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local", Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{MaxDepth: &depth, ExcludePatterns: &rules}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "local://root"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	t.Run("default-off", func(t *testing.T) {
 		startNCMServer(t, cfg, base)

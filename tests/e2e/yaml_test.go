@@ -15,10 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/resource"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"go.yaml.in/yaml/v3"
 )
@@ -46,8 +44,8 @@ func writeYAMLConfiguration(t *testing.T, cfg config.Config) string {
 func TestYAMLCLIStartsWithDisabledPlugin(t *testing.T) {
 	server := build(t, "musicfs")
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: t.TempDir()}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: false, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"music": t.TempDir()}, nil)
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: false, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "local://music"}}}}}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, server, "serve", "--config", writeYAMLConfiguration(t, cfg))
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
@@ -94,13 +92,7 @@ func TestYAMLCLIStartsWithDisabledPlugin(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	c := login(t, base, cfg.AccessToken)
-	code, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
-	var providers struct {
-		Items []library.Provider `json:"items"`
-	}
-	if code != 200 || json.Unmarshal(raw, &providers) != nil || len(providers.Items) != 1 || providers.Items[0].Availability != "offline" {
-		t.Fatalf("CLI disabled provider state: %d %s", code, raw)
-	}
+	assertLocalMusicProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "offline")
 	if _, err := os.Stat(filepath.Join(cfg.DataRoot, "providers", "b1548e96-3081-5c9c-8376-bf290e369d51")); !os.IsNotExist(err) {
 		t.Fatalf("disabled CLI provider initialized runtime state: %v", err)
 	}
@@ -125,9 +117,9 @@ func TestYAMLAudioPluginEnableBoundaries(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg, base := yamlServiceConfig(t)
-			cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
+			testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 			cfg.Plugins = []config.Plugin{
-				{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "resource://local"}}}}}},
+				{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Music", Path: "local://local"}}}}}},
 				{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: test.plugin, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: test.instance, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 			}
 			disableLocalLyricsImport(&cfg)
@@ -181,14 +173,16 @@ func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
 	}
 	cfg, base := yamlServiceConfig(t)
 	roots := make([]config.MusicRoot, 0, 2)
+	directories := map[string]string{}
 	for _, id := range []string{"root-one", "root-two"} {
 		path := t.TempDir()
 		if err := os.WriteFile(filepath.Join(path, id+".wav"), payload, 0600); err != nil {
 			t.Fatal(err)
 		}
-		cfg.ResourceLocations = append(cfg.ResourceLocations, resource.Location{ID: id, Protocol: "file", Root: path})
-		roots = append(roots, config.MusicRoot{ID: id, Name: id, Path: "resource://" + id})
+		directories[id] = path
+		roots = append(roots, config.MusicRoot{ID: id, Name: id, Path: "local://" + id})
 	}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, directories, nil)
 	const id = "b1548e96-3081-5c9c-8376-bf290e369d51"
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true,
 		Instances: []config.Instance{{InstanceID: id, Enabled: true, Config: config.InstanceConfig{MusicRoots: roots}}}}}
@@ -202,13 +196,7 @@ func TestYAMLProviderSingleInstanceWithMultipleRoots(t *testing.T) {
 	}
 	startNCMServer(t, cfg, base)
 	c := login(t, base, cfg.AccessToken)
-	code, raw, _ := c.request(t, "GET", "/api/v1/provider-instances", nil, "")
-	var providers struct {
-		Items []library.Provider `json:"items"`
-	}
-	if code != 200 || json.Unmarshal(raw, &providers) != nil || len(providers.Items) != 1 || providers.Items[0].ID != id || providers.Items[0].Availability != "available" {
-		t.Fatalf("provider identity mismatch: %d %s", code, raw)
-	}
+	assertLocalMusicProvider(t, c, id, "available")
 	tracks := scanNCM(t, c)
 	if len(tracks) != 2 {
 		t.Fatalf("multi-root scan omitted tracks: %+v", tracks)

@@ -196,6 +196,12 @@ func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, 
 	}
 	end := min(len(paths), offset+directoryPageSize)
 	configuredID := config.ConfiguredDirectoryIDs(instance)
+	logicalNames := make(map[string]int, len(paths))
+	for _, path := range paths {
+		if config.IsResourcePath(path) {
+			logicalNames[path[strings.LastIndexByte(path, '/')+1:]]++
+		}
+	}
 	for _, path := range paths[offset:end] {
 		if err := ctx.Err(); err != nil {
 			return page, err
@@ -203,6 +209,9 @@ func allowedDirectoryPage(ctx context.Context, instance config.Instance, scope, 
 		name := filepath.Base(path)
 		if config.IsResourcePath(path) {
 			name = path[strings.LastIndexByte(path, '/')+1:]
+			if logicalNames[name] > 1 {
+				name = path
+			}
 		} else {
 			path = filepath.Clean(path)
 		}

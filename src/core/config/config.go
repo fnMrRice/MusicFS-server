@@ -41,7 +41,6 @@ type Instance struct {
 	defaultReadDirectories   bool
 	defaultDirectoryRevision int64
 	resourceLocations        []resource.Location
-	resourceLocationsOnly    bool
 	localReader              *localDirectoryAuthority
 }
 

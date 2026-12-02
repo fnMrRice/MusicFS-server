@@ -130,11 +130,11 @@ func configurationManager(t *testing.T) (*plugincontrol.Manager, string) {
 	t.Setenv("MUSICFS_ACCESS_TOKEN", "test-only-long-administrator-token")
 	dir := t.TempDir()
 	private := filepath.Join(dir, "private-music-root")
+	testkit.SetLocalMusicDirectories(t, filepath.Join(dir, "data"), map[string]string{"music": private}, nil)
 	doc := `configVersion: 1
 listen: '127.0.0.1:8080'
 allowLoopbackHttp: true
 allowedOrigins: ['http://127.0.0.1:8080']
-resourceLocations: [{id: music, protocol: file, root: ` + strconv.Quote(private) + `}]
 plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: './private-provider-worker'
@@ -148,7 +148,7 @@ plugins:
           musicRoots:
             - id: music
               name: Music
-              path: 'resource://music'
+              path: 'local://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
     enabled: false
     instances:

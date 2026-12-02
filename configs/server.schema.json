@@ -186,7 +186,7 @@
     "InstanceID": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "not": {"const": "00000000-0000-0000-0000-000000000000"}},
     "Path": {"type": "string", "not": {"pattern": "\u0000"}},
     "NonemptyPath": {"$ref": "#/$defs/Path", "minLength": 1},
-    "ResourcePath": {"type":"string","maxLength":4096,"pattern":"^resource://[A-Za-z0-9_-]{1,128}(/[^/:\\\\\u0000-\u001F\u007F-\u009F]+)*$","not":{"pattern":"/\\.\\.?(/|$)"},"description":"服务端资源位置及其中的相对子目录。"},
+    "ResourcePath": {"type":"string","maxLength":4096,"pattern":"^(local|resource)://[A-Za-z0-9_-]{1,128}(/[^/:\\\\\u0000-\u001F\u007F-\u009F]+)*$","not":{"pattern":"/\\.\\.?(/|$)"},"description":"读取器的逻辑根及其中的相对子目录。"},
     "Enabled": {"type": "object", "required": ["enabled"], "properties": {"enabled": {"const": true}}},
     "BundledPlugin": {"required": ["args"], "properties": {"args": {"type": "array", "prefixItems": [{"const": "--plugin"}], "minItems": 2}}},
     "Plugin": {
@@ -270,8 +270,11 @@
         }}}
       },
       "if": {"properties": {"pluginId": {"const": "musicfs.plugin.content.cd_album"}}},
-      "then": {"properties":{"instances":{"items":{"properties":{"fileAccess":{"properties":{"readRoots":{"maxItems":0},"writeRoots":{"maxItems":0}}}}}}}},
-      "description": "本地音乐从 resourceLocations 选择扫描目录。CD 抓轨从本地文件读取插件的可读目录选择抓轨目录，未选择时可进入目录设置。"
+      "then": {"properties":{"instances":{"items":{"properties":{
+        "fileAccess":{"properties":{"readRoots":{"maxItems":0},"writeRoots":{"maxItems":0}}},
+        "config":{"properties":{"musicRoots":{"items":{"properties":{"path":{"pattern":"^resource://"}}}}}}
+      }}}}},
+      "description": "本地音乐用 local:// 选择本地文件读取插件授权的目录，用 resource:// 选择部署的远端位置。CD 抓轨用 resource:// 选择本地文件读取插件授权的目录。"
     },
     "FFmpegPlugin": {"allOf":[{"$ref":"#/$defs/Plugin"}],"properties":{"pluginId":{"const":"musicfs.plugin.decoder.ffmpeg"},"instances":{"maxItems":1,"items":{"allOf":[{"$ref":"#/$defs/Instance"}],"properties":{"config":{"$ref":"#/$defs/FFmpegSettings"},"importDefaults":false}}}},"if":{"allOf":[{"$ref":"#/$defs/Enabled"},{"not":{"$ref":"#/$defs/BundledPlugin"}},{"required":["execution"],"properties":{"execution":{"const":"process"}}}]},"then":{"properties":{"instances":{"contains":{"$ref":"#/$defs/Enabled"},"minContains":0,"maxContains":1,"items":{"if":{"$ref":"#/$defs/Enabled"},"then":{"properties":{"config":{"required":["ffmpegPath","ffprobePath"],"properties":{"ffmpegPath":{"$ref":"#/$defs/NonemptyPath"},"ffprobePath":{"$ref":"#/$defs/NonemptyPath"}}}}}}}}}},
     "LocalScraperPlugin": {"allOf": [{"$ref": "#/$defs/Plugin"}], "properties": {"pluginId": {"const": "musicfs.scraper.local"}, "instances": {"items": {"allOf": [{"$ref": "#/$defs/Instance"}], "properties": {"config": {"type": "object", "additionalProperties": false}, "importDefaults": false}}, "maxItems": 16}}},

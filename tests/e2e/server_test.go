@@ -56,6 +56,20 @@ func (c *client) request(t *testing.T, method, path string, value any, key strin
 	}
 	return response.StatusCode, raw, response.Header
 }
+func expectResponse(t *testing.T, c *client, method, path string, body any, key string, status int, result any) []byte {
+	t.Helper()
+	code, raw, _ := c.request(t, method, path, body, key)
+	if code != status {
+		t.Fatalf("%s %s returned %d, want %d: %.1024q", method, path, code, status, raw)
+	}
+	if result != nil {
+		if err := json.Unmarshal(raw, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return raw
+}
+
 func login(t *testing.T, base, token string) *client {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
@@ -106,9 +120,9 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	l.Close()
 	base := "http://" + address
 	cfg := config.Config{ConfigVersion: 1, Listen: address, DataRoot: filepath.Join(dir, "data"), MediaRoot: filepath.Join(dir, "media"), CacheRoot: filepath.Join(dir, "cache"), AccessToken: domain.NewID(), AllowLoopbackHTTP: true, AllowedOrigins: []string{base}, MaxSessions: 8, MaxProcessing: 2, MaxCacheBytes: 64 << 20,
-		Hashing:           config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
-		ResourceLocations: config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}},
-		Plugins:           []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: "resource://local"}}}}}}}}
+		Hashing: config.HashingConfig{MaxConcurrent: 1, BytesPerSecond: 4 << 20},
+		Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Name: "Local test", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Local test", Path: "local://local"}}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 	disableLocalLyricsImport(&cfg)
 	configPath := writeYAMLConfiguration(t, cfg)
 	start := func() func() {
@@ -269,13 +283,7 @@ func TestFreshServerScanRangePermissionsAndRestart(t *testing.T) {
 	if json.Unmarshal(raw, &after) != nil || len(after.Items) != 1 || after.Items[0].ID != page.Items[0].ID {
 		t.Fatal("disabled provider lost its persisted library")
 	}
-	_, raw, _ = c.request(t, "GET", "/api/v1/provider-instances", nil, "")
-	var providers struct {
-		Items []library.Provider `json:"items"`
-	}
-	if json.Unmarshal(raw, &providers) != nil || len(providers.Items) != 1 || providers.Items[0].ID != "b1548e96-3081-5c9c-8376-bf290e369d51" || providers.Items[0].Availability != "offline" {
-		t.Fatalf("disabled provider identity missing: %s", raw)
-	}
+	assertLocalMusicProvider(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51", "offline")
 	if code, _, _ = c.request(t, "POST", "/api/v1/provider-instances/b1548e96-3081-5c9c-8376-bf290e369d51/scan-jobs", providerScanRequest(t, c, "b1548e96-3081-5c9c-8376-bf290e369d51"), "disabled-scan-0001"); code != 503 {
 		t.Fatalf("globally disabled provider accepted scan: %d", code)
 	}

@@ -4,6 +4,7 @@ package writeback
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/tagformat"
@@ -12,6 +13,7 @@ import (
 type Root struct {
 	Owner, InstanceID, RootID, Path, Identity string
 	Fields                                    []string
+	OpenWritable                              func() (*os.Root, error) `json:"-"`
 }
 type Policy struct {
 	Enabled      bool

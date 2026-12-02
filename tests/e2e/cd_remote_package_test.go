@@ -92,18 +92,18 @@ func TestCDDirectoryIgnoresRemoteResourceLocations(t *testing.T) {
 	c := login(t, base, cfg.AccessToken)
 	const path = "/api/v1/admin/plugin-instances/" + instance + "/directories"
 	var page plugincontrol.Directories
-	cdRequest(t, c, "GET", path, nil, "", 200, &page)
+	expectResponse(t, c, "GET", path, nil, "", 200, &page)
 	if len(page.Items) != 0 {
 		t.Fatalf("unexpected CD locations: %+v", page.Items)
 	}
-	cdRequest(t, c, "GET", path+"?path=resource%3A%2F%2Fremote", nil, "", 403, nil)
+	expectResponse(t, c, "GET", path+"?path=resource%3A%2F%2Fremote", nil, "", 403, nil)
 	const draftAPI = "/api/v1/cd-album-draft"
 	var sources struct{ Items []workpackages.Source }
-	cdRequest(t, c, "GET", draftAPI+"/package-sources", nil, "", 200, &sources)
+	expectResponse(t, c, "GET", draftAPI+"/package-sources", nil, "", 200, &sources)
 	if len(sources.Items) != 0 {
 		t.Fatalf("CD import advertised the remote location: %+v", sources.Items)
 	}
-	cdRequest(t, c, "POST", draftAPI+"/inspect", workpackages.Selection{ProviderID: instance, RootID: "disc-root", Path: ".", Kind: "cd_dump"}, "", 503, nil)
+	expectResponse(t, c, "POST", draftAPI+"/inspect", workpackages.Selection{ProviderID: instance, RootID: "disc-root", Path: ".", Kind: "cd_dump"}, "", 503, nil)
 	if requests.Load() != 0 {
 		t.Fatal("CD directory access contacted the remote location")
 	}

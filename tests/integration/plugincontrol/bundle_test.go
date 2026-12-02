@@ -26,8 +26,8 @@ func TestDiscoveredPluginPendingConfigureAndDisableSurviveReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\npluginBundle: './plugins'\n"
-	raw += `resourceLocations: [{id: music, protocol: file, root: './music'}]
-plugins:
+	testkit.SetLocalMusicDirectories(t, filepath.Join(dir, "data"), map[string]string{"music": filepath.Join(dir, "music")}, nil)
+	raw += `plugins:
   - pluginId: musicfs.plugin.source.localfiles
     enabled: true
     instances:
@@ -96,7 +96,7 @@ plugins:
 	if err := os.Mkdir(music, 0700); err != nil {
 		t.Fatal(err)
 	}
-	selected := "resource://music"
+	selected := "local://music"
 	roots := []config.RootSettings{{ID: "music", Name: "Music", Path: &selected}}
 	_, err = m.Change(context.Background(), "admin", config.Change{ExpectedRevision: store.Snapshot().Revision, IdempotencyKey: "configure-bundled-local", PluginID: "musicfs.plugin.source.localfiles", InstanceID: localInstanceID, Settings: &config.InstanceSettings{MusicRoots: &roots}})
 	if err != nil {

@@ -66,13 +66,14 @@ type ProviderRoot struct {
 	WriteBack *RootWriteBack `json:"writeBack,omitempty"`
 }
 type RootWriteBack struct {
-	BoundPath     string   `json:"-"`
-	BoundIdentity string   `json:"-"`
-	Enabled       bool     `json:"enabled"`
-	Available     bool     `json:"available"`
-	Formats       []string `json:"formats"`
-	Fields        []string `json:"fields"`
-	Replacement   string   `json:"replacement"`
+	Inspect       func() RootWriteBack `json:"-"`
+	BoundPath     string               `json:"-"`
+	BoundIdentity string               `json:"-"`
+	Enabled       bool                 `json:"enabled"`
+	Available     bool                 `json:"available"`
+	Formats       []string             `json:"formats"`
+	Fields        []string             `json:"fields"`
+	Replacement   string               `json:"replacement"`
 }
 type Page struct {
 	Items            []Track `json:"items"`

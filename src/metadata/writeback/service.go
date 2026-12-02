@@ -121,7 +121,7 @@ func (s *Service) authorize(owner string, target Target, fields []string) (Root,
 				return Root{}, domain.Fail("ACCESS_DENIED", "Writeback field is not authorized")
 			}
 		}
-		return root, nil
+		return root, root.CheckWriteAccess()
 	}
 	return Root{}, domain.Fail("ACCESS_DENIED", "Writeback root is not authorized")
 }
@@ -183,7 +183,7 @@ func (s *Service) Apply(ctx context.Context, owner string, request Request) (res
 	if err = lease.Check(ctx); err != nil {
 		return result, err
 	}
-	fs, err := openDisk(root, request.Target)
+	fs, err := openWritableDisk(root, request.Target)
 	if err != nil {
 		return result, err
 	}

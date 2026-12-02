@@ -19,6 +19,7 @@ import (
 
 type RootConfig struct {
 	OpenLocal        func() (*os.Root, error) `json:"-"`
+	OpenWritable     func() (*os.Root, error) `json:"-"`
 	Reader           resource.Plugin          `json:"-"`
 	Location         resource.Location        `json:"-"`
 	Subdirectory     string                   `json:"-"`

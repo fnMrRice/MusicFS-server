@@ -12,12 +12,13 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"go.yaml.in/yaml/v3"
 )
 
 const minimalYAML = "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\n"
-const pluginYAML = `resourceLocations: [{id: music, protocol: file, root: '../中文 音乐'}]
-plugins:
+const fileLocationYAML = "resourceLocations: [{id: files, protocol: file, root: '../中文 音乐'}]\n"
+const pluginYAML = `plugins:
   - pluginId: musicfs.plugin.source.localfiles
     executable: '../workers/local files'
     enabled: true
@@ -30,7 +31,7 @@ plugins:
           musicRoots:
             - id: root
               name: 中文音乐
-              path: 'resource://music'
+              path: 'local://music'
   - pluginId: musicfs.plugin.decoder.ffmpeg
     enabled: true
     instances:
@@ -60,13 +61,17 @@ func parse(t *testing.T, raw string) (*config.Document, error) {
 			t.Fatal(err)
 		}
 	}
+	if strings.Contains(raw, "local://music") {
+		roots := map[string]string{"music": filepath.Join(root, "中文 音乐")}
+		testkit.SetLocalMusicDirectories(t, filepath.Join(root, "config", "data"), roots, roots)
+	}
 	return config.ParseDocument([]byte(raw), filepath.Join(root, "config", "配置.yaml"), map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 }
 
 func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "配置.yml")
-	raw := []byte("# Keep this comment\n" + minimalYAML + pluginYAML)
+	raw := []byte("# Keep this comment\n" + minimalYAML + fileLocationYAML + pluginYAML)
 	if err := os.WriteFile(file, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +91,7 @@ func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	if c.Listen != "127.0.0.1:8000" || c.DataRoot != filepath.Join(dir, "environment-data") || c.MediaRoot != filepath.Join(dir, "cli-media") || c.WebRoot != filepath.Join(dir, "..", "网页") {
 		t.Fatal("precedence or path resolution failed")
 	}
-	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.ResourceLocations[0].Root != filepath.Join(dir, "..", "中文 音乐") || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != "resource://music" || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
+	if c.Plugins[0].Executable != filepath.Join(dir, "..", "workers", "local files") || c.ResourceLocations[0].Root != filepath.Join(dir, "..", "中文 音乐") || c.Plugins[0].Instances[0].Config.MusicRoots[0].Path != "local://music" || c.Plugins[1].Instances[0].Config.FFmpegPath != filepath.Join(dir, "..", "tools", "ffmpeg") || !c.Plugins[0].Enabled {
 		t.Fatal("plugin configuration changed through environment or path resolution")
 	}
 	if c.Plugins[0].Instances[0].Name != "" {
@@ -153,7 +158,7 @@ func TestDisabledPluginsAndSingleLocalInstance(t *testing.T) {
           musicRoots:
             - id: root
               name: Other
-              path: resource://music/other
+              path: local://music/other
   - pluginId: musicfs.plugin.decoder.ffmpeg`, 1)
 	if _, err := parse(t, multi); err == nil {
 		t.Fatal("multiple local music instances were accepted")

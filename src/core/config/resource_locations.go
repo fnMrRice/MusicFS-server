@@ -20,9 +20,10 @@ import (
 )
 
 const resourcePrefix = "resource://"
+const localReaderPrefix = "local://"
 const localFilesPluginID = "musicfs.plugin.source.localfiles"
 
-// 显式空表表示拒绝全部位置，序列化时必须与省略字段区分。
+// 显式空表表示没有部署的资源位置，序列化时必须与省略字段区分。
 type ResourceLocations []resource.Location
 
 func (l ResourceLocations) IsZero() bool { return l == nil }
@@ -67,7 +68,28 @@ func (l ResourceLocations) MarshalYAML() (any, error) {
 	return &node, nil
 }
 
-func IsResourcePath(path string) bool { return strings.HasPrefix(path, resourcePrefix) }
+func IsLocalReaderPath(path string) bool { return strings.HasPrefix(path, localReaderPrefix) }
+
+func IsResourcePath(path string) bool {
+	return IsLocalReaderPath(path) || strings.HasPrefix(path, resourcePrefix)
+}
+
+func locationPrefix(path string) string {
+	if IsLocalReaderPath(path) {
+		return localReaderPrefix
+	}
+	return resourcePrefix
+}
+
+func localGrantPrefix(pluginID string) string {
+	switch pluginID {
+	case cdalbum.PluginID:
+		return resourcePrefix
+	case localFilesPluginID:
+		return localReaderPrefix
+	}
+	return ""
+}
 
 // LocalResourcePath 供离线维护按消费插件解析本机目录，以核对备份目标是否与音乐目录重叠。
 func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
@@ -76,10 +98,13 @@ func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
 		return "", err
 	}
 	var root string
-	if pluginID == cdalbum.PluginID {
+	if prefix := localGrantPrefix(pluginID); prefix != "" {
+		if prefix != locationPrefix(value) {
+			return "", nil
+		}
 		// 停用之后依然要避免把备份写进已配置的原盘目录。
 		root = readLocalFilePolicy(filepath.Join(c.DataRoot, "plugin-config")).read[id]
-	} else {
+	} else if !IsLocalReaderPath(value) {
 		for _, loc := range c.ResourceLocations {
 			if loc.ID == id && loc.Protocol == "file" {
 				root = loc.Root
@@ -97,28 +122,36 @@ func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
 	return filepath.Join(root, relative), nil
 }
 
-// BindDirectoryInstance 让管理器与运行时按同一份部署位置核对目录来源的扫描选择。
+// BindDirectoryInstance 让管理器与运行时按来源绑定到相同的读取器和目录授权。
 func (c Config) BindDirectoryInstance(pluginID string, i Instance) Instance {
 	i.resourceLocations = c.ResourceLocations
 	i.disabledResourcePlugins = c.DisabledResourcePlugins
 	i.localReader = nil
-	i.resourceLocationsOnly = pluginID == localFilesPluginID || pluginID == cdalbum.PluginID
-	if pluginID == cdalbum.PluginID {
-		i.localReader = newLocalDirectoryAuthority(c)
-		i.resourceLocations = nil
+	prefix := localGrantPrefix(pluginID)
+	if prefix == "" {
+		return i
 	}
-	if i.resourceLocationsOnly && (i.Permissions != nil || len(i.Config.MusicRoots) == 0 || validateRootAuthority(i, i.Config.MusicRoots) != nil) {
+	i.localReader = newLocalDirectoryAuthority(c, prefix)
+	i.resourceLocations = nil
+	if pluginID == localFilesPluginID {
+		for _, location := range c.ResourceLocations {
+			if location.Protocol != "file" {
+				i.resourceLocations = append(i.resourceLocations, location)
+			}
+		}
+	}
+	if i.Permissions != nil || len(i.Config.MusicRoots) == 0 || validateRootAuthority(i, i.Config.MusicRoots) != nil {
 		i.PendingConfiguration = true
 	}
 	return i
 }
 
 func (i Instance) usesResourceLocations() bool {
-	return i.resourceLocationsOnly || i.resourceLocations != nil
+	return i.localReader != nil || i.resourceLocations != nil
 }
 
 func splitResourcePath(value string) (string, string, error) {
-	id, subdir, slash := strings.Cut(strings.TrimPrefix(value, resourcePrefix), "/")
+	id, subdir, slash := strings.Cut(strings.TrimPrefix(value, locationPrefix(value)), "/")
 	if !IsResourcePath(value) || !validConfigID(id) || len(value) > 4096 || slash && (!resource.ValidPath(subdir) || subdir == ".") {
 		return "", "", domain.Fail("INVALID_ARGUMENT", "Invalid resource location path")
 	}
@@ -129,13 +162,21 @@ func splitResourcePath(value string) (string, string, error) {
 }
 
 func (i Instance) location(id string) (resource.Location, bool) {
-	if i.localReader != nil {
-		return i.localReader.location(id)
-	}
 	for _, loc := range i.resourceLocations {
 		if loc.ID == id {
 			return loc, true
 		}
+	}
+	return resource.Location{}, false
+}
+
+func (i Instance) resolveLocation(target, id string) (resource.Location, bool) {
+	prefix := locationPrefix(target)
+	if i.localReader != nil && prefix == i.localReader.prefix {
+		return i.localReader.location(id)
+	}
+	if prefix == resourcePrefix {
+		return i.location(id)
 	}
 	return resource.Location{}, false
 }
@@ -145,9 +186,9 @@ func resourceBoundary(i Instance, target string) (string, string, error) {
 	if err != nil {
 		return "", "", domain.Fail("ACCESS_DENIED", "A configured resource location is required")
 	}
-	if _, ok := i.location(id); ok {
+	if _, ok := i.resolveLocation(target, id); ok {
 		if i.Permissions == nil {
-			return resourcePrefix + id, subdir, nil
+			return locationPrefix(target) + id, subdir, nil
 		}
 		boundary := ""
 		for _, allowed := range AllowedDirectories(i) {
@@ -171,6 +212,8 @@ type DirectoryBinding struct {
 	Location                     resource.Location
 	Subdirectory, Boundary, Path string
 	OpenLocal                    func() (*os.Root, error)
+	// 本地音乐写回须同时具有部署的写回授权。每次实际写入前再打开当前可写目录。
+	OpenWritable func() (*os.Root, error)
 }
 
 func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
@@ -185,7 +228,7 @@ func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
 		return DirectoryBinding{Reader: local.Plugin{}, Location: resource.Location{Protocol: "file", Root: boundary}, Path: target, Boundary: boundary}, nil
 	}
 	id, subdir, _ := splitResourcePath(target)
-	loc, ok := i.location(id)
+	loc, ok := i.resolveLocation(target, id)
 	if !ok {
 		return DirectoryBinding{}, domain.Fail("ACCESS_DENIED", "The directory is no longer granted")
 	}
@@ -206,7 +249,10 @@ func BindDirectory(i Instance, target string) (DirectoryBinding, error) {
 		}
 		b.Path, b.Boundary = filepath.Join(loc.Root, selected), filepath.Join(loc.Root, root)
 		if i.localReader != nil {
-			b.OpenLocal = i.localReader.opener(b)
+			b.OpenLocal = i.localReader.opener(b, false)
+			if IsLocalReaderPath(target) {
+				b.OpenWritable = i.localReader.opener(b, true)
+			}
 		}
 	}
 	return b, nil
@@ -288,12 +334,12 @@ func (c Config) validateLocations(writable []string) error {
 				continue
 			}
 			if p.PluginID == localFilesPluginID {
-				return errors.New("Local Files uses resourceLocations for directory access")
+				return errors.New("Local Files uses local reader preferences and remote resourceLocations for directory access")
 			}
 			for _, path := range i.Permissions.ReadDirectories {
 				if c.ResourceLocations != nil || IsResourcePath(path) {
 					id, _, err := splitResourcePath(path)
-					if err != nil || !seen[id] {
+					if err != nil || IsLocalReaderPath(path) || !seen[id] {
 						return errors.New("directory grant must reference a configured resource location")
 					}
 				}

@@ -38,8 +38,8 @@ func databaseConfiguredLocalDirectory(t *testing.T, backend string, options map[
 		watchIdlePostgres(t, cfg.DataRoot)
 	}
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true}}}}
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
-	const selected = "resource://music"
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"music": music}, nil)
+	const selected = "local://music"
 	disableLocalLyricsImport(&cfg)
 	path := writeYAMLConfiguration(t, cfg)
 	original, err := os.ReadFile(path)

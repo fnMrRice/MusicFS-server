@@ -36,16 +36,21 @@ func localSettings(i Instance) LocalSettings {
 	return LocalSettings{i.Name, i.Config.MusicRoots, i.Config.Watch, i.ImportDefaults}
 }
 
-// AllowedDirectories 返回来源可浏览的根。CD 抓轨只使用本地读取器当前的可读目录。
+// AllowedDirectories 返回来源可浏览的逻辑根，本机目录的标识由本地读取器提供。
 func AllowedDirectories(i Instance) []string {
 	if i.Permissions != nil {
-		if i.resourceLocationsOnly {
+		if i.localReader != nil {
 			return []string{}
 		}
 		return append([]string{}, i.Permissions.ReadDirectories...)
 	}
 	paths := []string{}
-	for _, location := range i.locations() {
+	if i.localReader != nil {
+		for _, location := range i.localReader.locations() {
+			paths = append(paths, i.localReader.prefix+location.ID)
+		}
+	}
+	for _, location := range i.resourceLocations {
 		paths = append(paths, resourcePrefix+location.ID)
 	}
 	return paths

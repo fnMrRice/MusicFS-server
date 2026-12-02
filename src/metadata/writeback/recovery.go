@@ -50,7 +50,7 @@ func (s *Service) recover(ctx context.Context, record Record) (result Result, er
 	if err = lease.Check(ctx); err != nil {
 		return result, err
 	}
-	fs, err := openDisk(root, record.Target)
+	fs, err := openWritableDisk(root, record.Target)
 	if err != nil {
 		return result, err
 	}

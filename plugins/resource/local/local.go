@@ -82,6 +82,15 @@ func OpenReadDirectory(directory, subdirectory string) (*os.Root, error) {
 	return root.OpenRoot(name)
 }
 
+// OpenWriteDirectory 从卷根逐级固定实际写入目录，拒绝授权根及子目录中的链接。
+func OpenWriteDirectory(directory, target string) (*os.Root, error) {
+	rel, err := filepath.Rel(directory, target)
+	if err != nil || rel != "." && !filepath.IsLocal(rel) {
+		return nil, denied()
+	}
+	return openCheckedDir(target)
+}
+
 func (p Plugin) OpenRoot(ctx context.Context, loc resource.Location, subdir string) (resource.Root, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

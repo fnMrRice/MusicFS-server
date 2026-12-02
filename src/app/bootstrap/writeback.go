@@ -6,7 +6,6 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/tags/flac"
-	"github.com/fnMrRice/MusicFS-server/sdk/directoryidentity"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
@@ -43,8 +42,7 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 				}
 			}
 			cap.Enabled = policy.Enabled && len(granted) > 0
-			// Bind preconfigured grants even when this provider starts disabled.
-			// This is read-only and never creates a worker or changes source files.
+			// 禁用的来源也可预先绑定字段权限；重新启用后仍须通过本地读取器的实时授权。
 			if _, ok := roots[id]; !ok && len(granted) > 0 {
 				for _, plugin := range c.Plugins {
 					for _, instance := range plugin.Instances {
@@ -55,34 +53,48 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 							if root.ID != id {
 								continue
 							}
-							b, err := config.BindDirectory(instance, root.Path)
+							b, err := config.BindDirectory(c.BindDirectoryInstance(plugin.PluginID, instance), root.Path)
 							if err != nil || b.Location.Protocol != "file" {
 								continue
 							}
-							if access, err := sourceaccess.New([]sourceaccess.RootConfig{{ID: id, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory}}); err == nil {
+							if access, err := sourceaccess.New([]sourceaccess.RootConfig{{ID: id, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory, OpenLocal: b.OpenLocal, OpenWritable: b.OpenWritable}}); err == nil {
 								roots[id] = access.Roots()[0]
 							}
 						}
 					}
 				}
 			}
-			if root, ok := roots[id]; ok {
-				cap.BoundPath, cap.BoundIdentity = root.Path, root.ExpectedIdentity
-				grant := writeback.Root{Owner: r.Owner, InstanceID: r.ID, RootID: id, Path: root.Path, Identity: root.ExpectedIdentity, Fields: granted}
+			if root, ok := roots[id]; ok && (root.OpenLocal == nil || root.OpenWritable != nil) {
+				grant := writeback.Root{Owner: r.Owner, InstanceID: r.ID, RootID: id, Path: root.Path, Identity: root.ExpectedIdentity, Fields: granted, OpenWritable: root.OpenWritable}
 				if len(granted) > 0 {
 					policy.Roots = append(policy.Roots, grant)
 				}
-				if actual, err := writeback.InspectCapability(grant, flac.New()); err == nil {
-					cap.Available = actual.Available && r.Worker != nil && r.Worker.Supports(directoryidentity.Capability)
-					cap.Formats = actual.Formats
-					cap.Replacement = actual.Replacement
-					cap.Fields = append([]string{}, granted...)
-				}
+				cap = rootWriteBackCapability(grant, cap.Enabled)
 			}
 			r.WriteBack[id] = cap
 		}
 	}
 	return policy
+}
+
+func rootWriteBackCapability(grant writeback.Root, enabled bool) library.RootWriteBack {
+	base := library.RootWriteBack{BoundPath: grant.Path, BoundIdentity: grant.Identity, Enabled: enabled,
+		Fields: append([]string{}, grant.Fields...), Formats: []string{}}
+	inspect := func() library.RootWriteBack {
+		capability := base
+		if actual, err := writeback.InspectCapability(grant, flac.New()); err == nil {
+			capability.Available = actual.Available
+			capability.Formats = actual.Formats
+			capability.Replacement = actual.Replacement
+		}
+		return capability
+	}
+	if grant.OpenWritable == nil {
+		return inspect()
+	}
+	scoped := base
+	scoped.Inspect = inspect
+	return scoped
 }
 
 func configureWriteBack(ctx context.Context, c config.Config, store storage.Backend, lib *library.Service, content *mediastore.ContentService, runtimes []library.Runtime, policy writeback.Policy, probe library.Probe, probeSessions ...library.ProbeSession) (*writebackhost.Service, func(), error) {

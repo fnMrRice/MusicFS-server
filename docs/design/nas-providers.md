@@ -4,7 +4,7 @@
 
 | 资源获取插件 | 插件 ID | 支持协议 |
 | --- | --- | --- |
-| 本地文件读取 | `musicfs.resource.local` | `file`，通过本地受限目录句柄读取。操作系统已挂载的 NAS 也可沿用此方式 |
+| 本地文件读取 | `musicfs.resource.local` | 普通本地音乐通过 `local://标识` 引用插件 `readRoots` 中的服务端目录，读取使用受限目录句柄。操作系统已挂载的 NAS 也可使用此方式 |
 | NAS文件读取 | `musicfs.resource.nas` | `smb` 使用 SMB 2/3，`nfs` 使用 NFSv3/TCP。两个协议共用一个插件身份，可分别配置多个位置 |
 | HTTP文件读取 | `musicfs.resource.http` | `http`、`https`，每个部署位置包含一个固定 URL 的文件，目录接口将其列为唯一子项 |
 | FTP文件读取 | `musicfs.resource.ftp` | `ftp`，从授权根枚举文件和子目录，按需读取普通文件 |

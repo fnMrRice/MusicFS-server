@@ -80,7 +80,7 @@ func configurePlugins(ctx context.Context, c config.Config, log *slog.Logger) ([
 							err = boundaryErr
 							break
 						}
-						roots = append(roots, sourceaccess.RootConfig{ID: root.ID, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory, OpenLocal: b.OpenLocal})
+						roots = append(roots, sourceaccess.RootConfig{ID: root.ID, Path: b.Path, Boundary: b.Boundary, Location: b.Location, Reader: b.Reader, Subdirectory: b.Subdirectory, OpenLocal: b.OpenLocal, OpenWritable: b.OpenWritable})
 						if b.Location.Protocol != "file" {
 							r.StableHash = false
 						}

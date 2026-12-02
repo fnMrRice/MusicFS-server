@@ -11,6 +11,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestWindowsScanHiddenAndNoMediaKeepExcludedLibraryEntries(t *testing.T) {
@@ -41,8 +42,8 @@ func TestWindowsScanHiddenAndNoMediaKeepExcludedLibraryEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "root", Protocol: "file", Root: root}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "resource://root"}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"root": root}, nil)
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "local://root"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
 	c := login(t, base, cfg.AccessToken)
@@ -118,8 +119,8 @@ func TestWindowsWatchNoMediaMarkerRemovalAndPreservedLibrary(t *testing.T) {
 	watch := config.DefaultWatch()
 	watch.Enabled, watch.DebounceMs, watch.MaxDelayMs, watch.FullRescanSeconds = true, 100, 300, 30
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "root", Protocol: "file", Root: root}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{Watch: &watch, MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "resource://root"}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"root": root}, nil)
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{Watch: &watch, MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "local://root"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
 	c := login(t, base, cfg.AccessToken)

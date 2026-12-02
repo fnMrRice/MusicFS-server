@@ -1,10 +1,11 @@
 package plugincontrol
 
 import (
-	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"slices"
 
+	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
+	"github.com/fnMrRice/MusicFS-server/src/core/config"
 )
 
 // BuiltinStatus 只描述已装配能力与业务开关，不宣称依赖可用或当前正在处理任务。
@@ -33,7 +34,7 @@ func (m *Manager) builtinPluginsLocked() []Plugin {
 			enabled, mutable = m.desired.ResourcePluginEnabled(item.PluginID), true
 			status.Configured = configured && m.activeConfig().ResourcePluginEnabled(item.PluginID)
 		}
-		if slices.Contains(item.Identity.Types, pluginproto.TypeResourceAcquisition) {
+		if item.PluginID != local.PluginID && slices.Contains(item.Identity.Types, pluginproto.TypeResourceAcquisition) {
 			for _, loc := range m.desired.ResourceLocations {
 				if slices.Contains(item.Capabilities, loc.Protocol) {
 					status.LocationIDs = append(status.LocationIDs, loc.ID)
@@ -44,4 +45,16 @@ func (m *Manager) builtinPluginsLocked() []Plugin {
 			Builtin: status, Instances: []Instance{}})
 	}
 	return result
+}
+
+// 本地读取器的可读目录可随时修改，读取偏好文件时不持有管理器锁。
+func populateLocalReaderStatus(items []Plugin, active config.Config) {
+	for i := range items {
+		item := &items[i]
+		if item.Plugin != nil && item.Plugin.ID == local.PluginID && item.Builtin != nil {
+			item.Builtin.LocationIDs = active.LocalReadRootIDs()
+			item.Builtin.Configured = len(item.Builtin.LocationIDs) > 0
+			return
+		}
+	}
 }

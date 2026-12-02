@@ -2,7 +2,6 @@ package e2e_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"image"
 	"image/png"
 	"net/url"
@@ -53,7 +52,7 @@ func TestCDAlbumReadsLocalFilePluginDirectories(t *testing.T) {
 	c := login(t, base, cfg.AccessToken)
 	call := func(method, path string, body any, key string, status int, result any) []byte {
 		t.Helper()
-		return cdRequest(t, c, method, path, body, key, status, result)
+		return expectResponse(t, c, method, path, body, key, status, result)
 	}
 	item := pluginDisplaySnapshot(t, c)[cdalbum.PluginID]
 	if !item.ConfiguredEnabled || len(item.Instances) != 1 {
@@ -207,18 +206,4 @@ func TestCDAlbumReadsLocalFilePluginDirectories(t *testing.T) {
 			t.Fatalf("unexpected CD error with %s disabled: %.256s", disabled, raw)
 		}
 	}
-}
-
-func cdRequest(t *testing.T, c *client, method, path string, body any, key string, status int, result any) []byte {
-	t.Helper()
-	code, raw, _ := c.request(t, method, path, body, key)
-	if code != status {
-		t.Fatalf("%s %s returned %d, want %d: %.1024s", method, path, code, status, raw)
-	}
-	if result != nil {
-		if err := json.Unmarshal(raw, result); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return raw
 }

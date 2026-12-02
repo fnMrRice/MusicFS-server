@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 	"github.com/fnMrRice/MusicFS-server/src/library/scanwatch"
@@ -79,6 +81,54 @@ func watchOptions(t *testing.T, root string) scanwatch.Options {
 	plan := testkit.ScanPlan("root")
 	plan.Roots[0].RootIdentity = a.Roots()[0].ExpectedIdentity
 	return scanwatch.Options{Owner: "admin", InstanceID: "local", Plan: plan, Access: a, Debounce: 50 * time.Millisecond, MaxDelay: 200 * time.Millisecond, FullInterval: time.Hour, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+}
+
+func TestWatchStopsSubmittingRevokedRootAndResumesWithGrant(t *testing.T) {
+	root := t.TempDir()
+	o := watchOptions(t, root)
+	var revoked atomic.Bool
+	checked := make(chan struct{}, 2)
+	access, err := sourceaccess.New([]sourceaccess.RootConfig{{
+		ID: "root", Path: root, OpenLocal: func() (*os.Root, error) {
+			if !revoked.Load() {
+				return os.OpenRoot(root)
+			}
+			select {
+			case checked <- struct{}{}:
+			default:
+			}
+			return nil, pluginproto.Failure("ACCESS_DENIED", "Read directory revoked")
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Access, o.FullInterval = access, 300*time.Millisecond
+	s := &scanner{status: "running", submitted: make(chan submission, 16)}
+	w, err := scanwatch.Start(t.Context(), s, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	nextSubmission(t, s)
+	revoked.Store(true)
+	s.set("paused")
+	if err := os.WriteFile(filepath.Join(root, "new.wav"), []byte("audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case <-checked:
+		case job := <-s.submitted:
+			t.Fatalf("watch queued revoked directory: %+v", job)
+		case <-time.After(5 * time.Second):
+			t.Fatal("watch did not recheck the directory")
+		}
+	}
+	revoked.Store(false)
+	if job := nextSubmission(t, s); job.input.Mode != "full" || len(job.input.RootIDs) != 1 {
+		t.Fatalf("restored directory was not reconciled: %+v", job)
+	}
 }
 
 func TestWatchCoalescesWhileRunningAndStopsAfterPaused(t *testing.T) {

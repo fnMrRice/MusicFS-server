@@ -25,6 +25,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/app/bootstrap"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestActualTLSCookieOriginRangeAndLogout(t *testing.T) {
@@ -41,8 +42,8 @@ func TestActualTLSCookieOriginRangeAndLogout(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(music, "tls.wav"), payload, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
-	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic", Path: "resource://local"}}}}}}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
+	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic", Path: "local://local"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	loaded, err := config.Load(writeYAMLConfiguration(t, cfg), map[string]string{"ACCESS_TOKEN": cfg.AccessToken})
 	if err != nil {

@@ -14,8 +14,8 @@ func TestDirectoryBrowsingOpenAPIContract(t *testing.T) {
 	}
 	schema := testkit.ContractSchema(t, "http", "ManagedPluginDirectories")
 	for _, raw := range []string{
-		`{"revision":"r","path":null,"parentPath":null,"configuredRootId":null,"items":[{"name":"Music","path":"/home/user/Music","available":false,"configuredRootId":"music"}],"nextCursor":null}`,
-		`{"revision":"r","path":"/home/user/Music","parentPath":null,"configuredRootId":"music","items":[],"nextCursor":"next-page"}`,
+		`{"revision":"r","path":null,"parentPath":null,"configuredRootId":null,"items":[{"name":"Music","path":"local://music","available":false,"configuredRootId":"music"}],"nextCursor":null}`,
+		`{"revision":"r","path":"local://music","parentPath":null,"configuredRootId":"music","items":[],"nextCursor":"next-page"}`,
 	} {
 		if err := schema.Validate(testkit.DecodeJSON(t, []byte(raw))); err != nil {
 			t.Fatal(err)

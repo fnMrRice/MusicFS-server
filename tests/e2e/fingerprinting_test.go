@@ -83,9 +83,9 @@ func TestYAMLFingerprintsActualToolsMediaAuthorizationAndPlayback(t *testing.T) 
 	}
 	configuration := func(t *testing.T) (config.Config, string) {
 		cfg, base := yamlServiceConfig(t)
-		cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
+		testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 		cfg.Plugins = []config.Plugin{
-			{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic audio", Path: "resource://local"}}}}}},
+			{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Synthetic audio", Path: "local://local"}}}}}},
 			{PluginID: "musicfs.plugin.decoder.ffmpeg", Enabled: true, Instances: []config.Instance{{InstanceID: "16b003e5-1bab-52bb-be10-0e83ec1c40ea", Enabled: true, Config: config.InstanceConfig{FFmpegPath: ffmpeg, FFprobePath: ffprobe}}}},
 			{PluginID: "musicfs.plugin.decoder.ncm", Enabled: true, Instances: []config.Instance{{InstanceID: "96412f52-9ff4-5a82-9eaa-7644a5837cda", Enabled: true}}},
 		}

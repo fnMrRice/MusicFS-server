@@ -89,6 +89,8 @@ func TestWriteBackReferencesEnablementAndClone(t *testing.T) {
 		t.Fatal("disabled policy still required active dependency", err)
 	}
 	path := filepath.Join(t.TempDir(), "writeback.yaml")
+	roots := map[string]string{"music": t.TempDir()}
+	testkit.SetLocalMusicDirectories(t, filepath.Join(filepath.Dir(path), "data"), roots, roots)
 	if err := os.WriteFile(path, []byte(base+"writeBack: {roots: "+writeBackGrant+"}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

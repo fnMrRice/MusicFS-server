@@ -5,8 +5,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
+
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
@@ -19,7 +19,10 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	ctx := context.Background()
 	dir, music := t.TempDir(), t.TempDir()
 	path := filepath.Join(dir, "server.yaml")
-	raw := "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\npluginBundle: ''\nresourceLocations: [{id: music, protocol: file, root: " + strconv.Quote(music) + "}]\nplugins:\n  - pluginId: musicfs.plugin.source.localfiles\n    executable: './worker'\n    sha256: '0000000000000000000000000000000000000000000000000000000000000000'\n    enabled: true\n    instances:\n      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51\n        name: Plugin instance\n        enabled: true\n        importDefaults: {importLyrics: false}\n        config: {}\n"
+	data := filepath.Join(dir, "data")
+	rootsByID := map[string]string{"music": music}
+	testkit.SetLocalMusicDirectories(t, data, rootsByID, nil)
+	raw := "configVersion: 1\nallowLoopbackHttp: true\nallowedOrigins: ['http://127.0.0.1:8080']\npluginBundle: ''\nplugins:\n  - pluginId: musicfs.plugin.source.localfiles\n    executable: './worker'\n    sha256: '0000000000000000000000000000000000000000000000000000000000000000'\n    enabled: true\n    instances:\n      - instanceId: b1548e96-3081-5c9c-8376-bf290e369d51\n        name: Plugin instance\n        enabled: true\n        importDefaults: {importLyrics: false}\n        config: {}\n"
 	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +41,7 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	}
 	defer m.Close()
 	initial := store.Snapshot().Revision
-	selected := "resource://music"
+	selected := "local://music"
 	roots := []config.RootSettings{{ID: "music", Name: "Music", Path: &selected}}
 	change := config.Change{PluginID: "musicfs.plugin.source.localfiles", InstanceID: localInstanceID, ExpectedRevision: initial, IdempotencyKey: "database-configure", Settings: &config.InstanceSettings{MusicRoots: &roots}}
 	op, err := m.Change(ctx, "admin", change)
@@ -63,16 +66,14 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	if loaded.Plugins[0].Instances[0].Config.MusicRoots[0].Path != selected {
 		t.Fatal("database settings were not restored")
 	}
-	// Deployment revocation must stop the instance without deleting its settings.
-	revoked := strings.Replace(raw, "[{id: music, protocol: file, root: "+strconv.Quote(music)+"}]", "[]", 1)
-	if err := os.WriteFile(path, []byte(revoked), 0600); err != nil {
-		t.Fatal(err)
-	}
+	// 撤销读取授权后保留已选目录，实例等待重新配置。
+	testkit.SetLocalMusicDirectories(t, data, nil, nil)
 	loaded, err = config.Load(path, nil)
 	if err != nil || !loaded.Plugins[0].Instances[0].PendingConfiguration || len(loaded.Plugins[0].Instances[0].Config.MusicRoots) != 1 {
 		t.Fatalf("revocation lost settings or left provider active: %v", err)
 	}
 	// Writeback can refer to an API-created root without copying it into YAML.
+	testkit.SetLocalMusicDirectories(t, data, rootsByID, rootsByID)
 	granted := raw + "writeBack: {roots: [{instanceId: b1548e96-3081-5c9c-8376-bf290e369d51, rootId: music, fields: [lyrics]}]}\n"
 	if err := os.WriteFile(path, []byte(granted), 0600); err != nil {
 		t.Fatal(err)
@@ -109,10 +110,7 @@ func TestLocalSettingsDatabaseAndDirectoryAuthority(t *testing.T) {
 	if err != nil || !loaded.Plugins[0].Instances[0].PendingConfiguration || len(loaded.Plugins[0].Instances[0].Config.MusicRoots) != 0 {
 		t.Fatalf("empty settings not preserved: %v", err)
 	}
-	// Revoke deployment permissions while keeping database contents intact.
-	if err := os.WriteFile(path, []byte(strings.Replace(raw, strconv.Quote(music), strconv.Quote(outside), 1)), 0600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.SetLocalMusicDirectories(t, data, map[string]string{"music": outside}, nil)
 	if _, err := config.Load(path, nil); err != nil {
 		t.Fatal(err)
 	}

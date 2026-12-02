@@ -51,7 +51,7 @@
 
 `GET /admin/plugins` 的每个插件项必须包含有效 `version`。七种普通随包插件从 [sdk/bundledplugin/releases.go](../../sdk/bundledplugin/releases.go) 读取与 Worker 同源的发行声明；没有实例或尚无有效握手版本时仍返回声明，包括未启动、待配置、已禁用和启动失败的情况。成功握手的有效版本优先，不使用 Server 版本、实例修订或空字符串填充。未知插件 ID 仍由配置及管理层拒绝。版本可展示不等于 Worker 已就绪，客户端仍须读取实例运行状态；旧 Server 缺字段时的界面兼容提示不放宽当前 API 必填约束。
 
-本地音乐的 `displayCount` 统计已选的音乐目录，单位为“个音乐目录”。管理员可在资源获取插件详情查看该协议的位置引用，服务端通过 `builtin.locationIds` 提供 ID。目录配置 GET 在 `roots[].importDefaults` 返回各扫描目录的有效值，PUT 可在 `musicRoots[]` 中保存目录设置。[目录管理](plugin-configuration.md)
+本地音乐的 `displayCount` 统计已选的音乐目录，单位为“个音乐目录”。资源插件的 `builtin.locationIds` 在本地文件读取插件上表示当前可读目录的标识，在远程资源插件上表示该协议的位置 ID。管理员可在各插件的详情页查看。目录配置 GET 在 `roots[].importDefaults` 返回各扫描目录的有效值，PUT 可在 `musicRoots[]` 中保存目录设置。[目录管理](plugin-configuration.md)
 
 插件列表提供 `plugin` 声明、`runtime` 生效值和 `missingPermissions` 缺失权限详情。在线实例可显示已验证的平台账号名称。
 

@@ -16,10 +16,12 @@ import (
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
-func directoryManager(t *testing.T, locations config.ResourceLocations) *plugincontrol.Manager {
+func directoryManager(t *testing.T, roots map[string]string) *plugincontrol.Manager {
 	t.Helper()
 	i := config.Instance{InstanceID: localInstanceID, Name: "Local", Enabled: true, PendingConfiguration: true}
-	m, err := plugincontrol.New(context.Background(), config.Config{ResourceLocations: locations, Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{i}}}}, nil, nil)
+	data := t.TempDir()
+	testkit.SetLocalMusicDirectories(t, data, roots, nil)
+	m, err := plugincontrol.New(context.Background(), config.Config{DataRoot: data, Plugins: []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{i}}}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +30,7 @@ func directoryManager(t *testing.T, locations config.ResourceLocations) *pluginc
 }
 
 func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
-	const music, missing, child = "resource://music", "resource://missing", "resource://music/Collection"
+	const music, missing, child = "local://music", "local://missing", "local://music/Collection"
 	disk := t.TempDir()
 	if err := os.Mkdir(filepath.Join(disk, "Collection"), 0700); err != nil {
 		t.Fatal(err)
@@ -36,7 +38,7 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(disk, "private-song.wav"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m := directoryManager(t, config.ResourceLocations{{ID: "music", Protocol: "file", Root: disk}, {ID: "missing", Protocol: "file", Root: filepath.Join(t.TempDir(), "missing")}})
+	m := directoryManager(t, map[string]string{"music": disk, "missing": filepath.Join(t.TempDir(), "missing")})
 	server, cookie := managementHTTP(t, m)
 	const route = "/admin/plugin-instances/" + localInstanceID + "/directories"
 	requireHTTP(t, managementRequest(server, nil, "GET", route, "", "", ""), 401, "AUTH_REQUIRED")
@@ -44,7 +46,7 @@ func TestDirectoryHTTPPendingRootsPermissionsAndQueries(t *testing.T) {
 	requireHTTP(t, w, 200, "")
 	testkit.ValidateHTTP(t, "ManagedPluginDirectories", w.Body.Bytes())
 	var page plugincontrol.Directories
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Path != nil || page.ParentPath != nil || len(page.Items) != 2 || !page.Items[0].Available || page.Items[1].Available || page.Items[1].Path != missing {
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Path != nil || page.ParentPath != nil || len(page.Items) != 2 || page.Items[0].Available || page.Items[0].Path != missing || !page.Items[1].Available || page.Items[1].Path != music {
 		t.Fatalf("invalid allowed roots: %s", w.Body.String())
 	}
 	w = managementRequest(server, cookie, "GET", route+"?path="+url.QueryEscape(music), "", "", "")
@@ -102,14 +104,14 @@ func TestDirectoryPaginationAndCursorScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m := directoryManager(t, config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}})
+	m := directoryManager(t, map[string]string{"music": music})
 	seen := map[string]bool{}
 	cursor := ""
 	for pages := 0; ; pages++ {
 		if pages > 5 {
 			t.Fatal("pagination did not finish")
 		}
-		page, err := m.Directories(context.Background(), localInstanceID, "resource://music", cursor)
+		page, err := m.Directories(context.Background(), localInstanceID, "local://music", cursor)
 		if err != nil || len(page.Items) > 100 {
 			t.Fatalf("invalid directory page: %+v %v", page, err)
 		}
@@ -132,13 +134,13 @@ func TestDirectoryPaginationAndCursorScope(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(music, "added"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, err = m.Directories(context.Background(), localInstanceID, "resource://music", cursor)
+	_, err = m.Directories(context.Background(), localInstanceID, "local://music", cursor)
 	code(t, err, "CURSOR_EXPIRED")
 }
 
 func TestDirectoryHTTPSelectionPersistsChildWithoutExpandingAuthority(t *testing.T) {
 	m, disk := configurationManager(t)
-	const allowed, selected = "resource://music", "resource://music/Collection"
+	const allowed, selected = "local://music", "local://music/Collection"
 	if err := os.MkdirAll(filepath.Join(disk, "Collection"), 0700); err != nil {
 		t.Fatal(err)
 	}

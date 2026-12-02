@@ -213,7 +213,6 @@ func (m *Manager) Close() {
 }
 func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	s := Snapshot{Revision: m.revision, AppliedRevision: m.applied, RestartRequired: m.restartRequiredLocked(), Items: []Plugin{}}
 	if m.store != nil {
 		v := m.store.Snapshot()
@@ -270,6 +269,9 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	s.Items = append(s.Items, m.storagePluginsLocked()...)
 	s.Items = append(s.Items, m.builtinPluginsLocked()...)
+	active := m.activeConfig()
+	m.mu.Unlock()
+	populateLocalReaderStatus(s.Items, active)
 	return s
 }
 

@@ -100,7 +100,7 @@ func TestLoggingConfigurationLoaderAndSchema(t *testing.T) {
 	for _, raw := range []string{
 		minimalYAML + "logging: {level: info, level: debug}\n",
 		minimalYAML + "logging: {plugins: {musicfs.scraper.local: debug, musicfs.scraper.local: trace}}\n",
-		minimalYAML + "logging: {directory: '../中文 音乐/logs'}\n" + pluginYAML,
+		minimalYAML + "logging: {directory: '../中文 音乐/logs'}\n" + fileLocationYAML,
 	} {
 		if _, err := parse(t, raw); err == nil {
 			t.Fatal("duplicate keys or overlapping music root was accepted")

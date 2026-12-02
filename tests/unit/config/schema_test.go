@@ -152,11 +152,12 @@ plugins:
 func TestLocalMusicDeploymentRootSyntax(t *testing.T) {
 	schema := configurationSchema(t)
 	for path, valid := range map[string]bool{
-		"resource://music": true, "resource://music/现场 专辑": true,
-		"./music": false, "/srv/music": false, "resource://music/../outside": false, "resource://music/": false,
+		"local://music": true, "local://music/现场 专辑": true, "resource://remote": true, "resource://remote/现场 专辑": true,
+		"./music": false, "/srv/music": false, "local://music/../outside": false, "local://music/": false,
+		"resource://remote/../outside": false, "resource://remote/": false,
 	} {
 		t.Run(path, func(t *testing.T) {
-			raw := strings.Replace(minimalYAML+pluginYAML, "path: 'resource://music'", "path: '"+path+"'", 1)
+			raw := strings.Replace(minimalYAML+pluginYAML, "path: 'local://music'", "path: '"+path+"'", 1)
 			if _, err := parse(t, raw); (err == nil) != valid {
 				t.Fatalf("unexpected loader validation: %v", err)
 			}

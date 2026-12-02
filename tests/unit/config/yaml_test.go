@@ -98,7 +98,7 @@ func TestYAMLBoundsExtensionsAndDiagnostics(t *testing.T) {
 		t.Fatalf("unsafe or missing field location: %v", err)
 	}
 	for _, value := range []string{`'C:\音乐\曲目 1'`, `'/music/中文 目录'`} {
-		raw := strings.Replace(minimalYAML+pluginYAML, "'../中文 音乐'", value, 1)
+		raw := strings.Replace(minimalYAML+fileLocationYAML, "'../中文 音乐'", value, 1)
 		if _, err := parse(t, raw); err != nil {
 			t.Fatalf("literal path rejected: %v", err)
 		}

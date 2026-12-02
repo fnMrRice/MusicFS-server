@@ -66,9 +66,12 @@ func mappingShape(fields map[string]fieldShape, required ...string) fieldShape {
 }
 
 func validateShape(node *yaml.Node, shape fieldShape, path string) error {
-	if shape.tag == "resourcePath" {
+	if shape.tag == "resourcePath" || shape.tag == "cdResourcePath" {
 		if _, _, err := splitResourcePath(node.Value); node.Tag != "!!str" || err != nil {
-			return nodeError(node, path, "expected resource://location or resource://location/subdirectory")
+			return nodeError(node, path, "expected a reader root or one of its subdirectories")
+		}
+		if shape.tag == "cdResourcePath" && IsLocalReaderPath(node.Value) {
+			return nodeError(node, path, "CD directories require resource:// followed by a local reader root ID")
 		}
 		return nil
 	}
@@ -210,8 +213,10 @@ func validateDocumentShape(root *yaml.Node) error {
 		switch {
 		case pluginconfig.SupportsDirectories(id.Value):
 			pathShape := stringShape
-			if id.Value == localFilesPluginID || id.Value == cdalbum.PluginID {
+			if id.Value == localFilesPluginID {
 				pathShape = fieldShape{tag: "resourcePath"}
+			} else if id.Value == cdalbum.PluginID {
+				pathShape = fieldShape{tag: "cdResourcePath"}
 			}
 			musicRoot := mappingShape(map[string]fieldShape{"id": stringShape, "name": stringShape, "path": pathShape, "importDefaults": importDefaultsShape()}, "id", "name", "path")
 			settings = mappingShape(map[string]fieldShape{"musicRoots": sequenceShape(musicRoot), "watch": watchShape()})

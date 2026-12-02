@@ -141,12 +141,12 @@ func (i Instance) directoryIdentity(path string) string {
 		if runtime.GOOS == "windows" {
 			id, subdir, err := splitResourcePath(path)
 			if err == nil && subdir != "." {
-				// CD 根只可能来自本机，计算展示标识时不需要再读取授权文件。
-				if i.localReader != nil {
-					return resourcePrefix + id + "/" + strings.ToLower(subdir)
+				prefix := locationPrefix(path)
+				if i.localReader != nil && i.localReader.prefix == prefix {
+					return prefix + id + "/" + strings.ToLower(subdir)
 				}
-				if loc, ok := i.location(id); ok && loc.Protocol == "file" {
-					return resourcePrefix + id + "/" + strings.ToLower(subdir)
+				if loc, ok := i.resolveLocation(path, id); ok && loc.Protocol == "file" {
+					return prefix + id + "/" + strings.ToLower(subdir)
 				}
 			}
 		}

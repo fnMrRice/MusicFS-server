@@ -11,6 +11,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestWindowsPlaybackReadsCurrentFileUntilLibraryRefresh(t *testing.T) {
@@ -23,10 +24,10 @@ func TestWindowsPlaybackReadsCurrentFileUntilLibraryRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "root", Protocol: "file", Root: root}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"root": root}, nil)
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Enabled: true,
 		Instances: []config.Instance{{InstanceID: providerID, Enabled: true, Config: config.InstanceConfig{
-			MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "resource://root"}},
+			MusicRoots: []config.MusicRoot{{ID: "root", Name: "Music", Path: "local://root"}},
 		}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)

@@ -29,9 +29,9 @@ func TestPluginDisplayCountsFollowDirectoriesAndAccountLifecycle(t *testing.T) {
 	const onlineID = "a0462a4b-8754-5747-a8cf-29cf4d0a874f"
 	const localPlugin = "musicfs.plugin.source.localfiles"
 	const onlinePluginID = "musicfs.plugin.source.netease"
-	roots := []config.MusicRoot{{ID: "one", Name: "First", Path: "resource://one"}, {ID: "two", Name: "Second", Path: "resource://two"}}
+	roots := []config.MusicRoot{{ID: "one", Name: "First", Path: "local://one"}, {ID: "two", Name: "Second", Path: "local://two"}}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "one", Protocol: "file", Root: t.TempDir()}, {ID: "two", Protocol: "file", Root: t.TempDir()}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"one": t.TempDir(), "two": t.TempDir()}, nil)
 	cfg.Plugins = []config.Plugin{
 		{PluginID: localPlugin, Enabled: true,
 			Instances: []config.Instance{{InstanceID: localID, Enabled: true, Config: config.InstanceConfig{MusicRoots: roots}}}},

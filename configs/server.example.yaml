@@ -11,9 +11,9 @@ allowedOrigins:
 dataRoot: '../data'
 # 封面等媒体默认保存在 dataRoot/media；无需指定仓库路径。
 cacheRoot: '../cache'
-# 本地音乐从这些资源位置选择扫描目录。取消相应示例的注释并填写实际位置后重启。
+# 本机目录在「本地文件读取 → 配置 → 额外可读目录」添加，随后在本地音乐中选择 local://标识。
+# 远程位置使用以下配置，取消相应示例的注释并填写实际位置后重启。
 # resourceLocations:
-#   - {id: collection, protocol: file, root: '../music'}
 #   - {id: albums, protocol: smb, host: nas.example.net, root: Music, username: musicfs, passwordEnv: MUSICFS_NAS_PASSWORD}
 #   - {id: archive, protocol: nfs, host: nas.example.net, root: /exports/music, uid: 1000, gid: 1000}
 #   - {id: concert, protocol: https, root: 'https://media.example.net/live/concert.flac'}

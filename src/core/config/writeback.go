@@ -36,7 +36,12 @@ func (c Config) validateWriteBack() error {
 		for _, instance := range plugin.Instances {
 			g := instanceGrant{roots: map[string]bool{}}
 			for _, root := range instance.Config.MusicRoots {
-				g.roots[root.ID] = plugin.PluginID != localFilesPluginID && !IsResourcePath(root.Path)
+				if plugin.PluginID == localFilesPluginID {
+					// 保留显式的字段授权；目录读写范围可能在运行时被撤销或恢复。
+					g.roots[root.ID] = IsLocalReaderPath(root.Path)
+					continue
+				}
+				g.roots[root.ID] = !IsResourcePath(root.Path)
 				if IsResourcePath(root.Path) {
 					id, _, err := splitResourcePath(root.Path)
 					instance.resourceLocations = c.ResourceLocations

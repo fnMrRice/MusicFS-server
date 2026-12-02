@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestLocalFilesWasmThroughServer(t *testing.T) {
@@ -32,10 +33,10 @@ func TestLocalFilesWasmThroughServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "music", Protocol: "file", Root: music}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"music": music}, nil)
 	const instance = "b1548e96-3081-5c9c-8376-bf290e369d51"
 	cfg.Plugins = []config.Plugin{{PluginID: "musicfs.plugin.source.localfiles", Executable: module, SHA256: fmt.Sprintf("%x", sha256.Sum256(binary)), Enabled: true,
-		Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "resource://music"}}}}}}}
+		Instances: []config.Instance{{InstanceID: instance, Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "music", Name: "Music", Path: "local://music"}}}}}}}
 	disableLocalLyricsImport(&cfg)
 	startNCMServer(t, cfg, base)
 	// 来源已加载。替换原制品后，扫描仍运行已核准字节，并通过授权根读取数据。

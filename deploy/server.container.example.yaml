@@ -7,8 +7,8 @@ tlsKey: '/etc/musicfs/tls/server.key'
 dataRoot: '/var/lib/musicfs/data'
 # 封面等媒体随部署 dataRoot 保存到其 media 子目录。
 cacheRoot: '/var/cache/musicfs'
-resourceLocations:
-  - {id: music, protocol: file, root: '/music'}
+# 登录后在「本地文件读取」的额外可读目录中添加标识 music 和容器挂载路径 /music。
+# 到「音乐源 → 本地音乐」选择 local://music 或所需子目录。
 # SQLite 内置插件运行于 Server 主进程。
 storage:
   backend: sqlite

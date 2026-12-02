@@ -63,7 +63,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 普通插件停用只保存期望配置，当前 Worker、任务、播放及新工作准入保持，重启 Server 后生效。启用和实例设置可动态应用；restartRequired、effectiveEnabled、appliedRevision 区分保存意图与实际运行。旧 drain/force 不再触发热停用，见[插件管理](plugins/plugin-management.md)。
 
-部署 YAML 的 `resourceLocations` 由资源获取插件按协议打开。本地音乐实例只选择这些位置下的音乐根，实际目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
+本地音乐实例通过「本地文件读取」的 `readRoots` 选择本机音乐根（`local://标识`），通过部署 YAML 的 `resourceLocations` 选择远程音乐根（`resource://位置ID`）。所选目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
 
 部署配置 `storage.backend` 选择 SQLite 或 PostgreSQL。两种数据库插件都固定启用，Server 启动时只打开所选实现，并将其文件或连接配置用于主库、插件实例状态和维护操作。数据库插件负责建库和迁移，宿主负责业务事务契约、数据锁和生命周期。只读预加载不建库。[存储插件](plugins/storage-plugins.md)
 
@@ -73,7 +73,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 Local Files 访问 Server 本机或已挂载文件系统；远程客户端的路径不会自动变为 Server 来源。文件打开从授权根受控进行，拒绝越界及链接逃逸。稳定身份不使用路径或摘要替代；可靠重命名保留 SourceTrack，歧义不强行认作移动。
 
-目录来源通过资源获取插件访问服务端授权的位置。本地文件读取提供 `file`，NAS文件读取提供 `smb`、`nfs`，FTP 与 WebDAV 分别提供 `ftp`、`webdav`。HTTP 文件读取提供 `http`、`https`，每个固定文件 URL 对应一个只含该文件的虚拟根。列表支持文件、子目录和混合筛选。扫描复核所选根的身份，完整扫描后发布新修订。离线、取消、未遍历完整或检测到身份变化时保留旧库。[扫描](library/scanning.md) · [资源获取范围与验证](design/nas-providers.md)
+目录来源通过资源获取插件访问服务端授权的位置。本地文件读取按 `readRoots` 打开本机目录，NAS文件读取提供 `smb`、`nfs`，FTP 与 WebDAV 分别提供 `ftp`、`webdav`。HTTP 文件读取提供 `http`、`https`，每个固定文件 URL 对应一个只含该文件的虚拟根。列表支持文件、子目录和混合筛选。扫描复核所选根的身份，完整扫描后发布新修订。离线、取消、未遍历完整或检测到身份变化时保留旧库。[扫描](library/scanning.md) · [资源获取范围与验证](design/nas-providers.md)
 
 `src/tasks` 提供[曲库任务队列](library/tasks.md)，展示目录刷新、专辑批量自动刮削和全库重复音乐合并。普通所有设备共享曲库任务。目录刷新将扫描与后续元数据处理汇总为同一任务。专辑与合并操作共用持久队列，按提交顺序执行，等待时可取消，离开页面后继续处理。
 

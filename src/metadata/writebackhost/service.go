@@ -180,7 +180,7 @@ func (s *Service) grant(owner, instance, rootID string, fields []Field) (writeba
 				return r, domain.Fail("ACCESS_DENIED", "Writeback field is not authorized")
 			}
 		}
-		return r, nil
+		return r, r.CheckWriteAccess()
 	}
 	return writeback.Root{}, domain.Fail("ACCESS_DENIED", "Writeback root is not authorized")
 }

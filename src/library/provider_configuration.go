@@ -44,8 +44,14 @@ func (s *Service) providerRoots(ctx context.Context, r Runtime) []ProviderRoot {
 	}
 	result := make([]ProviderRoot, 0, len(r.RootNames))
 	for id, name := range r.RootNames {
+		if r.Worker != nil && r.Worker.Access != nil && r.Worker.Access.CheckRootAccess(id) != nil {
+			continue
+		}
 		root := ProviderRoot{ID: id, Name: name}
 		if c, ok := r.WriteBack[id]; ok {
+			if c.Inspect != nil && workerReady && hasProbe {
+				c = c.Inspect()
+			}
 			c.Available = c.Available && hasProbe && workerReady
 			c.Fields = append([]string{}, c.Fields...)
 			c.Formats = append([]string{}, c.Formats...)

@@ -73,6 +73,9 @@ func (s *Service) BuildScanPlan(ctx context.Context, owner, provider string, inp
 		if !ok {
 			return pluginproto.ScanPlan{}, domain.Fail("ACCESS_DENIED", "Root is outside the provider authorization")
 		}
+		if err := r.Worker.Access.CheckRootAccess(id); err != nil {
+			return pluginproto.ScanPlan{}, domain.Fail(pluginproto.ErrorCode(err), "Scan root is no longer readable")
+		}
 		plan.Roots = append(plan.Roots, pluginproto.ScanRoot{RootID: id, RootIdentity: identity})
 		if defaults, exists := r.RootImportDefaults[id]; exists {
 			rootOptions, err := pluginproto.MergeImportOptions(defaults, input.Options)

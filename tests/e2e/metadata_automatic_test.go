@@ -43,9 +43,9 @@ func TestAutomaticMetadataActualServerImportDepthLocksAndRestart(t *testing.T) {
 		}
 	}
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "local", Protocol: "file", Root: music}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"local": music}, nil)
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Automatic fixtures", Path: "resource://local"}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: "b1548e96-3081-5c9c-8376-bf290e369d51", Enabled: true, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "local", Name: "Automatic fixtures", Path: "local://local"}}}}}},
 		{PluginID: "musicfs.scraper.local", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
 	}
 	cfg.Metadata.Automatic = enrichment.AutomaticPolicy{InstancePriority: []string{"d248bf34-1780-59d3-a557-9cf5d889e977"}, Fields: []string{"lyrics", "artwork"}, Languages: []string{"en"}}

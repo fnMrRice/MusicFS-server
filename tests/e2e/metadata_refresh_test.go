@@ -14,6 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func TestDirectoryMetadataRefreshReplacesUnlockedContentWithinOneRoot(t *testing.T) {
@@ -32,9 +33,9 @@ func TestDirectoryMetadataRefreshReplacesUnlockedContentWithinOneRoot(t *testing
 	}
 	disabled := false
 	cfg, base := yamlServiceConfig(t)
-	cfg.ResourceLocations = config.ResourceLocations{{ID: "one", Protocol: "file", Root: first}, {ID: "two", Protocol: "file", Root: second}}
+	testkit.SetLocalMusicDirectories(t, cfg.DataRoot, map[string]string{"one": first, "two": second}, nil)
 	cfg.Plugins = []config.Plugin{
-		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: providerID, Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportLyrics: &disabled, ImportArtwork: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "First", Path: "resource://one"}, {ID: "two", Name: "Second", Path: "resource://two"}}}}}},
+		{PluginID: "musicfs.plugin.source.localfiles", Enabled: true, Instances: []config.Instance{{InstanceID: providerID, Enabled: true, ImportDefaults: &pluginproto.ImportOverrides{ImportLyrics: &disabled, ImportArtwork: &disabled}, Config: config.InstanceConfig{MusicRoots: []config.MusicRoot{{ID: "one", Name: "First", Path: "local://one"}, {ID: "two", Name: "Second", Path: "local://two"}}}}}},
 		{PluginID: "musicfs.scraper.local", Enabled: true, Instances: []config.Instance{{InstanceID: "d248bf34-1780-59d3-a557-9cf5d889e977", Enabled: true}}},
 	}
 	startNCMServer(t, cfg, base)

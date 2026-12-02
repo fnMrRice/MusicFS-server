@@ -23,6 +23,9 @@ func InspectCapability(root Root, format tagformat.Format) (Capability, error) {
 	if err := descriptor.Validate(); err != nil {
 		return Capability{}, err
 	}
+	if err := root.CheckWriteAccess(); err != nil {
+		return Capability{}, err
+	}
 	if err := inspectCapability(root); err != nil {
 		return Capability{}, err
 	}

@@ -17,7 +17,7 @@ func TestRootImportDefaultsPersistWithoutChangingOtherDirectories(t *testing.T) 
 	manager, allowed := configurationManager(t)
 	server, cookie := managementHTTP(t, manager)
 	path := "/admin/plugin-instances/" + localInstanceID + "/configuration"
-	const child = "resource://music/Collection"
+	const child = "local://music/Collection"
 	if err := os.MkdirAll(filepath.Join(allowed, "Collection"), 0700); err != nil {
 		t.Fatal(err)
 	}
