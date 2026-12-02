@@ -9,8 +9,8 @@ import (
 func (p Plugin) Identity() *pluginproto.PluginIdentity {
 	identity := declaration.Native(p.Descriptor(), "Local files", "Read, write and list files in approved local directories.", "读取、写入及列举已授权本地目录中的文件。", declaration.Access{ReadFiles: true, WriteFiles: true, ListDirectories: true})
 	identity.Preference = []pluginproto.SettingDeclaration{
-		rootField("readRoots", "Additional readable directories", "额外可读目录"),
-		rootField("writeRoots", "Additional writable directories", "额外可写目录"),
+		rootField("readRoots", "Readable directories", "可读目录"),
+		rootField("writeRoots", "Writable directories", "可写目录"),
 	}
 	return identity
 }

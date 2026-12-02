@@ -15,7 +15,7 @@ Linux 使用 `sh scripts/build.sh`，将示例路径换成 `../build/linux/` 并
 
 编辑配置：
 
-- 在「本地文件读取」的额外可读目录中添加服务器目录，然后到本地音乐来源选择 `local://标识` 或子目录。远程位置由 Server 的 `resourceLocations` 配置，重启后可通过 `resource://位置ID` 选择。初始配置没有选定的音乐根。[目录授权](../plugins/plugin-configuration.md#部署授权)
+- 在「本地文件读取」的可读目录中添加服务器目录，然后到本地音乐来源选择 `local://标识` 或子目录。远程位置由 Server 的 `resourceLocations` 配置，重启后可通过 `resource://位置ID` 选择。初始配置没有选定的音乐根。[目录授权](../plugins/plugin-configuration.md#部署授权)
 - FFmpeg 插件及实例两层启用，并配置 ffmpegPath、ffprobePath；缺少工具时保持待配置。当前原流支持兼容 WAV 及已识别容器、编码的 MP3，FLAC、AIFF 与 NCM 内部 FLAC 走处理路径。此前未配置 ffprobe 扫描的 MP3 可能缺少格式信息，补齐工具后重新扫描。NCM 还需启用解密插件及其实例。
 - Server 根据插件声明选择执行器，缺少 Wasm 或必要设置的实例保持待配置。[自动发现](configuration.md#内置插件程序与自动发现)
 - 数据、媒体、缓存与音乐目录分离。相对路径以 YAML 所在目录为基准；修改部署权限后重启。

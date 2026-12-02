@@ -8,7 +8,7 @@
 
 ### 服务端可读位置
 
-在「设置 → 插件管理 → 本地文件读取 → 配置」中，将本机目录添加到「额外可读目录」。例如标识 `collection` 对应服务器路径 `/srv/music`，在普通本地音乐中可选择 `local://collection` 或 `local://collection/Concerts`。这些授权存放在 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 的 `preference.readRoots`。[本地文件配置示例](local-file-service.md#通用文件授权)
+在「设置 → 插件管理 → 本地文件读取 → 配置」中，将本机目录添加到「可读目录」。例如标识 `collection` 对应服务器路径 `/srv/music`，在普通本地音乐中可选择 `local://collection` 或 `local://collection/Concerts`。这些授权存放在 `<dataRoot>/plugin-config/musicfs.resource.local.yaml` 的 `preference.readRoots`。[本地文件配置示例](local-file-service.md#通用文件授权)
 
 远程位置在部署 YAML 的顶层 `resourceLocations` 中配置。每个位置有独立 ID，由对应协议的资源获取插件打开。
 
@@ -51,7 +51,7 @@ WebDAV 的协议和端口写在集合 URL 中，可用 `username` 和 `passwordE
 ### 迁移本地音乐实例
 
 1. 升级前，记下用于扫描的 `protocol: file` 位置的 ID 与路径。对于 YAML 指定的本机扫描根，保留根 ID，把 `config.musicRoots[].path` 改为 `local://可读目录ID/子目录`。使用过 `permissions.readDirectories` 的部署应移除本地音乐实例的旧 `permissions` 字段。若旧位置仍由其他来源使用，可保留其部署条目。
-2. 启动新版服务后，在「设置 → 插件管理 → 本地文件读取 → 配置 → 额外可读目录」中逐项添加服务器绝对路径。例如把标识 `concerts` 映射到 `D:/Music/Concerts`。容器部署填写容器内的挂载路径。
+2. 启动新版服务后，在「设置 → 插件管理 → 本地文件读取 → 配置 → 可读目录」中逐项添加服务器绝对路径。例如把标识 `concerts` 映射到 `D:/Music/Concerts`。容器部署填写容器内的挂载路径。
 3. 在「音乐源 → 本地音乐」移除已保存的旧本机扫描根，重新选择 `local://concerts` 或需要的子目录。已通过管理界面保存的实例以数据库配置为准。远程资源继续使用原有的 `resource://` 位置。
 
 管理页保存的可读目录对后续访问立即生效。更新部署 YAML 中的远程位置后重启服务。宿主在列目录、保存和读取时按当前授权校验路径，从授权目录句柄相对打开子项，阻止符号链接或 junction 越界。

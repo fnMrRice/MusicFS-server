@@ -29,7 +29,7 @@ Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicf
 
 本版官方 FFmpeg 实现为 `0.2.0`，Server 仍精确校验握手；内置代码随 Server 升级，显式外部模式须同步升级对应程序和固定摘要。四类新增算法及其他插件各自维护发行版本，不依赖 Server 版本号代替。
 
-内置插件默认自动发现。将示例复制为 `configs/server.yaml`。使用远程资源时，在顶层 `resourceLocations` 声明其协议和位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 插件管理 → 本地文件读取 → 配置」中添加额外可读目录，再到「设置 → 音乐源 → 本地音乐」选择导入目录，保存后自动扫描。
+内置插件默认自动发现。将示例复制为 `configs/server.yaml`。使用远程资源时，在顶层 `resourceLocations` 声明其协议和位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 插件管理 → 本地文件读取 → 配置」中添加可读目录，再到「设置 → 音乐源 → 本地音乐」选择导入目录，保存后自动扫描。
 
 ```powershell
 $env:MUSICFS_ACCESS_TOKEN = (& ./bin/musicfs.exe token).Trim()

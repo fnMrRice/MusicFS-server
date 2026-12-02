@@ -87,7 +87,7 @@
 
 官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
 
-普通本地音乐的 `musicRoots[].path` 以 `local://标识/子目录` 引用「本地文件读取」插件的额外可读目录。顶层 `resourceLocations` 配置 `smb`、`nfs`、`ftp`、`webdav` 和单文件 `http`、`https` 等远程位置，引用格式为 `resource://位置ID/子目录`。CD 抓轨的目录权限由「本地文件读取」插件的可读目录控制，管理员在 CD 专辑的目录设置中选择其中的目录。[本地音乐配置](../plugins/plugin-configuration.md#部署授权) · [CD 抓轨配置](../library/work-packages.md#配置-cd-抓轨目录)
+普通本地音乐的 `musicRoots[].path` 以 `local://标识/子目录` 引用「本地文件读取」插件的可读目录。顶层 `resourceLocations` 配置 `smb`、`nfs`、`ftp`、`webdav` 和单文件 `http`、`https` 等远程位置，引用格式为 `resource://位置ID/子目录`。CD 抓轨的目录权限由「本地文件读取」插件的可读目录控制，管理员在 CD 专辑的目录设置中选择其中的目录。[本地音乐配置](../plugins/plugin-configuration.md#部署授权) · [CD 抓轨配置](../library/work-packages.md#配置-cd-抓轨目录)
 
 ### 导入选项
 
