@@ -3,7 +3,6 @@ package audiocodecs
 import (
 	"context"
 	"io"
-	"sort"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/audioruntime"
@@ -30,7 +29,7 @@ func DecodeWith(ctx context.Context, instances []audioruntime.Decoder, request a
 type Admission func(context.Context, audioruntime.Decoder, audioformat.Request, audioformat.Input) (context.Context, error)
 
 func DecodeAdmitted(ctx context.Context, instances []audioruntime.Decoder, request audioformat.Request, input audioformat.Input, admit Admission) (*audioformat.Decoded, error) {
-	decoders := registeredDecoders()
+	decoders, positions := registeredDecoders()
 	for _, instance := range instances {
 		if instance == nil {
 			continue
@@ -39,18 +38,21 @@ func DecodeAdmitted(ctx context.Context, instances []audioruntime.Decoder, reque
 		if decoder.PluginID == "" {
 			continue
 		}
-		declared := decoder
-		decoder.Decode = func(ctx context.Context, request audioformat.Request, input audioformat.Input) (audioformat.Output, error) {
-			return decodeInstance(ctx, instance, declared, request, input, admit)
+		if decoder.Decode != nil {
+			declared := decoder
+			decoder.Decode = func(ctx context.Context, request audioformat.Request, input audioformat.Input) (audioformat.Output, error) {
+				return decodeInstance(ctx, instance, declared, request, input, admit)
+			}
 		}
-		decoders[decoder.PluginID] = decoder
+		// 同一插件的实例覆盖原位置。未预注册的实例按首次出现顺序追加。
+		if i, ok := positions[decoder.PluginID]; ok {
+			decoders[i] = decoder
+		} else {
+			positions[decoder.PluginID] = len(decoders)
+			decoders = append(decoders, decoder)
+		}
 	}
-	entries := make([]audioformat.Decoder, 0, len(decoders))
-	for _, decoder := range decoders {
-		entries = append(entries, decoder)
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].PluginID < entries[j].PluginID })
-	chain, err := audioformat.NewChain(entries...)
+	chain, err := audioformat.NewChain(decoders...)
 	if err != nil {
 		return nil, err
 	}

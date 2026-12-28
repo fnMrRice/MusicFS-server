@@ -38,6 +38,24 @@ func TestPriorityAndStableRegistrationOrderChooseOnePlugin(t *testing.T) {
 	}
 }
 
+func TestPackageAliasesDoNotChangeScanCandidates(t *testing.T) {
+	d := detector("plugin", 1)
+	d.PackageExtensions = []string{".other"}
+	r, err := audioformat.New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.PackageExtensions[0] = ".changed"
+	if !r.SupportsPackageExtension("dir/Audio.OTHER") || !r.SupportsPackageExtension("audio.test") ||
+		r.SupportsPackageExtension("audio.changed") || r.SupportsExtension("audio.other") {
+		t.Fatal("package aliases escaped the registry or changed ordinary scan candidates")
+	}
+	d.PackageExtensions[0] = ".bad/path"
+	if _, err = audioformat.New(d); err == nil {
+		t.Fatal("invalid package alias was accepted")
+	}
+}
+
 func TestHeaderReadIsBoundedAndExtensionDoesNotIdentifyContent(t *testing.T) {
 	d := detector("plugin", 1)
 	d.Probe = func(header []byte, size int64) (audioformat.Match, bool) {

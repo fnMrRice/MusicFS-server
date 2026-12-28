@@ -10,8 +10,9 @@ import (
 func FormatDetector() audioformat.Detector {
 	return audioformat.Detector{
 		PluginID: "musicfs.plugin.decoder.ffmpeg", Priority: 10,
-		Extensions: []string{".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".aiff", ".aif", ".opus", ".webm"},
-		Probe:      probeFormat,
+		Extensions:        []string{".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".aiff", ".aif", ".opus", ".webm"},
+		PackageExtensions: []string{".wave", ".mp4", ".ape", ".alac", ".wv", ".wma", ".dsf", ".dff"},
+		Probe:             probeFormat,
 	}
 }
 

@@ -29,17 +29,20 @@ type Detector struct {
 	PluginID   string
 	Priority   int
 	Extensions []string
-	Probe      func(header []byte, size int64) (Match, bool)
+	// PackageExtensions 仅为作品包查验补充候选别名，不扩大常规音乐扫描范围。
+	PackageExtensions []string
+	Probe             func(header []byte, size int64) (Match, bool)
 }
 
 // Registry 创建后不可变，可供扫描、播放和后台分析并发共享。
 type Registry struct {
-	detectors  []Detector
-	extensions map[string]struct{}
+	detectors         []Detector
+	extensions        map[string]struct{}
+	packageExtensions map[string]struct{}
 }
 
 func New(detectors ...Detector) (*Registry, error) {
-	r := &Registry{extensions: make(map[string]struct{})}
+	r := &Registry{extensions: make(map[string]struct{}), packageExtensions: make(map[string]struct{})}
 	seen := make(map[string]bool)
 	for _, detector := range detectors {
 		if strings.TrimSpace(detector.PluginID) == "" || detector.Probe == nil || seen[detector.PluginID] {
@@ -47,12 +50,12 @@ func New(detectors ...Detector) (*Registry, error) {
 		}
 		seen[detector.PluginID] = true
 		detector.Extensions = append([]string(nil), detector.Extensions...)
-		for _, extension := range detector.Extensions {
-			extension = strings.ToLower(extension)
-			if !strings.HasPrefix(extension, ".") || len(extension) < 2 || strings.ContainsAny(extension, "/\\ ") {
-				return nil, fmt.Errorf("INVALID_ARGUMENT: invalid format extension")
-			}
-			r.extensions[extension] = struct{}{}
+		detector.PackageExtensions = append([]string(nil), detector.PackageExtensions...)
+		if err := registerExtensions(r.extensions, detector.Extensions); err != nil {
+			return nil, err
+		}
+		if err := registerExtensions(r.packageExtensions, detector.PackageExtensions); err != nil {
+			return nil, err
 		}
 		r.detectors = append(r.detectors, detector)
 	}
@@ -60,6 +63,28 @@ func New(detectors ...Detector) (*Registry, error) {
 		return r.detectors[i].Priority > r.detectors[j].Priority
 	})
 	return r, nil
+}
+
+func registerExtensions(index map[string]struct{}, extensions []string) error {
+	for _, extension := range extensions {
+		extension = strings.ToLower(extension)
+		if !strings.HasPrefix(extension, ".") || len(extension) < 2 || strings.ContainsAny(extension, "/\\ ") {
+			return fmt.Errorf("INVALID_ARGUMENT: invalid format extension")
+		}
+		index[extension] = struct{}{}
+	}
+	return nil
+}
+
+// SupportsPackageExtension 仅用于作品包候选筛选，最终格式由 Detect 验证。
+func (r *Registry) SupportsPackageExtension(path string) bool {
+	if r == nil {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	_, standard := r.extensions[ext]
+	_, extra := r.packageExtensions[ext]
+	return standard || extra
 }
 
 // Detect 只读取一次受限头部，返回优先级最高的内容匹配。
