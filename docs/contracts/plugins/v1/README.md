@@ -74,6 +74,8 @@ Host 的 `host.entries` 返回固定根身份的 Entry 页；`host.state.get/com
 
 音频 Worker 的 hello 额外接收已由 Host 探测的 capabilities。`audio.describe` 返回实际工具摘要、profile 和 PCM；`audio.prepare/start` 接收固定计划与 loopback input/output 任务通道。音频二进制由任务限定的 loopback HTTP 传输，不写入控制面。宿主注入的 FFmpeg 绝对路径和可执行文件摘要仅在受信任配置边界使用，不发送给 Web。取消仍使用统一取消通知。
 
+分段播放使用 `audio.cue.prepare` 和 `audio.cue.start`。两者要求 `plan.cue` 携带每秒 75 帧的起止位置，`plan.positionMs` 使用曲内偏移。普通 `audio.prepare` 和 `audio.start` 禁止携带 `cue`。旧 Worker 无法处理分段请求时终止该次播放，防止误播整轨。参见[分段播放](../../../playback/cue.md)。
+
 服务端调用音频 Worker 时始终设置 `disableEffects=true` 和 `disableChannelMix=true`。Worker 只完成必要的编解码及输出格式适配。
 
 安装包的 `release.json` 记录官方 FFmpeg Worker 的实现版本，Host 对其 pluginId 与 pluginVersion 作精确匹配。旧版本在发送音频请求前被拒绝。`plan.profile` 包含实际目标码率：MP3 立体声使用 `mp3-<kbit/s>`、单声道使用 `mp3-mono-<kbit/s>`，Opus 的非默认目标使用 `opus-<布局>-<bit/s>`；Host 与 Worker 从同一 ID 解析确切编码参数，动态 Opus ID 的码率后缀必须等于描述中的 `bitrateBps`。范围与默认值见[音频处理](../../../playback/audio-processing.md)。Server 与显式外部音频 Worker 必须配套升级；其他 Provider/NCM/Scraper 的 Worker 版本不因本扩展改变。

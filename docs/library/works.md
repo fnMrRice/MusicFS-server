@@ -73,7 +73,8 @@ CD 专辑创建请求可携带 `discToc`，按 CUETools 格式记录各轨起点
 ```
 
 - 每张专辑最多 99 碟。碟号 `number` 取 0 至 999，在专辑内唯一，0 表示未编号。每碟必须带 `tracks` 数组，可为空，最多 999 首。曲号在同一碟内唯一，取 1 至 999。
-- 每首必须有 `number`、`title` 和 `composer`。曲名和作曲各最多 256 个字符，曲名必填，未知作曲可用空字符串。可选的 `source` 为[作品包](work-packages.md)内相对音频路径，最多 4096 字节，使用正斜杠。不同曲目不能绑定同一路径。未绑定时省略，或传入空字符串。该字段不授予文件访问权限。
+- 每首必须有 `number`、`title` 和 `composer`。曲名和作曲各最多 256 个字符，曲名必填，未知作曲可用空字符串。可选的 `source` 为[作品包](work-packages.md)内相对音频路径，最多 4096 字节，使用正斜杠。同一路径绑定多曲时，每曲均须携带 `cue`，区间在整张专辑内互不重叠。未绑定时省略 `source` 或传入空字符串，同时省略 `cue`。该字段不授予文件访问权限。
+- `cue.startFrames` 为起点，`cue.endFrames` 为不包含的终点，省略终点表示播放至文件尾。每秒 75 帧。保存时按起点校验区间，保留原数组顺序。详见[整轨 CUE 示例](../playback/cue.md#区间规则)。
 - 每碟可提供 `coverImage`，格式和尺寸限制与本地专辑封面相同。没有独立封面时使用专辑封面。所有碟片连同内嵌封面序列化为 JSON 后合计最多 6 MiB。编辑请求正文上限为 6 MiB 加 64 KiB，创建时另为专辑封面预留空间。
 - 编辑时省略 `discs` 保留原资料，传入数组替换整组，传入 `[]` 清空。未保存分碟时详情省略该字段。相同幂等键下，“省略”和“清空”是不同的请求。单碟可保存 `discToc`，创建多碟时需省略该字段。单碟改为多碟后清除旧 TOC。
 
@@ -91,4 +92,4 @@ SQLite `026_works.sql` 新增作品、外部编号、署名与标签索引；业
 
 针对性验收包括 SDK／注册表校验、作品重开持久化、账号隔离、并发修订、幂等、筛选分页、025→026迁移和HTTP／Schema校验。Web 提供手工资料入口，浏览器验证由 Web 仓库维护。
 
-分碟资料随作品文档持久化。HTTP 合同测试可用 `go test -count=1 -run '^Test(WorkDisc|CDDisc|CDAlbumDraft)' ./tests/contract/api` 复验。CUE 解析见 [SDK 说明](../../sdk/cuesheet/README.md)。多首曲目共用一个整轨文件时可展示曲序，分段播放仍待实现。
+分碟资料随作品文档持久化。HTTP 合同测试可用 `go test -count=1 -run '^Test(WorkDisc|CDDisc|CDAlbumDraft)' ./tests/contract/api` 复验。CUE 解析见 [SDK 说明](../../sdk/cuesheet/README.md)。作品列表省略分碟，编辑或播放前应读取完整详情。
