@@ -1,5 +1,6 @@
 """检查服务端文档、导航和跨仓库入站链接；不访问网络。"""
 
+import argparse
 from pathlib import Path
 import re
 import subprocess
@@ -32,6 +33,13 @@ def headings(text):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Check local documentation links and server navigation.")
+    parser.add_argument("--workspace", action="store_true", help="Include links across all MusicFS repositories.")
+    args = parser.parse_args()
+    if args.workspace:
+        for directory in ("android", "client", "server", "web"):
+            if not (WORKSPACE / directory / "README.md").is_file():
+                parser.error(f"Missing submodule: {directory}. Initialize the MusicFS workspace first.")
     result = subprocess.run(
         ["rg", "--files", "-g", "*.md"], cwd=WORKSPACE,
         capture_output=True, text=True, encoding="utf-8", check=True,
@@ -52,10 +60,11 @@ def main():
             name, _, fragment = raw.partition("#")
             target = (source.parent / unquote(name)).resolve() if name else source
             is_server = source.is_relative_to(SERVER)
-            if not is_server and not target.is_relative_to(SERVER):
+            to_server = target.is_relative_to(SERVER)
+            if not args.workspace and not is_server and not to_server:
                 continue
             checked += 1
-            incoming += not is_server
+            incoming += not is_server and to_server
             label = str(source.relative_to(WORKSPACE)) + " -> " + raw
             if not target.exists():
                 errors.append("Missing target: " + label)

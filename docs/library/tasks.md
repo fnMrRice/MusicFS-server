@@ -25,7 +25,7 @@ Content-Type: application/json
 Idempotency-Key: <本目录本次操作的独立键>
 Authorization: Bearer <登录令牌>
 
-{"mode":"full","schemaRevision":"local-import-v5","rootIds":["local"],"options":{"refreshMetadata":true}}
+{"mode":"full","schemaRevision":"local-import-v7","rootIds":["local"],"options":{"refreshMetadata":true}}
 ```
 
 该指令不修改目录导入设置。创建返回的 `jobId` 同时是任务队列中的 `id`；已存在的相同活动计划可复用该任务。响应不确定时，使用原请求和原键确认结果；全部刷新部分提交失败时，仅重试未确认的目录，不能重新创建已经成功提交或已取消的目录任务。等待中的任务不妨碍添加其他目录任务。

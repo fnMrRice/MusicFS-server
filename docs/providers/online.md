@@ -4,26 +4,22 @@
 
 Bilibili 已接入匿名公开资料、收藏夹/音频歌单及按需音频播放，独立范围见 [Bilibili 来源](bilibili.md)。所有来源插件必须声明 `sourceType`；在线来源声明 `network`。匿名插件仍要求 MusicFS 用户身份与实例归属验证，但不要求平台账号。以下账号流程适用于网易云、QQ 音乐和 Apple Music。
 
-网易云、QQ 音乐和 Apple Music 由统一插件程序启动各自的独立 Worker。业务接口要求已校验的平台账号。网易云使用带会话的客户端 EAPI 查询和播放账号获准收听的完整曲目，QQ 搜索使用桌面 RPC。真实用户授权、会员音质及地区权益仍待实测。详见[账号控制面](platform-login.md)。
+网易云、QQ 音乐和 Apple Music 使用 Server 注册的原生插件。业务接口要求已校验的平台账号。网易云使用带会话的客户端 EAPI 查询和播放账号获准收听的完整曲目，QQ 搜索使用桌面 RPC。真实用户授权、会员音质及地区权益仍待实测。详见[账号控制面](platform-login.md)。
 
 ## 配置和实例状态
 
-三个在线角色分别使用 `musicfs-plugins --plugin netease|qqmusic|applemusic` 启动独立进程。Windows 程序有 `.exe` 后缀。随包发现的在线插件默认启动；可通过插件或实例的 `enabled: false` 禁用：
+在线插件按固定身份装配。[插件执行与授权](../plugins/execution.md)说明执行方式和启停时机。以下是 `<dataRoot>/plugin-config/musicfs.plugin.source.netease.yaml` 的实例示例。已有实例应保留原 ID。
 
 ```yaml
-- pluginId: musicfs.plugin.source.netease
-  executable: ../build/windows/musicfs-plugins.exe
-  args: ['--plugin', 'netease']
-  enabled: true
-  instances:
-    - instanceId: a5e47aac-f949-5e45-9709-f28a0d8443df
-      enabled: true
-      config: {}
+instances:
+  - instanceId: a5e47aac-f949-5e45-9709-f28a0d8443df
+    enabled: true
+    config: {}
 ```
 
-QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.applemusic`。平台由程序身份固定，实例不能通过请求改变平台。配置只接受空 `config`，拒绝上游 URL、代理、任意参数、Cookie、凭据、账号编号、musicRoots 和本地扫描导入选项。路径相对 YAML 所在目录，程序可配置 SHA-256；插件和实例支持动态启用，停用保存后须重启。显示名取已校验账号昵称，未登录时回退插件别名；程序路径、摘要和平台身份由部署配置管理。三平台合计最多16个在线实例，业务使用对应实例当前已校验的账号；未登录或需要手动校验时显示 loginRequired。列出实例时会自动校验已恢复的网易云账号，暂时无法校验时显示 offline，后续读取会重试。账号 ID 仅在已校验时返回。
+QQ 音乐和 Apple Music 分别使用 `musicfs.plugin.source.qqmusic.yaml` 和 `musicfs.plugin.source.applemusic.yaml`。平台由插件身份固定。实例的 `config` 使用空对象，凭据通过账号授权流程管理。在线来源共用 16 个实例名额。未登录或需要手动校验时显示 `loginRequired`。列出实例时会自动校验已恢复的网易云账号，暂时无法校验时显示 `offline`，后续读取会重试。
 
-`GET /api/v1/online-instances` 只列出本人配置实例，含 `instanceId/name/pluginId/platform/accountId/availability` 及安全能力/空配置声明。取得有效插件描述后还返回 `plugin: {id,name,localizedNames,features}`，平台标题和译名由此声明提供，不使用实例 `name` 或固定映射；字段与升级要求见 [插件身份与名称](../plugins/plugin-identity.md)。`available` 表示工作进程已通过校验、仍运行且平台账号已校验，每项能力另看 `supported`；程序丢失、禁用、摘要或握手错误则为 offline。列表不公开执行路径、运行目录、配置摘要或平台凭据。
+`GET /api/v1/online-instances` 列出曲库的在线来源、平台、账号状态和能力声明。`available` 表示实例运行正常且已满足该平台的账号要求，具体功能取决于插件声明。响应隐藏执行路径和平台凭据。[插件身份与名称](../plugins/plugin-identity.md)
 
 账号歌单列表由 `playlist.list` 能力提供，`GET /online-instances/{id}/playlists` 读取对应插件当前账号的歌单。Web 在歌单管理与左侧列表中显示网易云歌单。向关联的本地歌单或「我的收藏」添加歌曲时，服务端查找该曲目已登记的网易云版本，交给网易云插件通过 `playlist.addTracks` 追加到远程歌单。协议、分页及账号隔离见[来源歌单](../library/source-playlists.md)。
 
@@ -37,7 +33,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 ## 查询接口
 
-以下接口均需要 MusicFS 登录 Cookie。所有 ID 是平台不透明编号，不能使用 URL 或服务器文件路径。未知实例和失效的实例统一404。参数区分大小写，未知或重复参数、非法类型和超过限制均400。
+以下接口均需要 MusicFS 鉴权，可使用浏览器 Cookie 或 Bearer 令牌。所有 ID 是平台不透明编号，不能使用 URL 或服务器文件路径。未知实例和失效的实例统一404。参数区分大小写，未知或重复参数、非法类型和超过限制均400。
 
 | 方法与路径（均以 `/api/v1` 开头） | 输入 | 返回 |
 | --- | --- | --- |
@@ -82,7 +78,7 @@ QQ 和 Apple 对应 `musicfs.plugin.source.qqmusic`、`musicfs.plugin.source.app
 
 支持完整音轨播放的来源可在描述符的 `downloadQualities` 中声明供单次下载使用的音质选项及默认项。未声明时客户端可选「来源默认音质」。客户端通过 `GET /api/v1/online-instances/{id}/download-qualities` 读取可用选项，用 `POST /api/v1/online-instances/{id}/download-jobs` 提交所选曲目、音质与账号。重复提交同一请求时沿用相同的 `Idempotency-Key`。服务端返回 202，随后通过 `downloads.progress` 向本人推送进度。客户端在重连时用 `GET /api/v1/online-download-jobs/{id}?view=summary` 补读，展开明细时省略 `view` 读取每首实际保存的版本或错误。单次可传 1 至 10,000 个曲目标识，重复标识保留首次出现的位置。
 
-按来源聚合读取、部分失败与缓存刷新见[推荐](../library/recommendations.md)。公开模型见 [OpenAPI](../contracts/openapi.yaml)、[HTTP Schema](../contracts/http.schema.json)；独立进程契约见 [online.schema.json](../contracts/plugins/v1/online.schema.json)，接入参考见[账号登录](platform-login.md)。
+按来源聚合读取、部分失败与缓存刷新见[推荐](../library/recommendations.md)。公开模型见 [OpenAPI](../contracts/openapi.yaml)、[HTTP Schema](../contracts/http.schema.json)；插件协议见 [online.schema.json](../contracts/plugins/v1/online.schema.json)，接入参考见[账号登录](platform-login.md)。
 
 ## 动态运行状态
 

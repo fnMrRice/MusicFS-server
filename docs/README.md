@@ -11,7 +11,7 @@
 | 开发 | [Server 架构](architecture.md) · [源码导航](../src/README.md) · [开发与检查](development/README.md) · [依赖与工具](development/dependencies.md) |
 | 数据库 | [数据库结构图](development/database.md) · [SQLite 迁移](../plugins/database/sqlite/migrations/README.md) |
 | 协议 | [OpenAPI 与 Schema](contracts/README.md) · [WebSocket 控制通道](contracts/control-channel.md) · [Web 接入](contracts/web-integration.md) |
-| 验证 | [待验收清单](validation/README.md) · [复验方法](validation/verification.md) · [测试夹具](validation/fixtures.md) |
+| 验证 | [待验收清单](validation/README.md) · [性能与压力测试](validation/performance.md) · [复验方法](validation/verification.md) · [测试夹具](validation/fixtures.md) |
 
 ## 曲库、资料与播放
 
@@ -32,7 +32,7 @@
 | 来源 | [在线来源](providers/online.md) · [平台账号登录](providers/platform-login.md) · [Bilibili 公开音轨](providers/bilibili.md) · [在线来源模块](../plugins/source/online/README.md) · [刮削与在线插件的 API 来源](plugins/provider-api-sources.md) |
 | 开发插件 | [架构](plugins/plugin-architecture.md) · [SDK 说明](plugins/plugin-sdk.md) · [SDK 源码](../sdk/README.md) · [插件源码](../plugins/README.md) · [可选插件发行](plugins/optional-distribution.md) |
 | 插件协议 | [握手与资源访问](contracts/plugins/v1/README.md) · [平台账号协议](contracts/plugins/v1/account.md) · [目录身份](contracts/plugins/v1/directory-identity.md) |
-| 身份与配置 | [插件身份与名称](plugins/plugin-identity.md) · [插件管理](plugins/plugin-management.md) · [目录授权](plugins/plugin-configuration.md) · [声明式设置](plugins/settings.md) |
+| 身份与配置 | [插件身份与名称](plugins/plugin-identity.md) · [执行与授权](plugins/execution.md) · [插件管理](plugins/plugin-management.md) · [本地文件读取](plugins/local-file-service.md) · [目录授权](plugins/plugin-configuration.md) · [声明式设置](plugins/settings.md) |
 | 音频插件 | [编解码](plugins/audio-codecs.md) · [播放插件职责](playback/plugin-boundaries.md) · [DSP 协议](plugins/dsp-plugins.md) · [效果与声道转换](plugins/dsp-effects.md) · [DSP 配置](plugins/dsp-settings.md) |
 | 其他插件 | [存储后端](plugins/storage-plugins.md) · [本地歌词与封面提取](../plugins/scraper/local/README.md) |
 

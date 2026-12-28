@@ -70,7 +70,7 @@ Windows 刷新本地索引时读取完整文件，以内容的 SHA-256 作为版
 
 YAML 的 `fingerprinting` 默认禁用。启用时指定 `fpcalcPath` 与实际文件的 `fpcalcSha256`，同时启用音频插件及其实例。路径相对配置文件解析，工具 SHA-256 和版本在启动/执行时校验。完整字段与有效示例见[配置说明](../operations/configuration.md)及[示例配置](../../configs/server.example.yaml)。并发默认为 1、最多 2；超时默认 30 秒、配置最多 120 秒。音频规范化自身仍有 30 秒上限。
 
-未配置、版本不符、摘要变化或缺少原始 PCM 输出组件时，指纹能力明确不可用，不将工具安装失败变成整个播放服务不可用。外部修改 YAML 需重启应用；插件管理支持动态启用，停用保存后重启 Server 生效，见[插件管理](../plugins/plugin-management.md)。
+未配置、版本不符、摘要变化或缺少原始 PCM 输出组件时，指纹能力明确不可用，不将工具安装失败变成整个播放服务不可用。外部修改 YAML 需重启应用；插件和实例的启停在重启 Server 后生效，见[插件管理](../plugins/plugin-management.md)。
 
 ### 提取与覆盖范围
 

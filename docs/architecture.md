@@ -61,7 +61,7 @@ Server 是 Go 模块化单体，统一管理来源、曲库、歌单、资料补
 
 四个插件各自声明发行版本，通过 Go 接口注入。BPM、调性、ID3/MP4、歌词对齐及任意第三方评分加载仍未实现。内置实现随 Server 构建并交付，插件发行版本与协议、算法、配置版本分别管理。平台账号和实例 UUID 仍独立。
 
-普通插件停用只保存期望配置，当前 Worker、任务、播放及新工作准入保持，重启 Server 后生效。启用和实例设置可动态应用；restartRequired、effectiveEnabled、appliedRevision 区分保存意图与实际运行。旧 drain/force 不再触发热停用，见[插件管理](plugins/plugin-management.md)。
+普通插件与实例的启停只保存期望配置，重启 Server 后生效。当前任务、播放和新工作准入保持。实例设置可动态应用，`restartRequired`、`effectiveEnabled`、`appliedRevision` 区分保存意图与实际运行。[插件管理](plugins/plugin-management.md)
 
 本地音乐实例通过「本地文件读取」的 `readRoots` 选择本机音乐根（`local://标识`），通过各远程读取插件 YAML 的 `locations` 选择远程音乐根（`resource://位置ID`）。所选目录、扫描和监听设置保存在宿主的插件配置数据库。插件声明角色、名称、版本和多实例能力，实例 UUID、插件 ID 和实例别名彼此分离。[实例配置与迁移](plugins/plugin-configuration.md)
 

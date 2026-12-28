@@ -1,6 +1,6 @@
 # Server YAML 配置
 
-本地文件读取插件的 `readRoots` 管理可读的服务器目录，各远程读取插件 YAML 的 `locations` 管理远程资源位置。本地音乐的扫描目录、名称和监听设置由管理接口保存到对应插件的 YAML 文件。管理员可以在 Web 按位置选择要扫描的子目录。[插件配置数据库与目录管理](../plugins/plugin-configuration.md)
+本地文件读取插件的 `readRoots` 管理可读的服务器目录，各远程读取插件 YAML 的 `locations` 管理远程资源位置。本地音乐的扫描目录、名称和监听设置由管理接口保存到对应插件的 YAML 文件。管理员可以在 Web 按位置选择要扫描的子目录。[插件配置与目录管理](../plugins/plugin-configuration.md)
 
 启动见[运行说明](running.md)；正式[示例配置](../../configs/server.example.yaml)和[编辑器 Schema](../../configs/server.schema.json)随代码维护。HTTP JSON、JSON-RPC、JSON Schema 和媒体清单继续使用各自格式。
 
@@ -43,8 +43,8 @@
 | `fingerprinting.fpcalcSha256` | 默认空；启用时必填64位十六进制摘要，加载后转为小写；不能仅信任程序文件名 |
 | `fingerprinting.maxConcurrent` | 默认1，范围1—2；指纹任务并发上限；DSP 前规范化和 NCM 解密各有独立的后台1槽位，不占前台播放准入槽位 |
 | `fingerprinting.timeoutSeconds` | 默认30，范围1—120；指纹任务时间上限；已有规范化管线另有30秒保护，上层较长配置不会撤销内层限制 |
-| `plugins` | 插件配置及显式禁用覆盖；可省略，随包角色自动补齐 |
-| `pluginBundle` | 可选全量插件统一程序路径，同时限定同目录的独立在线插件发现位置；省略时检查 Server 程序同目录；空字符串关闭发现 |
+| `plugins` | 宿主插件清单与总开关。省略时自动补齐内置目录。实例列表写入对应插件文件，宿主中的 `plugins[].instances` 会被拒绝 |
+| `pluginBundle` | 可选 Wasm 制品目录。省略或为空时使用安装目录的 `plugins/`。显式设置该字段时，即使提供了 `plugins` 列表也会补齐内置目录 |
 | `writeBack.enabled` | 默认false；显式原件写回开关，不由上传/选用/自动补缺开启 |
 | `writeBack.allowOverwrite` | 默认false；覆盖旧标签还要求本次请求显式overwrite |
 | `writeBack.maxFileBytes` | 默认8589934592（8 GiB），范围1—1099511627776（1 TiB）；结构最小长度由标签插件验证 |
@@ -68,24 +68,25 @@
 
 ## 3. 插件与实例
 
-每个插件包含 `pluginId`、`executable`、可选字符串数组 `args`、可选64位十六进制 `sha256`、`enabled` 和 `instances`。每个实例包含全局唯一 `instanceId`、可选 `name`、`enabled` 与 `config`。实例 ID 使用规范小写、非零 UUID，不由数组位置或显示名生成；音乐根 ID 继续使用1—128个ASCII字母、数字、连字符或下划线。读取旧配置时将旧实例标识稳定转换为 UUID，并同步转换写回授权与自动补齐优先级引用。
+宿主的 `plugins` 列表使用 `pluginId` 和 `enabled` 指定插件总开关。执行模式由 Server 注册表确定。插件的独立配置文件为 `<dataRoot>/plugin-config/<插件ID>.yaml`，其顶层 `instances` 下每个实例包含全局唯一的 `instanceId`、可选的 `name`、`enabled` 与 `config`。实例 ID 使用小写非零 UUID。音乐根 ID 使用 1–128 个 ASCII 字母、数字、连字符或下划线。[分文件配置与迁移](../plugins/plugin-configuration.md#从集中式配置迁移)
 
-实例配置的 `name` 作为原有部署备注保留，示例配置与随包插件自动发现均不预填。所有插件必须返回显示别名 `plugin.name`，并可通过 `plugin.localizedNames` 提供译名；在线实例使用已验证账号的用户名，未登录或无用户名时回退插件别名。精确语义见[插件身份与显示名称](../plugins/plugin-identity.md)。
+插件显示名来自插件身份的多语言 `name`，实例可设置自己的显示名称。平台账号名称与插件身份分开维护。[插件身份与显示名称](../plugins/plugin-identity.md)
 
 角色由插件握手的 `Manifest.roles` 声明，宿主校验其满足对应适配器的角色要求后才允许工作。尚未启动的官方插件使用与 Worker 共用的角色声明展示分类；部署配置不接受 `role`，旧配置升级时需删除实例下的该字段。管理 API 响应中的 `role` 保持不变，客户端无需调整。
 
 | `pluginId` | 角色与实例参数 |
 | --- | --- |
 | `musicfs.plugin.source.localfiles` | `provider`；`config.musicRoots`包含`id/name/path`。有效启用时至少一个音乐根；根ID在该实例内唯一；可选`config.watch`配置宿主文件通知与周期复核，默认关闭 |
+| `musicfs.plugin.content.cd_album` | CD 专辑与抓轨目录共用实例，根路径引用本地读取插件的 `resource://可读目录标识` |
 | `musicfs.plugin.decoder.ffmpeg` | `audio`；`config.ffmpegPath`与`config.ffprobePath`。有效启用时两者均必填 |
 | `musicfs.plugin.decoder.ncm` | `audio`；`config: {}`，具体功能见[NCM说明](../playback/ncm.md) |
 | `musicfs.scraper.local` | `scraper`；`config: {}`，最多16个配置实例，只读取目标Provider授权的内嵌/旁置内容；见[补全任务](../metadata/metadata.md) |
 | `musicfs.plugin.source.netease` / `musicfs.plugin.source.qqmusic` / `musicfs.plugin.source.applemusic` | `provider`；`config: {}`，三平台合计最多16实例；业务访问要求已校验平台账号，禁止URL/Cookie/token/账号/本地根配置；能力差异见[在线接口](../providers/online.md) |
 | `musicfs.plugin.source.bilibili` | `provider`；`sourceType: network` 由插件声明，`config: {}`；匿名公开内容与按需音频播放，仍须 MusicFS 身份与实例归属，详见[Bilibili](../providers/bilibili.md)；与其他在线来源共用16实例上限 |
 
-当前普通插件配置接受上述八个官方插件 ID，插件 ID 不可重复。插件通过 `supportsMultipleInstances` 声明是否支持多实例；本地音乐、FFmpeg、NCM 最多配置一个实例，已禁用实例也计数，多个本地目录放在同一实例中。四个在线来源与本地歌词/封面插件保留多实例。插件与实例的 `enabled` 省略时均默认false，只有两层都为true才在启动时启用。禁用不改写兄弟实例或删除已有库。有效启用必须配置可执行路径；禁用对象仍严格检查结构、身份、路径隔离与摘要格式，但不要求其程序或外部工具当前可运行。
+同一个插件 ID 只能出现一次。插件通过 `supportsMultipleInstances` 声明是否支持多实例。本地音乐、FFmpeg 和 NCM 各有一个实例名额，已禁用实例也占用名额。多个本地目录放在同一实例中。自动发现的默认插件与实例为启用状态，显式列出的对象需填写 `enabled: true`。插件和实例均启用、依赖齐全且配置可用时才可启动。
 
-官方示例为内置插件和实例显式设置 `enabled: true`；自动发现新建的插件和默认实例也会启用，显式已有项省略开关仍保持禁用。缺少音乐目录或音频工具路径时保留为待配置，不阻止服务启动。设置任意一层 `enabled: false` 可禁用；旧配置中的 false 保持有效。Linux将`executable`改为对应Linux构建路径，程序无`.exe`后缀。可选`sha256`用于钉住部署时已审核的程序；省略时采用现有显式本机路径信任与本次启动摘要检查，不代表跨重启钉住版本。
+原生内置插件随 Server 构建。Local Files 使用宿主校验过的 Wasm 制品。音乐目录或 FFmpeg 工具尚未配置时，实例可保持待配置状态。
 
 普通本地音乐的 `musicRoots[].path` 以 `local://标识/子目录` 引用「本地文件读取」插件的可读目录。远程读取插件 YAML 中的 `locations` 配置 `smb`、`nfs`、`ftp`、`webdav` 和单文件 `http`、`https` 等远程位置，引用格式为 `resource://位置ID/子目录`。CD 抓轨的目录权限由「本地文件读取」插件的可读目录控制，管理员在 CD 专辑的目录设置中选择其中的目录。[本地音乐配置](../plugins/plugin-configuration.md#部署授权) · [CD 抓轨配置](../library/work-packages.md#配置-cd-抓轨目录)
 
@@ -108,13 +109,13 @@ importDefaults:
 
 插件默认递归、深度和歌词导入值为 `true/0/true`，然后依次叠加实例默认、目录默认与单次扫描请求的部分覆盖。根目录中的文件深度为 0：关闭递归且未给深度时规范为 0，只查找当前目录；显式 `recursive: false` 搭配非 0 深度拒绝。从关闭切到开启且本层未给深度时恢复 0。开启递归时，0 表示查找全部子目录、不设深度上限；1—64 表示最多进入的子目录层数，例如 1 包含直接子目录。只覆盖深度会保留继承的递归开关，矛盾时拒绝；null、未知选项、数值字符串均拒绝。
 
-Local Files当前声明 `schemaRevision=local-import-v7`，插件版本0.3.0。歌词和封面导入默认 `importLyrics:true/importArtwork:true`，可按目录或本次扫描关闭。已有显式 `importLyrics:false` 保持关闭，不修改已保存的用户选择。高级选项默认 `skipHidden:true/respectNoMedia:true`：跳过点开头文件、目录以及 Windows 隐藏属性条目，遵循 `.nomedia` 标记，跳过其所在目录及子树；不读取标记文件的内容。Web 的「包含隐藏文件和目录」对应 `skipHidden:false`。目录树仍展示授权范围，筛选控制实际导入。关闭某项只取消对应筛选，不扩大访问授权。
+Local Files 当前声明 `schemaRevision=local-import-v7`，具体发行版本见 `release.json`。歌词和封面导入默认 `importLyrics:true/importArtwork:true`，可按目录或本次扫描关闭。已有显式 `importLyrics:false` 保持关闭，不修改已保存的用户选择。高级选项默认 `skipHidden:true/respectNoMedia:true`：跳过点开头文件、目录以及 Windows 隐藏属性条目，遵循 `.nomedia` 标记，跳过其所在目录及子树；不读取标记文件的内容。Web 的「包含隐藏文件和目录」对应 `skipHidden:false`。目录树仍展示授权范围，筛选控制实际导入。关闭某项只取消对应筛选，不扩大访问授权。
 
 `excludePatterns` 默认空数组；实例与每次请求可整组替换，显式 `[]` 清除继承规则，不是追加。规则排序后写入有效计划和幂等摘要，换规则的同键请求冲突；只有本轮完整覆盖的非排除范围可推断缺失，排除范围内既有曲目/资产/证据保持原状。隐藏项和 `.nomedia` 的实际排除范围由宿主记录，也不会把既有曲目标记缺失。它是扫描范围设置，不是撤销读取授权或删除曲库的操作。
 
 每实例/请求最多32条、每条UTF-8最多256字节。规则是根相对路径、用 `/` 分隔且始终大小写敏感：`*` 匹配一层内任意字符，`?` 匹配一个Unicode字符，独立段 `**` 匹配零或多层。`*.tmp` 只匹配根本层，`**/*.tmp` 匹配任意深度，`**/cache` 匹配任意层名为cache的目录及整支内容。不支持绝对/盘符路径、反斜线、空/点路径段、字符类、花括号或否定；重复规则和null拒绝。实际排除/递归/根授权由宿主执行，不能由worker跳过后冒称完整扫描；详细说明与例子见[扫描范围](../library/scanning.md)。
 
-`importLyrics=true` 在成功扫描后创建独立歌词补齐任务，只处理该扫描实际观察到的来源及资产版本；全局自动补齐关闭也按此选项导入歌词。实例或目录默认开启时须配置本地 Scraper；仅装配本地来源且不需要刮削时应显式设置 `importLyrics:false`。依赖暂时禁用不使 YAML 失效，运行任务按来源明确报告不可用。扫描成功不等于歌词完成，见[补全说明](../metadata/metadata.md#导入歌词与自动补缺)。音频/NCM/Scraper 实例不接受 `importDefaults`。本地实例设置可通过管理接口保存到数据库并排空重建，不回写 YAML；Web 在本地音乐标题右侧提供「添加本地目录」，下方列出已添加目录并逐项编辑或删除。查找选项按目录保存，Web 在添加或编辑配置应用成功后自动扫描；直接调用配置 API 不触发扫描。本地音乐的插件摘要显示已选择的音乐目录数，本地文件读取显示可读目录标识，远程资源插件按协议显示部署位置。详见[目录配置](../plugins/plugin-configuration.md)。
+`importLyrics=true` 在成功扫描后创建独立歌词补齐任务，只处理该扫描实际观察到的来源及资产版本；全局自动补齐关闭也按此选项导入歌词。实例或目录默认开启时须配置本地 Scraper；仅装配本地来源且不需要刮削时应显式设置 `importLyrics:false`。依赖暂时禁用不使 YAML 失效，运行任务按来源明确报告不可用。扫描成功不等于歌词完成，见[补全说明](../metadata/metadata.md#导入歌词与自动补缺)。音频/NCM/Scraper 实例不接受 `importDefaults`。本地实例设置由管理接口保存到插件 YAML，运行中的实例按工作租约排空后重建；Web 在本地音乐标题右侧提供「添加本地目录」，下方列出已添加目录并逐项编辑或删除。查找选项按目录保存，Web 在添加或编辑配置应用成功后自动扫描；直接调用配置 API 不触发扫描。本地音乐的插件摘要显示已选择的音乐目录数，本地文件读取显示可读目录标识，远程资源插件按协议显示部署位置。详见[目录配置](../plugins/plugin-configuration.md)。
 
 ### 自动补齐策略
 
@@ -155,7 +156,7 @@ metadata:
 
 没有数据库配置或默认授权快照时修订为原始YAML字节的SHA-256；存在本地插件数据库设置或生效的默认授权快照时再纳入相应修订，注释变化也改变修订。客户端须将修订视为不透明值。写入需要持久日志、匹配的预期修订和8—128字符幂等键；同键同参数返回已有结果，换参数返回冲突。预期修订过期返回`PRECONDITION_FAILED`；磁盘已被外部修改则返回`CONFIG_NOT_APPLIED`，必须先重载或重启，不能把运行旧参数和磁盘新开关拼接执行。无日志、文件/目录只读或不能安全替换时拒绝写入。
 
-修改基于 YAML 语法树，仅变更目标开关或设置节点；保留其他字段语义及注释，不承诺原排版逐字节不变，不把有效默认值整体回写。保存后 `Revision` 改变，全部实例实际收敛且没有待重启开关时 Manager 才推进 `AppliedRevision`。管理接口停用只保存开关，当前进程继续使用运行开关，重启 Server 后生效；快照及操作通过 `restartRequired` 提示。启用和实例设置仍可动态应用，设置重建不能提前应用待重启停用。外部编辑配置文件仍须停服并重启，没有自动文件热重载。
+修改基于 YAML 语法树，仅变更目标开关或设置节点；保留其他字段语义及注释，不承诺原排版逐字节不变，不把有效默认值整体回写。保存后 `Revision` 改变，全部实例实际收敛且没有待重启开关时 Manager 才推进 `AppliedRevision`。安装、移除、启用及禁用在下次启动时生效。实例设置可动态应用，设置重建沿用当前进程的开关。外部编辑配置文件仍须停服并重启，没有自动文件热重载。
 
 ## 5. 原子替换与恢复边界
 
@@ -169,18 +170,19 @@ Linux保留文件所有者/组与权限，同步文件及目录后rename；Windo
 
 每个 Server 插件在可信声明中固定一种执行模式。Local Files 的唯一制品是 `plugins/musicfs.plugin.source.localfiles.wasm`，由 Server 在 WASI 沙箱中运行。现有在线来源、CD 专辑、解码、刮削与数据库按各自已注册的原生实现运行。`plugins[].execution` 会触发配置错误。参见[执行与授权](../plugins/execution.md)。
 
-Server 从固定注册表发现插件。省略 `plugins` 时补齐内置目录，显式提供列表可限定部署范围。SQLite 和媒体算法通过各自的装配入口管理。
+省略 `plugins` 或显式配置 `pluginBundle` 时，Server 从固定注册表补齐内置插件。只提供 `plugins` 列表时，除了始终装配的 CD 专辑插件，其余来源按该列表装配。数据库与媒体算法有各自的装配入口。
 
-发现范围内自动生成的插件和默认实例使用 `enabled: true`；显式已有项省略 `enabled` 仍保持 false，不借迁移自动启用。任意一层 false 都阻止启动。无需为了禁用自动发现项复制整份配置，例如：
+下面的宿主配置沿用默认 Wasm 目录和其他插件的自动发现，只禁用 NCM。已显式列出的插件或实例省略 `enabled` 时按禁用处理。
 
 ```yaml
+pluginBundle: ''
 plugins:
   - pluginId: musicfs.plugin.decoder.ncm
     enabled: false
 ```
 
-缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。启动时若已启用插件的制品缺失或校验失败，Server 报错退出并给出插件 ID 和路径。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。权限变化仍需修改 YAML 并重启，当前没有外部程序目录热监控。
+缺少已选择且可访问的音乐目录或 FFmpeg/ffprobe 工具时，实例保持启用意图，但 `effectiveEnabled=false`、`runtimeState=pending_configuration`、`reason=CONFIGURATION_REQUIRED`，不启动对应执行上下文。启动时若已启用插件的制品缺失或校验失败，Server 报错退出并给出插件 ID 和路径。设置页显示原因，通过已有实例设置接口选择授权范围内的音乐目录后进入启动流程。本地文件读取插件的可读目录保存后立即生效。手动修改部署文件后需重启。
 
-发现只展开内存配置。实例 UUID、平台账号状态及目录授权随配置保存，未知插件 ID 会被拒绝。
+自动发现只展开内存配置。实例设置写入对应的插件 YAML，账号凭据由宿主独立保管。未知插件 ID 会被拒绝。
 
 发布时构建 `plugins/musicfs.plugin.source.localfiles.wasm` 和 Server，并把模块的 SHA-256 嵌入 Server。编译内原生实现随 Server 升级。`release.json` 列出各插件的执行模式和发行版本。

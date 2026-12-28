@@ -4,7 +4,7 @@
 
 ## 构建安装目录
 
-使用各模块 go.mod 固定的 Go 工具链，在 Server 仓库根目录执行。Server、`sdk`、`plugins/source/online` 各有独立 go.mod；构建脚本强制 `GOWORK=off` 并使用 `-mod=readonly`，不依赖调用者的 Go workspace。目标目录必须不存在。正式构建要求工作树干净；`--allow-dirty` / `-AllowDirty` 只用于明确标记的验证制品。
+使用各模块 go.mod 固定的 Go 工具链，在 Server 仓库根目录执行。Server、`sdk`、`plugins/resource/httpfile`、`plugins/source/online` 各有独立 go.mod；构建脚本强制 `GOWORK=off` 并使用 `-mod=readonly`，不依赖调用者的 Go workspace。目标目录必须不存在。正式构建要求工作树干净；`--allow-dirty` / `-AllowDirty` 只用于明确标记的验证制品。
 
 ```powershell
 ./scripts/release.ps1 -TargetOS windows -Output ./build/releases/windows-amd64 -WebRoot ../web/dist
@@ -17,7 +17,7 @@ sh scripts/release.sh --os linux --output ./build/releases/linux-amd64 --web-roo
 
 Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicfs`（Windows 为 `musicfs.exe`），本地音乐模块位于安装目录的 `plugins/musicfs.plugin.source.localfiles.wasm`。运行时只启动宿主。
 
-发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、三个源码模块和实际编译依赖，并在 `components[].execution` 中记录插件的唯一执行模式；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
+发布构建移除调试信息。`release.json` 记录源提交、脏树状态、平台、版本/协议、四个源码模块和实际编译依赖，并在 `components[].execution` 中记录插件的唯一执行模式；`SHA256SUMS` 覆盖所有交付文件。存在 `.incomplete` 表示失败，不可当成完成的制品。校验清单证明文件一致性，不代表有发布者签名。
 
 安装包不包含 `docs/` 目录，运行、配置和协议文档保留在对应版本的源码仓库中。
 
@@ -27,7 +27,7 @@ Web 单独构建，`--web-root` 可选。安装包的 `bin` 包含宿主 `musicf
 
 存储通过专用配置启动。音频工具 FFmpeg、ffprobe、fpcalc 可在主进程插件控制下执行必要的编解码和分析。音效只在播放设备执行。
 
-本版官方 FFmpeg 实现为 `0.2.0`，Server 仍精确校验握手；内置代码随 Server 升级，显式外部模式须同步升级对应程序和固定摘要。四类新增算法及其他插件各自维护发行版本，不依赖 Server 版本号代替。
+官方插件的发行版本见构建生成的 `release.json`，宿主按插件身份与声明校验握手。插件版本按各自的实现变更计算。[版本规则](../development/README.md)
 
 内置插件默认自动发现。将示例复制为 `configs/server.yaml`。使用远程资源时，在远程读取插件 YAML 中的 `locations` 声明其协议和位置。需要禁用插件或实例时设置 `enabled: false`。运行以下命令生成登录令牌并启动服务，随后在 Web「设置 → 插件管理 → 本地文件读取 → 配置」中添加可读目录，再到「设置 → 音乐源 → 本地音乐」选择导入目录，保存后自动扫描。
 
@@ -49,7 +49,7 @@ FFmpeg/ffprobe 不进入安装包。Windows 可使用 [FFmpeg 官方下载页](h
 
 Chromaprint `fpcalc` 1.6.1 是默认禁用的指纹功能所需外部工具，须填写审核后的 SHA-256；见[指纹说明](../metadata/identification.md#本地音频指纹)。安装其他版本并不会自动获得已验证状态。
 
-`release.json.modules` 记录三个源码模块，包内保留各自 go.mod/go.sum。`dependencies` 记录依赖的模块归属，区分实际编译与仅在模块图/测试中使用的项目；缺少已编译第三方依赖许可证时打包失败。仅允许仓库内 SDK/在线模块的指定本地替换，并标记 firstParty 与 source。licenses 保留原许可；外部音频工具和容器系统另行核对。平台及 NCM 的参考项目不是运行服务。仓库与制品保持私有。
+`release.json.modules` 记录四个源码模块，包内保留各自的 go.mod 和已有的 go.sum。`dependencies` 记录依赖的模块归属，区分实际编译与仅在模块图/测试中使用的项目；缺少已编译第三方依赖许可证时打包失败。仅允许仓库内 SDK、HTTP 文件读取和在线来源模块的指定本地替换，并标记 firstParty 与 source。licenses 保留原许可；外部音频工具和容器系统另行核对。平台及 NCM 的参考项目不是运行服务。仓库与制品保持私有。
 
 ## 容器示例（尚未运行验收）
 

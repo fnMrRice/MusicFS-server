@@ -37,18 +37,20 @@ Server 第一父历史中，标题严格符合 `chore(release): publish v0.<mino
 
 宿主测试在 [tests](../../tests/) 下按 `unit`、`contract`、`integration`、`e2e` 划分，辅助程序与数据在 `testkit`、`testapps`、`testdata`。SDK 与在线来源在各自模块内测试。实音频测试按需配置 `MUSICFS_FFMPEG`、`MUSICFS_FFPROBE`，指纹测试另需 `MUSICFS_FPCALC`。真实账号开关和测试素材见[复验方法](../validation/verification.md)与[夹具说明](../validation/fixtures.md)。
 
+曲库 HTTP、来源选择与筛选、任务调度和 Range 解析有独立的[基准与压力测试](../validation/performance.md)，可在临时数据库上复验。
+
 远程文件端到端测试覆盖授权目录的类型筛选、拒绝越界、扫描入库和音频字节比对。从 Server 根目录运行 `go test -run '^TestInternetResourceScanAndPlayback$' ./tests/e2e`。HTTP 与 WebDAV 使用 Go 回环服务。要同时运行 FTP 用例，将 `MUSICFS_TEST_FTP_PYTHON` 指向已安装 pyftpdlib 的 Python 解释器。
 
-构建后可生成宿主测试覆盖率。竞争检查需支持的平台及本机 C 编译器。
+构建后可生成宿主测试覆盖率。存储集成测试会反复建库，逐版校验升级和备份，机械硬盘或并发构建会延长整包耗时。下面给出单包 45 分钟的示例预算。只验证标题分页时可以先运行 `go test -count=1 -run '^TestMusicTrackTitlePages$' ./plugins/database/sqlite`。竞争检查需支持的平台及本机 C 编译器。
 
 ```powershell
-go test -coverpkg=./src/...,./plugins/... -coverprofile=build/coverage.out ./tests/...
+go test -timeout=45m -coverpkg=./src/...,./plugins/... -coverprofile=build/coverage.out ./tests/...
 $env:CGO_ENABLED = '1'
-./scripts/check.ps1 -Race
+./scripts/check.ps1 -Race -TestTimeout 45m
 ```
 
 ## 协议与数据库
 
 [协议目录](../contracts/README.md)维护 OpenAPI、事件与插件 Schema。改动时核对 SDK、客户端和[总体架构](https://github.com/fnMrRice/MusicFS/blob/main/docs/architecture.md)。主库和实例库的结构由 SQLite 插件维护，结构变化以 [SQL 迁移](../../plugins/database/sqlite/migrations/README.md)交付。
 
-在完整 MusicFS 工作区中运行 `python scripts/check-docs.py` 可检查文档导航、相对链接及跨仓库引用。其他开发约定见[仓库说明](../../AGENTS.md)。
+在完整 MusicFS 工作区中运行 `python scripts/check-docs.py` 检查 Server 文档导航、相对链接及跨仓库入站引用。加上 `--workspace` 可检查主仓与四个子模块间的本地链接和章节锚点。其他约定见[仓库说明](../../AGENTS.md)。

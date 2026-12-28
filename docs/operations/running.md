@@ -11,12 +11,12 @@
 Copy-Item configs/server.example.yaml configs/server.local.yaml
 ```
 
-Linux 使用 `sh scripts/build.sh`，将示例路径换成 `../build/linux/` 并去掉 `.exe`。保持 Server 旁的 `plugins/musicfs.plugin.source.localfiles.wasm` 路径，启动 `musicfs` 即可。
+Linux 使用 `sh scripts/build.sh`，再执行 `cp configs/server.example.yaml configs/server.local.yaml`。保留 Server 旁的 `plugins/musicfs.plugin.source.localfiles.wasm`。
 
 编辑配置：
 
 - 在「本地文件读取」的可读目录中添加服务器目录，然后到本地音乐来源选择 `local://标识` 或子目录。远程位置由对应读取插件 YAML 的 `locations` 配置，重启后可通过 `resource://位置ID` 选择。初始配置没有选定的音乐根。[目录授权](../plugins/plugin-configuration.md#部署授权)
-- FFmpeg 插件及实例两层启用，并配置 ffmpegPath、ffprobePath；缺少工具时保持待配置。当前原流支持兼容 WAV 及已识别容器、编码的 MP3，FLAC、AIFF 与 NCM 内部 FLAC 走处理路径。此前未配置 ffprobe 扫描的 MP3 可能缺少格式信息，补齐工具后重新扫描。NCM 还需启用解密插件及其实例。
+- 客户端支持相应格式时，PCM16 WAV、MP3 和原生 FLAC 可直接交付。NCM 还需启用解密插件，内层 MP3 或 FLAC 也可直接交付。需要转码或格式探测时，在 `<dataRoot>/plugin-config/musicfs.plugin.decoder.ffmpeg.yaml` 的实例 `config` 中设置 `ffmpegPath` 和 `ffprobePath`，启用后重启。工具缺失时实例保持待配置。[音频处理](../playback/audio-processing.md)
 - Server 根据插件声明选择执行器，启用插件的 Wasm 缺失时启动报错退出。已安装插件缺少必要设置时显示待配置。[自动发现](configuration.md#内置插件程序与自动发现)
 - 数据、媒体、缓存与音乐目录分离。相对路径以 YAML 所在目录为基准；修改部署权限后重启。
 - allowedOrigins 与页面实际 URL 完全一致。远程监听必须配置 TLS；静态页面与 API 保持同源。
@@ -63,7 +63,7 @@ discovery:
 
 插件管理中的本地音乐摘要显示已添加的扫描目录数。本地文件读取插件列出已保存的可读目录标识，其他资源插件列出各自 YAML 的 `locations`。本地音乐的扫描选择保存在该来源插件的 YAML 文件。
 
-需要手动重扫时，点击「音乐源 → 本地音乐」标题行的「扫描音乐」。自动和手动扫描均覆盖当前实例所有已添加目录，沿用各目录查找设置；页面展示排队、已发现曲目数和最终结果，完整成功后刷新曲库。没有已添加目录或来源尚未就绪时不可提交。连接中断可继续确认原任务，服务端重试等待不需要重复提交；暂停或失败时按提示处理后重新扫描。直接调用配置 API 只保存配置，需要调用扫描 API 或脚本完成导入。
+点击「音乐源 → 本地音乐」标题行的「刷新」，Web 会按目录提交元数据刷新任务。目录行的「刷新」只处理当前目录。任务队列显示进度和结果。直接调用配置 API 只保存配置，如需普通扫描请调用扫描 API 或使用下方脚本。
 
 也可在另一个设置了相同 MUSICFS_ACCESS_TOKEN 的终端中运行：
 
@@ -78,8 +78,8 @@ ProviderID 使用实际实例 UUID；RootIDs 来自 Provider 的 roots，不是�
 
 ## 播放与数据
 
-扫描后从 Web 曲目列表选择音频，按返回的实际能力播放与定位。NCM 原件保持只读：内部 MP3 使用固定解密表示，当前内部 FLAC 经 FFmpeg 处理；格式限制见[NCM](../playback/ncm.md)。处理后定位使用新尝试及曲目起点映射，资源限制和缓存见[音频处理](../playback/audio-processing.md)、[处理缓存](../playback/processed-cache.md)。
+扫描后从 Web 曲目列表选择音频，按返回的实际能力播放与定位。NCM 原件保持只读：客户端支持内层编码时，可直接播放解密后的 MP3 和 FLAC；格式限制见[NCM](../playback/ncm.md)。处理后定位使用新尝试及曲目起点映射，资源限制和缓存见[音频处理](../playback/audio-processing.md)、[处理缓存](../playback/processed-cache.md)。
 
 SQLite WAL 放本地文件系统；音乐可来自已挂载目录。根身份变化或无法打开时保留旧库，不通过删除状态文件规避检查。备份前正常停服，使用 backup、verify-backup、restore 命令，精确流程见[备份恢复](backup.md)。
 
-歌词/封面由独立本地 Scraper 补全；自动补缺与原件写回默认关闭。普通插件启用、实例设置可动态应用，停用只保存意图，重启后生效。平台账号、在线整曲及未测环境见[待验收清单](../validation/README.md)。
+歌词/封面由独立本地 Scraper 补全；自动补缺与原件写回默认关闭。实例设置可动态应用，插件启停在重启后生效。平台账号、在线整曲及未测环境见[待验收清单](../validation/README.md)。

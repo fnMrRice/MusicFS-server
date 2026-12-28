@@ -1,12 +1,12 @@
 # NCM 解密插件
 
-本插件已实现本地 `.ncm` 读取、内部 MP3/FLAC 原字节提取、外层封面附件、扫描元数据及播放接入。本插件不负责账号登录或在线下载；另一个[网易在线来源插件](../providers/online.md)不提供完整音频，两者能力不混用。
+本插件已实现本地 `.ncm` 读取、内部 MP3/FLAC 原字节提取、外层封面附件、扫描元数据及播放接入。本插件不负责账号登录或在线下载；账号授权和在线音频由[网易云音乐来源插件](../providers/online.md)单独处理。
 
 ## 1. 边界与参考
 
 - 插件声明 `execution: native`，在 Server 主进程运行。插件标识 `musicfs.plugin.decoder.ncm`，角色 `audio`，能力 `audio.decrypt`。
 - 核心采用 Go 标准库重写；参考 [taurusxin/ncmdump-go 的 MIT 实现](https://git.taurusxin.com/taurusxin/ncmdump-go/src/branch/main/ncmcrypt/ncmcrypt.go)及 [ncmdump.rs 的 MIT 实现](https://github.com/iqiziqi/ncmdump.rs/blob/master/crates/ncmdump/src/ncmdump.rs)。未引入这两个项目的运行依赖，也未移植 GPL 的 keuin/ncm 源码。
-- NCM 是外层加密容器。解密结果保持内部编码字节，不将 MP3/FLAC 解码再压缩；后续仅在终端不兼容或用户要求 DSP 时进入已配置处理器，默认实现为 FFmpeg。宿主装配规则见[音频插件边界](plugin-boundaries.md)。
+- NCM 是外层加密容器。解密结果保持内部编码字节，不将 MP3/FLAC 解码再压缩；后续仅在终端不兼容或请求转码 时进入已配置处理器，默认实现为 FFmpeg。宿主装配规则见[音频插件边界](plugin-boundaries.md)。
 - 原始文件只读，封面 URL 不下载，元数据不写回。外层封面作为独立有界附件输出，不写入解密后的 MP3/FLAC；曲名/艺术家可取自容器，时长/码率以内部音频的实际 ffprobe 结果为准。
 - NCM 插件只识别容器内封面的位置与长度，不解码图片。宿主将附件交给通用本地 Scraper 验证并生成候选；MP3/FLAC 自身的标签封面仍由同一 Scraper 提取，缩略图仍由现有内容变换插件处理。
 
@@ -25,9 +25,9 @@
       config: {}
 ```
 
-使用 `configVersion: 1` 的 YAML，[正式示例](../../configs/server.example.yaml)已包含该插件，不要重复添加相同 ID；旧 JSON 配置不兼容。部署无需填写执行模式、程序路径或摘要。插件与实例两层都启用才生效；设任一层 `enabled: false` 并重启即可停用 NCM，其余格式仍可使用。配置读写与应用边界见[配置说明](../operations/configuration.md)。
+使用 `configVersion: 1` 的 YAML，[正式示例](../../configs/server.example.yaml)通过自动发现装配该插件，不要重复添加相同 ID；旧 JSON 配置不兼容。部署无需填写执行模式、程序路径或摘要。插件与实例两层都启用才生效；设任一层 `enabled: false` 并重启即可停用 NCM，其余格式仍可使用。配置读写与应用边界见[配置说明](../operations/configuration.md)。
 
-配置后重启 Server，对音乐目录重新扫描。列表容器显示 `ncm`，codec 显示内部音频格式。点击播放无需额外选项：内部 MP3 可交付固定解密表示并提供 Range；内部 FLAC 在客户端声明支持 `audio/flac` 且无处理要求时也直接交付 FLAC 原字节并提供 Range，不支持时转为兼容输出。勾选服务端处理时解密后照常应用 Go DSP。
+配置后重启 Server，对音乐目录重新扫描。列表容器显示 `ncm`，codec 显示内部音频格式。点击播放无需额外选项：内部 MP3 可交付固定解密表示并提供 Range；内部 FLAC 在客户端声明支持 `audio/flac` 且无处理要求时也直接交付 FLAC 原字节并提供 Range，不支持时转为兼容输出。均衡、增益等音效由播放设备执行。
 
 需要音频转码和探测码率等媒体参数时，启用 `musicfs.plugin.decoder.ffmpeg` 插件及其音频实例，在实例 `config` 中配置 `ffmpegPath`、`ffprobePath`。仅有 NCM Worker 时可直接交付客户端支持的 MP3/FLAC；FLAC 的声道、采样率与已知时长可从结构校验获得，未探测到的码率保持未知。损坏或不支持的 NCM 返回明确错误，不作为一轮扫描成功空库。
 

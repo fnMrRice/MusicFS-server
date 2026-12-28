@@ -1,6 +1,6 @@
 # 扫描范围、排除规则与文件通知
 
-Local Files 提供配置说明与校验 Schema，当前声明为 `local-import-v5`。宿主依次合成插件默认、实例默认、各目录默认和本次请求覆盖。通过“添加本地目录”选择授权根或子目录，逐目录编辑查找设置；保存入数据库并重建实例，不自动扫描。YAML 限定访问权限，修改权限需重启；扫描请求只选择已配置音乐根 ID。具体接口见[插件配置](../plugins/plugin-configuration.md)。
+Local Files 提供配置说明与校验 Schema，当前声明为 `local-import-v7`。宿主依次叠加插件默认、实例默认、各目录默认和本次请求覆盖。扫描根与选项保存在插件 YAML。Web 添加或编辑目录并成功应用后自动提交扫描，直接调用配置 API 时由调用方另行提交。扫描请求只接受已配置的音乐根 ID。[插件配置与目录授权](../plugins/plugin-configuration.md)
 
 ```yaml
 importDefaults:
@@ -9,10 +9,11 @@ importDefaults:
   skipHidden: true
   respectNoMedia: true
   importLyrics: true
+  importArtwork: true
   excludePatterns: ['**/cache', '**/*.tmp']
 ```
 
-示例为实例默认值；`config.musicRoots[].importDefaults` 可覆盖单目录，省略时继承。旧 YAML 仅在数据库尚无设置时提供初始值，之后以管理 API 保存的数据库配置为准。默认递归不限深度、无排除，根本层文件深度为0；关闭递归只扫描当前目录。开启递归时0表示全部子目录，1—64限制进入层数。每实例最多256个音乐根，单次扫描上限50,000首。
+示例为实例默认值；`config.musicRoots[].importDefaults` 可覆盖单目录，省略时继承。默认递归不限深度、无排除，根本层文件深度为0；关闭递归只扫描当前目录。开启递归时0表示全部子目录，1—64限制进入层数。每实例最多256个音乐根，单次扫描上限50,000首。
 
 Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不限深度仍受授权、排除、取消及资源上限限制；超过通知目录预算退为周期复核。
 
@@ -22,7 +23,7 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 
 显式选择的隐藏目录仍作为音乐根扫描，隐藏筛选只作用于根内条目。`.nomedia` 从每个所选根开始检查：根本身包含标记时跳过整个根，不向根外的祖先目录查找标记。监听保留标记所在目录的通知，以便移除标记后重新扫描该目录。
 
-新实例的有效默认值包含两个 `true`。旧持久化扫描计划省略高级字段时保留原先 `false/false` 的含义和摘要；当前配置声明为 `local-import-v5`，旧声明的任务不能悄然套用新默认范围。
+扫描计划保存任务创建时的有效选项。客户端从实例声明中读取当前版本，已有任务保留原先的扫描范围和摘要。
 
 ## 规则语义
 
@@ -44,7 +45,7 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 先读 `GET /api/v1/provider-instances` 获取当前 `configuration.schemaRevision` 和 `roots`，再提交完整模式/修订/根ID及部分选项：
 
 ```json
-{"mode":"full","schemaRevision":"local-import-v5","rootIds":["local"],"options":{"excludePatterns":["**/cache"]}}
+{"mode":"full","schemaRevision":"local-import-v7","rootIds":["local"],"options":{"excludePatterns":["**/cache"]}}
 ```
 
 每一层的 `excludePatterns` 都整组替换，省略继承、显式 `[]` 清除，不自动追加。`scripts/scan.ps1 -ProviderID b1548e96-3081-5c9c-8376-bf290e369d51 -ExcludePatterns '**/cache','**/*.tmp'` 可提交本次规则；传 `-ExcludePatterns @()` 清除实例继承。登录、Origin、幂等键和等待任务由脚本处理。
@@ -67,7 +68,9 @@ Host 遍历、目录通知注册和数据库缺失对账共用范围判断。不
 
 手动目录元数据刷新使用同一创建接口和单目录计划，通过[任务队列](tasks.md)聚合扫描与后续元数据处理。全部刷新由客户端逐目录提交独立任务，分别查询与取消；扫描阶段成功不等于整个刷新任务完成。
 
-每个逻辑扫描任务最多执行三次。`attemptCount` 计已领取次数，`retryCount` 计额外执行次数；`retry_wait` 仍是活动任务，同计划请求合并，不能补充次数或改变等待期限。
+扫描调度器串行领取任务。队列有积压时，完成一项就继续领取下一项。新提交会唤醒空闲调度器，空闲期间每 100 ms 检查到期重试和恢复的任务。
+
+每个逻辑扫描任务最多执行三次。`attemptCount` 计已领取次数，`retryCount` 计额外执行次数。`retry_wait` 仍是活动任务，同计划请求合并，重提不会增加次数或改变等待期限。
 
 只有宿主明确标记可重试的 `TEMPORARY_FAILURE`、`RATE_LIMITED` 自动重试。基础退避为 1、2 秒，增加 0–25% 抖动；上游有效等待要求作为下限，总等待不超过 5 分钟。非法等待值会暂停任务。普通存储错误、资源变化和不完整协议不会仅因展示为临时错误而自动重试。
 

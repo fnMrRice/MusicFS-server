@@ -23,6 +23,7 @@
 
 - `POST /api/v1/library/tracks` 只需曲名即可创建。可传歌手名、已存在的专辑 ID、封面地址、流派、年份和星级。无来源时 `sources` 为空数组，`selectedSource` 为 `null`。
 - `GET /api/v1/library/tracks` 浏览可见曲目。可用歌手 ID、专辑 ID 或实例过滤。`sourceOnly=true` 在分页前只保留绑定普通音乐来源的曲目；来源离线或暂不可播放仍算有来源。省略或传 `false` 保留无来源的资料曲目，游标绑定此条件。「曲目列表 → 全部曲目」使用此过滤；专辑、歌手分类内保留无来源曲目并以灰色展示。`GET /api/v1/library/tracks/{id}` 读取本人曲目；`PUT` 使用 `expectedRevision` 保存资料。
+- 普通页按标题忽略 ASCII 大小写排序，同名时按曲目 ID 升序排列。SQLite 从[迁移 063](../../plugins/database/sqlite/migrations/063_music_track_order.sql)起按该顺序建索引。续页用 `after` 定位，保留原有可见范围、过滤条件和修订检查。专辑内曲序另见下文。
 - `GET /api/v1/library/artists` 查询歌手。歌手可以在 `/library/artists/{id}/names` 保存多语言名称，曲目和歌手搜索均支持这些名称。
 - `GET /api/v1/library/albums` 查询专辑。专辑可用 `POST` 建档，在 `/library/albums/{id}` 读取及修改显示名、发行商、发行日期和平台页面。只读的 `originalName` 保留首次名称。`sourceLinks` 保存多组 `{pluginId,url}`，每个平台对应一个 HTTPS 页面，空数组清除全部关联。可单独编辑链接，手动刷新时选择具体平台并对比资料。
 - 专辑列表、详情及曲目内的专辑引用共用封面读取策略：已选刮削封面优先，其次详情图像、专辑原图、普通音乐成员图像和当前来源封面。按账号批量查询，隐藏作品的来源不参与回退；无可用图片返回 `null`，不从文件系统路径生成网页地址。

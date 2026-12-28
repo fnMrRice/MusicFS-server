@@ -4,20 +4,16 @@
 
 ## 配置和能力
 
-在 YAML 的 `plugins` 中加入独立实例，路径相对于配置文件目录：
+默认配置自动装配本地刮削插件。需手动配置实例时，在 `<dataRoot>/plugin-config/musicfs.scraper.local.yaml` 中声明，已有实例请保留原 ID。
 
 ```yaml
-- pluginId: musicfs.scraper.local
-  executable: ../build/windows/musicfs-plugins.exe
-  args: ['--plugin', 'scraper-local']
-  enabled: true
-  instances:
-    - instanceId: d248bf34-1780-59d3-a557-9cf5d889e977
-      enabled: true
-      config: {}
+instances:
+  - instanceId: d248bf34-1780-59d3-a557-9cf5d889e977
+    enabled: true
+    config: {}
 ```
 
-Linux 使用 `../build/linux/musicfs-plugins`，保留相同 `args`。可选 `sha256` 钉住可信程序；省略时采用明确路径与本次启动摘要检查。插件和实例的当前运行开关都启用才可运行；管理接口支持动态启用和实例设置应用，停用保存后重启 Server 生效。外部修改 YAML 仍须重启。最多16个配置实例；每个请求最多选择4个。Scraper 没有独立 `musicRoots`、凭据或导入默认项，读取授权来自目标曲目的 Provider，不能用配置扩大音乐根权限。
+插件和实例的运行开关均启用时才可接收任务。修改启停开关或手工编辑 YAML 后须重启 Server。最多配置 16 个实例，每次请求最多选择 4 个。读取授权来自目标音轨的 Provider，插件不单独配置音乐根或凭据。[执行与授权](../plugins/execution.md)
 
 `GET /api/v1/scraper-instances` 返回本人实例的编号、显示名、字段和可用状态，不包含执行路径。`available` 表示已启用且程序通过本地校验，不保证每个源都支持提取。`queryCorrectionsSupported=false`：当前本地插件不进行在线搜索，提交非空标题/艺人修正返回415 `UNSUPPORTED`。
 
