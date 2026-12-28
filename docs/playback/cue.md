@@ -63,9 +63,13 @@ Web 和桌面端从当前队列项向后收集同一来源、逐帧相接的可�
 ```
 
 - `cue` 表示首曲。`cueNext` 仅在有后续曲目时传入，含 1 至 998 个区间，全部使用请求中的 `sourceTrackId`。上一曲终点必须等于下一曲起点。仅末曲可省略终点。空数组、空值、缺失首曲、区间断开或越界都会返回 `INVALID_ARGUMENT`。
-- Server 只向处理器提交总区间 `[75, 404)`。同一尝试内共用一次解码、裁剪和编码。曲界处保持播放器和音效状态，保留原录音中的静音和前间隙。跨文件、设备中断或网络断流不在无缝保证范围内。
+- Server 只向处理器提交总区间 `[75, 404)`。同一尝试内共用一次解码、裁剪和编码。客户端在曲界保持音频流和音效状态，可按[切歌设置](local-dsp.md#切歌淡出淡入)平滑降低和恢复音量。原录音中的静音和前间隙仍会保留。跨文件时另建会话。
 - 创建、定位和同源恢复均回显完整的 `cue` 与 `cueNext`。客户端核对来源及每条分界。幂等键绑定所有曲界。音频缓存按总区间和会话内偏移区分，相同总区间可共用音频。恢复时仍须保留每条曲界。
 - 连续播放期间按[续期规则](recovery.md)维持同一会话。客户端根据实际播放时钟推进队列，即使两次界面更新间跨过多条曲界，也以当前听到的曲目为准。
+
+### 曲界淡变
+
+无缝播放指音频连续交付。开启切歌淡变后，曲界前在当前曲内淡出，过界后在下一曲内淡入。两侧分别按所在曲目的长度限制淡变时长，短曲每侧最多占本曲一半。曲界处无需切换尝试或修改服务端缓存。关闭淡变或设为 0 时保留录音原有的音量变化。
 
 ### 时间换算
 
@@ -87,7 +91,7 @@ FFmpeg 在源采样率下先裁剪，再重采样和定位。48 kHz 下每个 CU
 
 ```sh
 go test -count=1 -v ./plugins/decoder/ffmpeg -run Cue
-go test -count=1 -v ./tests/integration/playback ./tests/unit/processedcache -run 'Cue|PlaybackWebSocket|HTTPKeepAlive'
+go test -count=1 -v ./tests/integration/playback ./tests/unit/processedcache -run 'Cue|TrackTransition|PlaybackWebSocket|HTTPKeepAlive'
 go test -count=1 ./tests/contract/plugins ./tests/contract/api ./tests/integration/workpackages ./tests/integration/works -run 'Cue|CDDisc|WorkDisc|CDAlbumDraft'
 ```
 
