@@ -41,7 +41,7 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 | `plugin.type` | 管理列表筛选使用的业务类型数组，每个插件显式声明一个或多个。可选值为 `music-source`、`content-type`、`resource-acquisition`、`audio-codec`、`audio-analysis`、`audio-dsp`、`metadata`、`scraper` 和 `database`。 |
 | `plugin.execution` | 插件唯一声明的执行方式，取 `sandbox` 或 `native`，管理/部署配置不能修改 |
 | `plugin.permission` | `provides` 声明服务权限，`requires` 声明所需权限。宿主按注册事实和实例授权检查 |
-| `plugin.features` | 可选的具体功能标签。本地音乐与 CD 专辑声明 `directory-source`，用于显示目录管理入口。 |
+| `plugin.features` | 可选的具体功能标签。`directory-source` 表示提供目录管理，`reader-directories` 表示应引导用户配置本地读取器和远端资源位置。 |
 | `supportsMultipleInstances` | 插件是否允许多份独立配置；通过握手及管理接口查询 |
 | manifest `pluginVersion` / 管理项 `version` | 必填插件发行版本，使用最多 128 字符的有效 SemVer；不是 Server 版本、协议版本或实例修订 |
 | 管理项 `displayCount` | 可选 `{value, unit, localizedUnits}`；本地音乐由宿主统计授权根，其他来源由插件提供，只汇总当前管理范围内的完整有效值 |
@@ -57,7 +57,7 @@ CD 专辑使用同一插件身份声明作品类型与来源能力，管理页�
 
 `features` 在插件有额外功能时提供，最多 32 项。音乐来源由 `type` 中的 `music-source` 标识。登录、扫描和歌单操作分别检查相应业务能力。
 
-本地音乐及在线来源的类型均为 `music-source`。CD 专辑同时声明 `music-source` 与 `content-type`。目录管理入口依据插件的 `directory-source` 功能和实例授权显示。NCM 与 FFmpeg 声明 `audio-codec`，声道转换与 DSP 效果声明 `audio-dsp`。
+本地音乐及在线来源的类型均为 `music-source`。CD 专辑同时声明 `music-source` 与 `content-type`。目录管理入口依据插件的 `directory-source` 功能和实例授权显示。本地音乐额外声明 `reader-directories`，Web 据此选择配置提示。该标签只影响界面，宿主仍按可信目录策略和当前授权限制可见位置。NCM 与 FFmpeg 声明 `audio-codec`，声道转换与 DSP 效果声明 `audio-dsp`。
 
 封面缩略图和 FLAC 标签格式声明 `metadata`，各刮削插件声明 `scraper`。实例的业务方法由其协议角色和 `capabilities` 描述，例如 `tags.flac.rewrite`、`scrape.search` 与 `scrape.fetch`。
 

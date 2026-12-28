@@ -39,6 +39,10 @@ func TestPluginTypesAreIndependentOfProtocolRoleAndDirectoryAccess(t *testing.T)
 		if directory != slices.Contains(p.Features, "directory-source") {
 			t.Fatalf("incorrect directory feature for %s", tc.id)
 		}
+		readerManaged := pluginconfig.Directories(tc.id) == pluginconfig.ReaderDirectories
+		if readerManaged != slices.Contains(p.Features, "reader-directories") {
+			t.Fatalf("reader directory hint disagrees with trusted policy for %s", tc.id)
+		}
 		raw, err := json.Marshal(p)
 		var fields map[string]json.RawMessage
 		if err != nil || json.Unmarshal(raw, &fields) != nil {

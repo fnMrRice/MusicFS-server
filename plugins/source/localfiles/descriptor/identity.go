@@ -12,6 +12,6 @@ func Identity() *pluginproto.PluginIdentity {
 		Types:           []string{pluginproto.TypeMusicSource},
 		IdentityOptions: pluginproto.DirectorySourceIdentityOptions(),
 		LocalizedNames:  map[string]string{"zh": "本地音乐", "zh-Hans": "本地音乐", "zh-Hant": "本機音樂", "ja": "ローカル音楽"},
-		Features:        []string{"directory-source"},
+		Features:        []string{"directory-source", "reader-directories"},
 	}
 }

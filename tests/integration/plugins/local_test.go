@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +16,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginhost"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 func wave(t *testing.T, path string) {
@@ -50,7 +51,9 @@ func TestRealWorkerScanRestartRenameResolveAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := w.PluginIdentity()
-	if identity == nil || identity.ID != "musicfs.plugin.source.localfiles" || identity.Name != "Local Music" || identity.LocalizedNames["zh-Hans"] != "本地音乐" || len(identity.Types) != 1 || identity.Types[0] != "music-source" || len(identity.Features) != 1 || identity.Features[0] != "directory-source" {
+	if identity == nil || identity.ID != "musicfs.plugin.source.localfiles" || identity.Name != "Local Music" ||
+		identity.LocalizedNames["zh-Hans"] != "本地音乐" || !slices.Equal(identity.Types, []string{"music-source"}) ||
+		!slices.Contains(identity.Features, "directory-source") || !slices.Contains(identity.Features, "reader-directories") {
 		t.Fatal("local plugin did not declare its identity, music source type and directory feature", identity)
 	}
 	page, err := w.Scan(ctx, scopedRequest(w, pluginproto.ScanRequest{RootID: "music", ScanID: "s1", Generation: 1, Limit: 1}))
