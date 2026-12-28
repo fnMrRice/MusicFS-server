@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 	"io"
 	"net"
 	"net/http"
@@ -26,6 +25,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio"
 	"github.com/fnMrRice/MusicFS-server/src/playback/audio/dspworker"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginservices"
 )
 
 type Config struct {
@@ -207,7 +207,7 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 	if err != nil || !p.config.Builtin && hash != p.config.WorkerSHA256 {
 		return fmt.Errorf("ACCESS_DENIED: audio worker changed")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	ctx, output, cancel := watchAudioOutput(ctx, output)
 	defer cancel()
 	var random [24]byte
 	rand.Read(random[:])
@@ -336,13 +336,16 @@ func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt
 	version := ready.Manifest.PluginVersion
 	p.runtime().version.Store(&version)
 	if err = operation(peer, base+"/input", base+"/output"); err != nil {
+		if context.Cause(ctx) == context.DeadlineExceeded {
+			return context.DeadlineExceeded
+		}
 		return err
 	}
 	select {
 	case err = <-outputDone:
 		return err
 	case <-ctx.Done():
-		return ctx.Err()
+		return context.Cause(ctx)
 	}
 }
 

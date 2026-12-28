@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"runtime"
 	"sync"
-	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginlog"
@@ -140,7 +139,9 @@ func (w *audioWorker) handle(ctx context.Context, method string, raw json.RawMes
 		return nil, fmt.Errorf("ACCESS_DENIED: invalid output channel")
 	}
 	request.Header.Set("Content-Type", profile.MIME)
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, ResponseHeaderTimeout: 30 * time.Minute}, CheckRedirect: func(*http.Request, []*http.Request) error {
+	// 上传完成后，宿主仍可能在向客户端交付缓冲区中的音频。
+	// 由宿主按实际输出进度处理超时，任务取消会同时中止此请求。
+	client := &http.Client{Transport: &http.Transport{Proxy: nil}, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return fmt.Errorf("ACCESS_DENIED: channel redirect refused")
 	}}
 	defer client.CloseIdleConnections()
