@@ -1,11 +1,11 @@
 package localfiles
 
 import (
+	"github.com/fnMrRice/MusicFS-server/plugins/source/localfiles/descriptor"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
-// Identity declares the plugin-owned display names and user-facing features.
+// Identity 返回本地音乐插件独立的身份声明。
 func Identity() *pluginproto.PluginIdentity {
-	return pluginconfig.Identity("musicfs.plugin.source.localfiles")
+	return descriptor.Identity()
 }

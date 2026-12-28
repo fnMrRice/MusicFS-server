@@ -19,6 +19,10 @@ func TestPluginModulesHaveNoHostImplementationDependencies(t *testing.T) {
 		{"host", root, []string{"./src/app/musicfs"}, []string{prefix + "plugins/unified", prefix + "src/online/"}},
 		{"sdk", filepath.Join(root, "sdk"), []string{"./..."}, []string{prefix + "src/", prefix + "plugins/"}},
 		{"online", filepath.Join(root, "plugins", "source", "online"), []string{"./..."}, []string{prefix + "src/"}},
+		{"localfiles", root, []string{"./plugins/source/localfiles/cmd/musicfs-plugin-local"},
+			[]string{prefix + "src/", prefix + "plugins/source/online/", prefix + "plugins/database/", prefix + "plugins/content/"}},
+		{"cd-provider", root, []string{"./plugins/content/cdalbum/provider"},
+			[]string{prefix + "src/", prefix + "plugins/source/online/", prefix + "plugins/database/", prefix + "plugins/source/localfiles/"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"list", "-mod=readonly", "-deps"}, tc.packages...)

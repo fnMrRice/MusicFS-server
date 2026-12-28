@@ -3,6 +3,7 @@ package pluginconfig
 import (
 	pgoptions "github.com/fnMrRice/MusicFS-server/plugins/database/postgres/options"
 	sqliteoptions "github.com/fnMrRice/MusicFS-server/plugins/database/sqlite/options"
+	localdescriptor "github.com/fnMrRice/MusicFS-server/plugins/source/localfiles/descriptor"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 )
 
@@ -37,14 +38,8 @@ func builtinIdentity(pluginID string) *pluginproto.PluginIdentity {
 		identity.Name = "Artwork Thumbnail"
 		identity.LocalizedNames = map[string]string{"zh": "封面缩略图", "zh-Hans": "封面缩略图", "zh-Hant": "封面縮圖"}
 		identity.Types = []string{pluginproto.TypeMetadata}
-	case "musicfs.plugin.source.localfiles":
-		identity.Execution = "sandbox"
-		identity.Name = "Local Music"
-		identity.Desc = "Scan and read music files from authorized directories."
-		identity.Types = []string{pluginproto.TypeMusicSource}
-		identity.IdentityOptions = pluginproto.DirectorySourceIdentityOptions()
-		identity.LocalizedNames = map[string]string{"zh": "本地音乐", "zh-Hans": "本地音乐", "zh-Hant": "本機音樂", "ja": "ローカル音楽"}
-		identity.Features = []string{"directory-source"}
+	case localdescriptor.PluginID:
+		return localdescriptor.Identity()
 	case "musicfs.plugin.decoder.ffmpeg":
 		identity.Name = "FFmpeg Audio Codec"
 		identity.Desc = "Probe, decode and encode audio using the configured FFmpeg tools."

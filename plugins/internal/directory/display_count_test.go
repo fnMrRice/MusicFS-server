@@ -10,7 +10,7 @@ import (
 )
 
 func TestDisplayCountUsesSelectedRootIdentities(t *testing.T) {
-	w := &worker{ready: true, instance: "local-instance"}
+	w := &worker{ready: true, instance: "local-instance", manifest: pluginproto.Manifest{Plugin: &pluginproto.PluginIdentity{ID: "test.directory"}}}
 	for _, roots := range [][]string{{}, {"music", "archive"}} {
 		raw, _ := json.Marshal(pluginproto.DisplayCountRequest{InstanceID: w.instance, RootIDs: roots})
 		result, err := w.handle(context.Background(), "plugin.displayCount", raw)

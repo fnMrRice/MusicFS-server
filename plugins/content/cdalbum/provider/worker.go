@@ -10,5 +10,5 @@ import (
 )
 
 func Run(ctx context.Context, input io.ReadCloser, output io.WriteCloser) error {
-	return directory.Run(ctx, input, output, cdalbum.PluginID)
+	return directory.Run(ctx, input, output, cdalbum.Identity(), cdalbum.Configuration())
 }
