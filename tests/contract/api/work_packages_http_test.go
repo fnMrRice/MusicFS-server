@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/asmr"
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
+	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -93,14 +93,14 @@ func newPackageHTTP(t *testing.T) *packageHTTPFixture {
 	}
 	t.Cleanup(func() { store.Close() })
 	lib := library.New(store, jobs.New(store), []library.Runtime{{ID: packageProvider, Owner: "admin", Name: "本地音声", Worker: worker, ConfigRevision: "1", ImportDefaults: pluginproto.ImportOptions{Recursive: true}, RootNames: map[string]string{"music": "作品目录"}}, cdPackageRuntime(t, root)}, nil)
-	service := workpackages.New(store, store, lib, map[string]contenttype.PackageOrganizer{"asmr": asmr.PackageOrganizer(), "cd_album": cdalbum.PackageOrganizer()})
-	server, _ := testServer()
-	server.RegisterLibrary(lib)
-	server.RegisterWorkPackages(service)
-	registry, err := contenttypes.New(cdalbum.Descriptor(), asmr.Descriptor())
+	registry, err := contenttypes.New(builtinplugins.ContentTypes()...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := workpackages.New(store, store, lib, registry, scraperlocal.EmbeddedArtwork)
+	server, _ := testServer()
+	server.RegisterLibrary(lib)
+	server.RegisterWorkPackages(service)
 	server.RegisterWorks(works.New(store, registry))
 	cookie := login(t, server)
 	work, err := store.CreateWork(ctx, "admin", works.CreateRequest{ContentType: "asmr", Title: "雨夜音声"}, "package-work-create")

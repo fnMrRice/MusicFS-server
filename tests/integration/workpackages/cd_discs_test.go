@@ -11,7 +11,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
 	_ "github.com/fnMrRice/MusicFS-server/plugins/decoder/ffmpeg" // 注册 WAV 和 FLAC 的文件头识别器。
-	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
+	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/contenttypes"
 	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
@@ -24,7 +24,7 @@ import (
 
 const cdProvider = "432664dc-7106-5acd-8df7-88c9d0d9baef"
 
-func cdServices(t *testing.T, root string) (*sqlite.Store, *works.Service, *workpackages.Service) {
+func cdServices(t *testing.T, root string, artwork workpackages.EmbeddedArtwork) (*sqlite.Store, *works.Service, *workpackages.Service) {
 	t.Helper()
 	ctx := t.Context()
 	worker, err := pluginhost.Start(ctx, pluginhost.Config{
@@ -43,13 +43,15 @@ func cdServices(t *testing.T, root string) (*sqlite.Store, *works.Service, *work
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	registry, err := contenttypes.New(cdalbum.Descriptor())
+	registry, err := contenttypes.New(contenttypes.Plugin{
+		Descriptor: cdalbum.Descriptor(), History: cdalbum.History, Organizer: cdalbum.PackageOrganizer(), DedicatedSource: true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := works.New(store, registry)
 	lib := library.New(store, jobs.New(store), []library.Runtime{runtime}, nil)
-	packages := workpackages.New(store, records, lib, map[string]contenttype.PackageOrganizer{cdalbum.TypeID: cdalbum.PackageOrganizer()})
+	packages := workpackages.New(store, records, lib, registry, artwork)
 	return store, records, packages
 }
 
@@ -119,7 +121,7 @@ FILE "01.wav" WAVE
 			t.Fatal(err)
 		}
 	}
-	store, records, packages := cdServices(t, root)
+	store, records, packages := cdServices(t, root, scraperlocal.EmbeddedArtwork)
 	draft, err := packages.InspectCDAlbum(ctx, "admin", input)
 	if err != nil {
 		t.Fatal(err)

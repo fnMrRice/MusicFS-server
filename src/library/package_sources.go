@@ -77,7 +77,7 @@ func (s *Service) PackageSourceSnapshot(ctx context.Context, owner, provider, ro
 }
 
 // PackageMetadataEntries 只检查资料候选，供创建草稿使用。导入时另行核对完整目录。
-func (s *Service) PackageMetadataEntries(ctx context.Context, owner, provider, root, path string, wantFile func(string, int64) bool) ([]PackageEntry, error) {
+func (s *Service) PackageMetadataEntries(ctx context.Context, owner, provider, root, path string, wantFile sourceaccess.MetadataFilter) ([]PackageEntry, error) {
 	lease, err := s.packageLease(ctx, owner, provider)
 	if err != nil {
 		return nil, err

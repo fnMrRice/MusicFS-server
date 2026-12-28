@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -29,7 +28,7 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 	if input.Kind != "cd_dump" {
 		return draft, domain.Fail("INVALID_ARGUMENT", "CD album inspection requires a CD dump")
 	}
-	if err := s.validateSource(owner, "cd_album", input); err != nil {
+	if _, err := s.validateSource(owner, "cd_album", input); err != nil {
 		return draft, err
 	}
 	end, err := s.begin()
@@ -39,18 +38,16 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 	defer end()
 	// 多份 CUE 即使超过读取上限，也不能按单碟推断日志的曲目布局。
 	sheetCount := 0
-	wantFile := func(name string, size int64) bool {
+	wantFile := func(name string, size int64, audioCandidate bool) bool {
 		base := path.Base(name)
 		switch strings.ToLower(path.Ext(base)) {
-		case ".mp3", ".flac", ".wav", ".wave", ".m4a", ".mp4", ".ogg", ".opus", ".aac", ".ape", ".aif", ".aiff", ".alac", ".wv", ".wma", ".dsf", ".dff", ".ncm":
-			return true
 		case ".cue":
 			sheetCount++
 			return size <= cuesheet.MaxSheetBytes
 		case ".log":
 			return size <= cuesheet.MaxSheetBytes
 		}
-		return coverCandidate(base, size)
+		return audioCandidate || coverCandidate(base, size)
 	}
 	entries, err := s.library.PackageMetadataEntries(ctx, owner, input.ProviderID, input.RootID, input.Path, wantFile)
 	if err != nil {
@@ -141,12 +138,15 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 		}
 	}
 	embedded := func(first library.PackageEntry) (string, error) {
+		if s.embeddedArtwork == nil {
+			return "", nil
+		}
 		reader, closeFile, err := s.library.PackageSourceOpen(ctx, owner, input.ProviderID, input.RootID, first.SourcePath, first.Version)
 		if err != nil {
 			return "", err
 		}
 		defer closeFile()
-		image := cdCover(ctx, scraperlocal.EmbeddedArtwork(ctx, reader, first.SizeBytes))
+		image := cdCover(ctx, s.embeddedArtwork(ctx, reader, first.SizeBytes))
 		if err := reader.Validate(); err != nil {
 			return "", err
 		}

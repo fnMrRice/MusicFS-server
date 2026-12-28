@@ -15,11 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/asmr"
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
-	"github.com/fnMrRice/MusicFS-server/plugins/content/radio"
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
-	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
+	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/app/api"
 	"github.com/fnMrRice/MusicFS-server/src/core/auth"
@@ -106,19 +103,19 @@ func newPackageCatalogHTTP(t *testing.T) *packageCatalogFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(queue.Close)
-	service := workpackages.New(store, store, lib, map[string]contenttype.PackageOrganizer{
-		"asmr": asmr.PackageOrganizer(), "cd_album": cdalbum.PackageOrganizer(), "radio": radio.PackageOrganizer(),
-	})
+
 	server := api.New(api.Options{Auth: auth.New(testToken, []string{origin}), InstanceID: "package-catalog-test", SecureCookie: true,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.RegisterLibrary(lib)
 	server.RegisterCatalog(catalog.New(store))
 	server.RegisterAlbums(albums.New(store, nil, lib))
-	server.RegisterWorkPackages(service)
+
 	registry, err := contenttypes.New(builtinplugins.ContentTypes()...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := workpackages.New(store, store, lib, registry, scraperlocal.EmbeddedArtwork)
+	server.RegisterWorkPackages(service)
 	server.RegisterWorks(works.New(store, registry))
 	player, err := playback.New(ctx, store, lib, &audioffmpeg.Processor{}, playback.Config{CacheRoot: t.TempDir(), MaxSessions: 4, MaxCacheBytes: 16 << 20})
 	if err != nil {

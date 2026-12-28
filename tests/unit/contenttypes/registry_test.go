@@ -74,7 +74,11 @@ func TestRegistryRejectsInvalidOrDuplicateDeclarations(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			registry, err := contenttypes.New(test.descriptors...)
+			plugins := make([]contenttypes.Plugin, len(test.descriptors))
+			for i, descriptor := range test.descriptors {
+				plugins[i] = contenttypes.Plugin{Descriptor: descriptor, History: cdalbum.History}
+			}
+			registry, err := contenttypes.New(plugins...)
 			if err == nil || !strings.Contains(err.Error(), test.message) || registry != nil {
 				t.Fatalf("expected rejected registry, got %v, %v", registry, err)
 			}
@@ -84,7 +88,7 @@ func TestRegistryRejectsInvalidOrDuplicateDeclarations(t *testing.T) {
 
 func TestRegistryProtectsStoredDeclarationsFromCallerMutation(t *testing.T) {
 	input := cdalbum.Descriptor()
-	registry, err := contenttypes.New(input)
+	registry, err := contenttypes.New(contenttypes.Plugin{Descriptor: input, History: cdalbum.History})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +108,7 @@ func TestRegistryAcceptsInjectedTypesAndEmptyRegistry(t *testing.T) {
 		ID: "audiobook", PluginID: "example.content.audiobook", PluginVersion: "2.0.0",
 		Name: "有声书", Views: []string{contenttype.ViewWorkDetail},
 	}
-	registry, err := contenttypes.New(custom)
+	registry, err := contenttypes.New(contenttypes.Plugin{Descriptor: custom})
 	if err != nil {
 		t.Fatal(err)
 	}

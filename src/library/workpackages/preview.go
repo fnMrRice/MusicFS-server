@@ -18,12 +18,9 @@ func (s *Service) Preview(ctx context.Context, owner, workID string, input Selec
 	if err != nil {
 		return Preview{}, err
 	}
-	if err := s.validateSource(owner, work.ContentType, input); err != nil {
+	organizer, err := s.validateSource(owner, work.ContentType, input)
+	if err != nil {
 		return Preview{}, err
-	}
-	organizer := s.organizers[work.ContentType]
-	if organizer == nil {
-		return Preview{}, domain.Fail("UNSUPPORTED", "Content type cannot import packages")
 	}
 	end, err := s.begin()
 	if err != nil {

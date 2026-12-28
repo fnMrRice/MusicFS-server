@@ -92,7 +92,7 @@ func TestRemotePackageBrowseMetadataAndContent(t *testing.T) {
 	if err != nil || len(dirs.Directories) != 2 || dirs.Directories[0].Path != "CD/Disc 1" || dirs.Directories[1].Name != "empty" || len(reader.readBytes) != 0 {
 		t.Fatalf("directory listing = %+v, reads = %v, err = %v", dirs, reader.readBytes, err)
 	}
-	filter := func(name string, size int64) bool { return path.Ext(name) == ".cue" && size == 9 }
+	filter := func(name string, size int64, _ bool) bool { return path.Ext(name) == ".cue" && size == 9 }
 	meta, err := a.PackageMetadataSnapshot(t.Context(), "music", "CD", options, filter)
 	if err != nil || len(meta.Entries) != 4 || meta.Entries[2].Path != "Disc 1/album.cue" || meta.Entries[2].AttachmentKind != "text" {
 		t.Fatalf("metadata tree = %+v, err = %v", meta, err)

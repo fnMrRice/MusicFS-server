@@ -3,14 +3,15 @@ package workpackages
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/src/library/contenttypes"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
 
@@ -49,22 +50,25 @@ type pendingPreview struct {
 	snapshot     library.PackageSnapshot
 }
 
+// EmbeddedArtwork 只接收已授权的只读音频，不持有句柄。
+type EmbeddedArtwork func(context.Context, io.ReaderAt, int64) []byte
+
 type Service struct {
-	repo       Repository
-	works      works.Repository
-	library    *library.Service
-	organizers map[string]contenttype.PackageOrganizer
-	mu         sync.Mutex
-	previews   map[string]pendingPreview
-	operations chan struct{}
+	repo            Repository
+	works           works.Repository
+	library         *library.Service
+	types           *contenttypes.Registry
+	embeddedArtwork EmbeddedArtwork
+	mu              sync.Mutex
+	previews        map[string]pendingPreview
+	operations      chan struct{}
 }
 
-func New(repo Repository, records works.Repository, sources *library.Service, organizers map[string]contenttype.PackageOrganizer) *Service {
-	copy := make(map[string]contenttype.PackageOrganizer, len(organizers))
-	for id, organizer := range organizers {
-		copy[id] = organizer
+func New(repo Repository, records works.Repository, sources *library.Service, types *contenttypes.Registry, artwork EmbeddedArtwork) *Service {
+	return &Service{
+		repo: repo, works: records, library: sources, types: types, embeddedArtwork: artwork,
+		previews: map[string]pendingPreview{}, operations: make(chan struct{}, 4),
 	}
-	return &Service{repo: repo, works: records, library: sources, organizers: copy, previews: map[string]pendingPreview{}, operations: make(chan struct{}, 4)}
 }
 
 func (s *Service) Sources(ctx context.Context, owner, workID string) ([]Source, error) {
@@ -82,7 +86,7 @@ func (s *Service) DraftSources(ctx context.Context, owner string) []Source {
 func (s *Service) sources(ctx context.Context, owner, contentType string) []Source {
 	result := []Source{}
 	for _, provider := range s.library.Providers(ctx, owner) {
-		if (contentType == "cd_album") != (provider.Plugin != nil && provider.Plugin.ID == cdalbum.PluginID) {
+		if s.types.OrganizerFor(contentType, provider.Plugin) == nil {
 			continue
 		}
 		if !slices.Contains(provider.Capabilities, "library.packages") || provider.Availability != "available" {
@@ -112,21 +116,23 @@ func (s *Service) DraftDirectories(ctx context.Context, owner string, input Sele
 }
 
 func (s *Service) browse(ctx context.Context, owner, contentType string, input Selection) (library.PackageDirectories, error) {
-	if err := s.validateSource(owner, contentType, input); err != nil {
+	if _, err := s.validateSource(owner, contentType, input); err != nil {
 		return library.PackageDirectories{}, err
 	}
 	return s.library.BrowsePackageDirectories(ctx, owner, input.ProviderID, input.RootID, input.Path)
 }
 
-func (s *Service) validateSource(owner, contentType string, input Selection) error {
+func (s *Service) validateSource(owner, contentType string, input Selection) (contenttype.PackageOrganizer, error) {
 	if err := validateLocation(input); err != nil {
-		return err
+		return nil, err
 	}
 	provider, exists := s.library.Runtime(input.ProviderID)
-	if !exists || provider.Owner != owner || (contentType == "cd_album") != (provider.Plugin != nil && provider.Plugin.ID == cdalbum.PluginID) {
-		return domain.Fail("NOT_FOUND", "Package source not found for this library")
+	if exists && provider.Owner == owner {
+		if organizer := s.types.OrganizerFor(contentType, provider.Plugin); organizer != nil {
+			return organizer, nil
+		}
 	}
-	return nil
+	return nil, domain.Fail("NOT_FOUND", "Package source not found for this library")
 }
 
 func (s *Service) List(ctx context.Context, owner, workID string) ([]Package, error) {

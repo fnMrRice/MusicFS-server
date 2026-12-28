@@ -21,15 +21,18 @@ func (a *Access) PackageSnapshot(ctx context.Context, rootID, relative string, o
 	return a.packageSnapshot(ctx, rootID, relative, options, nil)
 }
 
+// MetadataFilter 在打开文件之前按相对路径、长度和格式声明筛选候选。
+type MetadataFilter func(path string, size int64, audioCandidate bool) bool
+
 // PackageMetadataSnapshot 枚举同一授权目录树，只读取符合条件的候选资料。未知文件长度为 -1。
-func (a *Access) PackageMetadataSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile func(string, int64) bool) (PackageTree, error) {
+func (a *Access) PackageMetadataSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile MetadataFilter) (PackageTree, error) {
 	if wantFile == nil {
 		return PackageTree{}, packageFailure("INVALID_ARGUMENT", "Package metadata selection is required")
 	}
 	return a.packageSnapshot(ctx, rootID, relative, options, wantFile)
 }
 
-func (a *Access) packageSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile func(string, int64) bool) (PackageTree, error) {
+func (a *Access) packageSnapshot(ctx context.Context, rootID, relative string, options pluginproto.ImportOptions, wantFile MetadataFilter) (PackageTree, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.PackageSnapshotTimeout(rootID))
 	defer cancel()
 	r, scope, err := a.openPackageResource(ctx, rootID, relative, options)
@@ -89,7 +92,7 @@ func (a *Access) packageSnapshot(ctx context.Context, rootID, relative string, o
 		if pathBytes > MaxPackagePathBytes {
 			return packageFailure("RATE_LIMITED", "Package entry budget exceeded")
 		}
-		if !info.IsDir() && wantFile != nil && !wantFile(local, info.Size()) {
+		if !info.IsDir() && wantFile != nil && !wantFile(local, info.Size(), a.formats.SupportsPackageExtension(local)) {
 			return nil
 		}
 		f, err := r.files.Open(source)
