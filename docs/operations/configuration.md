@@ -31,6 +31,7 @@
 | `discovery.enabled` | 默认为 true，在非回环 HTTPS 监听的支持多播的活动网卡发布 `_musicfs._tcp.local.`。关闭后仍可手工输入地址。 |
 | `discovery.origin` | 可选。指定客户端连接的完整 HTTPS Origin，必须在 `allowedOrigins` 内、端口与监听端口相同，且单个 `origin=…` TXT 字段不超过 255 字节。省略时按 `allowedOrigins` 顺序选第一个满足条件的地址。 |
 | `allowLoopbackHttp` | 默认false；只有IP字面量loopback可显式使用HTTP，远程监听须TLS |
+| `disableCommentPosting` | 默认 `false`。多人共用时可设为 `true`，重启后所有设备仅能查看[歌曲评论](../providers/online.md#歌曲评论)。 |
 | `tlsCert`、`tlsKey` | 同时配置；HTTPS部署还须匹配允许的Origin |
 | `maxSessions` | 并发播放会话上限，默认8，范围1—128 |
 | `maxProcessing` | 默认2，范围1—8 |

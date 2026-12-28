@@ -28,6 +28,7 @@
     "listen": {"type": "string", "minLength": 1, "default": "127.0.0.1:8080"},
     "discovery": {"type": "object", "additionalProperties": false, "properties": {"enabled": {"type": "boolean", "default": true}, "origin": {"type": "string", "format": "uri", "pattern": "^https://", "maxLength": 248}}, "description": "在目标接口发布局域网 DNS-SD 服务。可显式选择 allowedOrigins 中与监听端口一致的 HTTPS Origin。"},
     "allowLoopbackHttp": {"type": "boolean", "default": false},
+    "disableCommentPosting": {"type": "boolean", "default": false, "description": "关闭所有来源的评论发送和回复，保留评论浏览。重启生效。"},
     "allowedOrigins": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
     "dataRoot": {"$ref": "#/$defs/NonemptyPath", "default": "data"},
     "mediaRoot": {"$ref": "#/$defs/NonemptyPath", "description": "省略时使用生效 dataRoot 下的 media；显式路径覆盖此默认值，相对路径以配置文件目录解析。"},

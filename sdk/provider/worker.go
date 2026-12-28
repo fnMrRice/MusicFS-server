@@ -157,6 +157,47 @@ func (w *worker) handle(ctx context.Context, method string, raw json.RawMessage)
 		run = func(ctx context.Context) (any, error) {
 			return client.Search(ctx, online.SearchRequest{Kind: r.Kind, Query: r.Query, Limit: r.Limit, Cursor: r.Cursor})
 		}
+	case "provider.online.trackComments":
+		var r pluginproto.OnlineCommentQuery
+		if err = pluginproto.DecodeOnline(raw, &r); err != nil {
+			return nil, err
+		}
+		scope = r.Context
+		run = func(ctx context.Context) (any, error) {
+			reader, ok := client.(TrackCommentReader)
+			if !ok {
+				return nil, unsupported()
+			}
+			policy := w.plugin.Descriptor.Resources
+			if r.Validate() != nil || online.ReferenceURL(policy.Tracks, r.ExternalID) == "" {
+				return nil, pluginproto.Failure("INVALID_ARGUMENT", "Invalid comment query")
+			}
+			page, err := reader.TrackComments(ctx, r.CommentQuery)
+			if err == nil {
+				err = online.ValidateComments(policy, page, r.CommentQuery)
+			}
+			return page, err
+		}
+	case "provider.online.postTrackComment":
+		var r pluginproto.OnlineCommentPost
+		if err = pluginproto.DecodeOnline(raw, &r); err != nil {
+			return nil, err
+		}
+		scope, required = r.Context, r.Capability()
+		run = func(ctx context.Context) (any, error) {
+			writer, ok := client.(TrackCommentWriter)
+			if !ok {
+				return nil, unsupported()
+			}
+			if r.Validate() != nil || online.ReferenceURL(w.plugin.Descriptor.Resources.Tracks, r.ExternalID) == "" {
+				return nil, pluginproto.Failure("INVALID_ARGUMENT", "Invalid comment submission")
+			}
+			receipt, err := writer.PostTrackComment(ctx, r.CommentPost)
+			if err == nil {
+				err = receipt.Validate()
+			}
+			return receipt, err
+		}
 	case "provider.online.metadata", "provider.online.trackDetails", "provider.online.playlist", "provider.online.resolve":
 		var r pluginproto.OnlineReference
 		if err = pluginproto.DecodeOnline(raw, &r); err != nil {

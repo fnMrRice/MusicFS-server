@@ -37,6 +37,12 @@ func (Unsupported) TrackComposers(context.Context, string) (online.TrackComposer
 func (Unsupported) TrackDetails(context.Context, string) (pluginproto.TrackDetails, error) {
 	return pluginproto.TrackDetails{}, unsupported()
 }
+func (Unsupported) TrackComments(context.Context, online.CommentQuery) (online.CommentPage, error) {
+	return online.CommentPage{}, unsupported()
+}
+func (Unsupported) PostTrackComment(context.Context, online.CommentPost) (online.CommentReceipt, error) {
+	return online.CommentReceipt{}, unsupported()
+}
 func (Unsupported) ObservePlaylist(context.Context, string) (online.PlaylistObservation, error) {
 	return online.PlaylistObservation{}, unsupported()
 }

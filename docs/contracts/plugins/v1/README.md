@@ -32,6 +32,20 @@
 
 可选展示统计为 `{value,unit,localizedUnits}`。`value` 的整数范围为 0–9007199254740991，单位及每项译名限 1–128 个 Unicode 字符，`localizedUnits` 必填且可为空。在线插件通过[账号响应](account.md)提供统计，管理查询使用缓存。宿主根据本地音乐已选择的扫描目录计算数量，初始值为零。Worker 的 `plugin.displayCount` 只接受当前选中根的 `{instanceId,rootIds}`。
 
+## 在线曲目评论
+
+评论按来源实例和平台曲目编号定位。插件独立声明查看、发表和回复能力。每次调用都校验握手实例、用户、任务和超时，结果回显同一 `context`。请求和响应结构见 [online.schema.json](online.schema.json)。
+
+| 能力 | 方法 | 请求与结果 |
+| --- | --- | --- |
+| `comments.list` | `provider.online.trackComments` | `CommentQuery` → `CommentPage` |
+| `comments.post` | `provider.online.postTrackComment` | `CommentPost` 省略 `replyTo` → `CommentReceipt` |
+| `comments.reply` | `provider.online.postTrackComment` | `CommentPost` 携带原评论编号 `replyTo` → `CommentReceipt` |
+
+查看时选择 `hot` 或 `latest`，每页 1—50 条。游标由插件绑定账号、登录代次、曲目、排序与分页大小。末页省略 `nextCursor`。评论及其引用均为纯文本。头像地址可省略，提供时须为符合该插件 `resources.imageHosts` 规则的 HTTPS 地址。
+
+发送正文最多 140 个 Unicode 码点，允许换行。插件须在账号锁内核对 `accountId` 与 `accountRevision` 后发送。仅在平台明确确认后返回回执，允许省略平台未提供的新评论编号。超时或结果不明时禁止自动重发。
+
 ## Local Files 配置与扫描
 
 Manifest 的 `configuration` 为插件提供的导入选项声明；不支持导入配置的音频插件发送null。Local Files 0.3.0声明 `local-import-v7`，字段为 `schemaRevision/importOptionsSchema/importDefaults/unavailableOptions`，标题与说明为纯文本。声明限制32 KiB、8层、每对象32属性；受限Schema支持有界字符串数组，拒绝外部引用/执行扩展。`ImportOptions` 和 `ScanScope` 保留必需 `excludePatterns` 数组，最多32条、每条UTF-8最多256字节；Host与发布范围共用根相对glob语义，见[扫描说明](../../../library/scanning.md)。规则排序绑定PlanDigest，cursor/grant不能在同任务中换规则。

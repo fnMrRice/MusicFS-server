@@ -2,8 +2,7 @@ package driver
 
 import "net/url"
 
-// Avatars are optional display references, never server-side fetch destinations.
-// Ignore unsupported or malformed images without failing account authorization.
+// 账号和评论共用同一组头像主机。仅返回规范化的显示地址，缺图不影响登录或评论读取。
 func (*Client) AvatarURL(raw string) string {
 	if raw == "" || len(raw) > 2048 {
 		return ""

@@ -74,6 +74,7 @@ type MetadataConfig struct {
 }
 
 type Config struct {
+	DisableCommentPosting   bool `yaml:"disableCommentPosting,omitempty" json:"disableCommentPosting,omitempty"`
 	idleDatabaseFiles       []string
 	DisabledResourcePlugins []string             `yaml:"disabledResourcePlugins,omitempty" json:"disabledResourcePlugins,omitempty"`
 	PluginOptions           *PluginOptionFiles   `yaml:"-" json:"-"`

@@ -64,6 +64,25 @@ QQ 音乐和 Apple Music 分别使用 `musicfs.plugin.source.qqmusic.yaml` 和 `
 
 歌单最多10000条，按这次观测的 `position` 保留顺序和重复曲目。`complete=true` 仅说明返回数与本次申报总数相等；`consistency=unversioned` 明确没有远端固定版本。公开推荐和歌单查询不会导入个人曲库、创建媒体资产或据缺失条目删除本地数据；[显式导入和持久同步](../library/remote-playlists.md)使用独立操作。
 
+## 歌曲评论
+
+在 Web、桌面或 Android 播放器中打开「评论」。曲库中同一首歌可关联多个平台版本，切换评论区只会改变查看和发布的目标。只有网易云插件已接入评论。Web 也可以从在线歌曲菜单直接打开该曲目的评论，无需先播放或入库。
+
+发送和回复会使用输入框旁显示的平台账号。所有持有同一 MusicFS 令牌的设备都能使用这个账号。希望把评论区设为只读时，在 Server 主配置顶层加入 `disableCommentPosting: true` 并重启。默认允许已登录账号使用插件支持的发送操作。切换账号或重新登录后，请刷新评论核对身份。遇到网络中断或超时，请先查看最新列表，避免重复发布。
+
+下表的路径均以 `/api/v1` 开头。查看、发表、回复分别对应 `comments.list`、`comments.post`、`comments.reply`，其他插件可按需声明。客户端按评论页的 `canPost`、`canReply` 决定展示哪些操作。
+
+| 请求 | 用法 |
+| --- | --- |
+| GET `/source-tracks/{id}/comment-sources` | 按来源曲目查找已关联且支持评论的版本，优先当前版本。返回实例、平台曲目编号、名称与可用性。没有对应版本时返回空列表。 |
+| GET `/online-instances/{id}/tracks/{externalId}/comments` | `sort=hot` 为热门，`sort=latest` 为最新。默认热门，每页 20 条，`limit` 可取 1 至 50。下一页原样传入 `cursor`。返回作者、正文、发布时间、点赞数、可选原评引用和发布账号。 |
+| POST `/online-instances/{id}/tracks/{externalId}/comments` | 从评论页复制 `account.accountId`、`account.revision` 到 `accountId`、`accountRevision`。正文 `content` 最多 140 个 Unicode 码点。回复时传入原评论的字符串编号 `replyTo`，发新评论时省略。浏览器需通过 Origin 校验。 |
+| GET `/comment-avatars/{key}` | 使用返回的 `avatarUrl` 同源路径。需 MusicFS 登录，客户端不能指定上游地址。 |
+
+网易云读取使用已登录会话。热门按页偏移，最新按上一页末条评论的时间继续。游标绑定平台账号、登录代次、曲目、排序和页大小。评论列表实时变化，翻页时按评论编号去重。提交前服务端与插件都复核当前账号，账号已变化返回 `RESOURCE_CHANGED`。每次用户提交只请求平台一次，平台确认后刷新最新列表。平台审核可能影响展示时间。模拟测试已覆盖完整的本地读写流程，真实账号权限、额外验证与发布可见性待验收。[接口参考](../plugins/provider-api-sources.md#歌曲评论)
+
+评论者和当前账号共用头像缓存。服务器按需通过 HTTP 文件插件读取已登记的 HTTPS 图片，校验主机、格式和尺寸，裁成最长边 96 像素的 PNG。进程内最多保留 768 项，图片缓存 6 小时，失败缓存 30 秒，客户端私有缓存 1 小时。重启或引用失效后可刷新评论页。HTTP 文件插件已关闭或图片不可用时，客户端显示占位头像。
+
 ## 资源与失败边界
 
 当前在线协议修订为 `online-resource-v5`，要求插件明确提供 `resources`，可选 `login`；旧修订 Worker 被拒绝。平台 ID 使用有界的小写标识，外部资源 ID 使用有界、不含路径或 URL 的不透明标识。资料规则把锚定正则捕获与固定 HTTPS 主机模板绑定，Host 核对每条结果的 ID、资料 URL、图像主机、摘要和数量；歌单占位条目只按声明保留，不能成为可播放曲目。JSON Schema 约束通用结构，跨字段与插件规则由 SDK 校验。新增已知协议能力、平台 ID 或 CDN 不需要修改通用校验代码。

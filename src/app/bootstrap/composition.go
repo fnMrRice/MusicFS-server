@@ -32,6 +32,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/playback"
 	"github.com/fnMrRice/MusicFS-server/src/playback/downloadjobs"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/codecsettings"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/commentavatars"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/onlineartwork"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
@@ -231,9 +232,12 @@ func compose(ctx context.Context, c config.Config, log *slog.Logger, instance st
 	handler.RegisterPluginManagement(pluginManager)
 	handler.RegisterOnline(online)
 	onlineArt := onlineartwork.New(lib, online, content, nil)
+	avatars := commentavatars.NewWithTransport(transport)
 	if !c.ResourcePluginEnabled("musicfs.resource.http") {
 		onlineArt.DisableRemoteFiles()
+		avatars.DisableRemoteFiles()
 	}
+	handler.RegisterTrackComments(online, store, avatars)
 	handler.RegisterOnlineArtwork(onlineArt)
 	handler.RegisterPlaylistTrackSources(online, store)
 	handler.RegisterRecommendations(recommendations)

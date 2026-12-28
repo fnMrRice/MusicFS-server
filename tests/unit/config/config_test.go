@@ -67,6 +67,21 @@ func parse(t *testing.T, raw string) (*config.Document, error) {
 	return config.ParseDocument(testkit.DeploymentFixture(t, []byte(raw), path), path, map[string]string{"ACCESS_TOKEN": "test-credential-at-least-24-characters"})
 }
 
+func TestCommentPostingPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		extra    string
+		disabled bool
+	}{{"", false}, {"disableCommentPosting: true\n", true}} {
+		doc, err := parse(t, minimalYAML+tc.extra)
+		if err != nil || doc.Config.DisableCommentPosting != tc.disabled {
+			t.Fatalf("Unexpected comment policy for %q: %v", tc.extra, err)
+		}
+	}
+	if _, err := parse(t, minimalYAML+"disableCommentPosting: 'true'\n"); err == nil {
+		t.Fatal("Accepted non-boolean comment policy")
+	}
+}
+
 func TestConfigPrecedencePathsRevisionAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "配置.yml")

@@ -80,6 +80,10 @@ for name,prefix in [('docs/contracts/plugins/v1/online.schema.json',''),('docs/c
             value['properties']['accountId']['description']='账号要求取决于实例认证声明；匿名来源使用空值，账号来源由宿主核对当前账号。'
         if key in ['Descriptor','OnlineDescriptor','OnlineInstance']:
             value.pop('allOf',None)
+            # 描述符同时列出启用和未启用的能力，容量与枚举同步。
+            capability = parsed['$defs'].get(prefix+'Capability')
+            if capability and 'capabilities' in value['properties']:
+                value['properties']['capabilities']['maxItems']=len(capability['properties']['name']['enum'])
             value['properties']['resources']={'$ref':'#/$defs/'+prefix+'ResourcePolicy'}
             value['properties']['login']={'$ref':'#/$defs/'+prefix+'LoginDescriptor'}
             if 'resources' not in value['required']: value['required'].append('resources')

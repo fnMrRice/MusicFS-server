@@ -158,6 +158,7 @@ func validateDocumentShape(root *yaml.Node) error {
 	}, "pluginId", "instances")
 	shape := mappingShape(map[string]fieldShape{
 		"disabledResourcePlugins": sequenceShape(stringShape),
+		"disableCommentPosting":   boolShape,
 		"resourceLocations": sequenceShape(mappingShape(map[string]fieldShape{
 			"id": stringShape, "protocol": stringShape, "root": stringShape, "host": stringShape,
 			"port": intShape, "username": stringShape, "passwordEnv": stringShape, "domain": stringShape,

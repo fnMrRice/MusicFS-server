@@ -71,6 +71,10 @@ func (f *OnlineTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if len(f.Args) == 1 && f.Args[0] == "catalog-match" {
 			body = catalogMatchSongs(r.URL.Query().Get("c"))
 		}
+	case "/api/v2/resource/comments":
+		body = `{"code":200,"data":{"totalCount":1,"hasMore":false,"comments":[{"commentId":99,"content":"Test","time":1735000000000,"user":{"nickname":"First","avatarUrl":"http://p1.music.126.net/a.png"}}]}}`
+	case "/api/resource/comments/add", "/api/resource/comments/reply":
+		body = `{"code":200,"comment":{"commentId":100,"threadId":"R_SO_4_42"}}`
 	case "/api/song/enhance/player/url/v1":
 		body = `{"code":200,"data":[{"id":42,"code":200,"type":"mp3","level":"exhigh","size":128,"url":"https://m8.music.126.net/fixture.mp3"}]}`
 	case "/api/personalized/playlist":

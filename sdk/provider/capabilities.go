@@ -6,6 +6,8 @@ func methodCapability(method string) string {
 		return "metadata.track"
 	case "provider.online.trackDetails":
 		return "track.details"
+	case "provider.online.trackComments":
+		return "comments.list"
 	case "provider.online.playlist":
 		return "playlist.observe"
 	case "provider.online.resolve", "provider.online.audioDescribe", "provider.online.audioOpen", "provider.online.audioRead", "provider.online.audioClose":

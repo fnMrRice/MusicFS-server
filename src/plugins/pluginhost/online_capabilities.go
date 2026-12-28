@@ -26,6 +26,14 @@ func (w *OnlineWorker) requireOnlineCapability(method string, request any) error
 		capability = "metadata.track"
 	case "provider.online.trackDetails":
 		capability = "track.details"
+	case "provider.online.trackComments":
+		capability = "comments.list"
+	case "provider.online.postTrackComment":
+		r, ok := request.(pluginproto.OnlineCommentPost)
+		if !ok {
+			return domain.Fail("INVALID_ARGUMENT", "Invalid comment submission")
+		}
+		capability = r.Capability()
 	case "provider.online.playlist":
 		capability = "playlist.observe"
 	case "provider.online.resolve", "provider.online.audioDescribe", "provider.online.audioOpen", "provider.online.audioRead", "provider.online.audioClose":

@@ -41,16 +41,17 @@ type Instance struct {
 }
 
 type Service struct {
-	playlistAccountReady func(context.Context, Runtime, string)
-	playlistLogins       map[string][2]string
-	audioAccounts        map[string]chan struct{}
-	playlistCache        *dailyPlaylistCache
-	playlistOrigins      PlaylistOriginReader
-	audioLibrary         *library.Service
-	mu                   sync.RWMutex
-	runtimes             []Runtime
-	slots                chan struct{}
-	accountSlots         chan struct{}
+	disableCommentPosting bool
+	playlistAccountReady  func(context.Context, Runtime, string)
+	playlistLogins        map[string][2]string
+	audioAccounts         map[string]chan struct{}
+	playlistCache         *dailyPlaylistCache
+	playlistOrigins       PlaylistOriginReader
+	audioLibrary          *library.Service
+	mu                    sync.RWMutex
+	runtimes              []Runtime
+	slots                 chan struct{}
+	accountSlots          chan struct{}
 }
 
 func New(runtimes []Runtime, options ...func(*Service)) (*Service, error) {

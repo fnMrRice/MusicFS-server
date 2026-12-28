@@ -46,6 +46,16 @@ type PlaylistComposerReader interface {
 	PlaylistTrackComposers(context.Context, online.PlaylistTrackAddition) (online.TrackComposerCredits, error)
 }
 
+// TrackCommentReader 由声明 comments.list 的在线曲目来源实现。
+type TrackCommentReader interface {
+	TrackComments(context.Context, online.CommentQuery) (online.CommentPage, error)
+}
+
+// TrackCommentWriter 的发表和回复能力分别声明，插件应在账号锁内复核账号和登录代次。
+type TrackCommentWriter interface {
+	PostTrackComment(context.Context, online.CommentPost) (online.CommentReceipt, error)
+}
+
 // Plugin supplies the independently released implementation and declarations.
 type Plugin struct {
 	Descriptor pluginproto.OnlineDescriptor

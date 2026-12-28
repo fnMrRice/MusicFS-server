@@ -27,3 +27,11 @@
 | Bilibili | 匿名调用视频详情、公开收藏夹、音频区歌单及播放信息等网页端点，按需读取可用音轨 | [MusicFS 的端点与实测范围](../providers/bilibili.md) · [yt-dlp 的 Bilibili 提取器](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/bilibili.py)（社区实现参考） |
 
 网页端点可能随平台改版而变化。各插件的查询条件与可用范围见[在线刮削](../metadata/online-scrapers.md)和[在线来源](../providers/online.md)。
+
+## 歌曲评论
+
+网易云插件沿用现有 Go 账号会话，未引入外部 API 服务。原参考项目 api-enhanced 已归档。以下实现用于核对请求字段，不能作为真实账号的验收记录。
+
+- [go-musicfox 的评论分页](https://github.com/go-musicfox/netease-music/blob/3c9aa3f4522233c18b00151010d4ebc3768d7183/service/comment_new_service.go)与 [MFC-Creations 的分页实现](https://github.com/MFC-Creations/NeteaseCloudMusicApi/blob/9140952dd469dbd3a8d1979fc3ea03bb3582eb9c/module/comment_new.js)均区分热门偏移量和最新时间游标。
+- [MFC-Creations 的发送和回复](https://github.com/MFC-Creations/NeteaseCloudMusicApi/blob/9140952dd469dbd3a8d1979fc3ea03bb3582eb9c/module/comment.js)与[原参考版本](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/blob/2db6684453297ee86dec0492842f2320b08182d9/module/comment.js)使用相同的写入路径。MusicFS 按该路径提交，若平台要求额外验证则返回失败。
+- [Music163Api-Go](https://github.com/XiaoMengXinX/Music163Api-Go/blob/43010055dd1ac3b62e52b4ee92a827ba04ba9cd7/api/Comment.go)也提供 EAPI 评论接口，写入路径带有不同的版本号。为避免重复发评，MusicFS 不自动切换路径重试。

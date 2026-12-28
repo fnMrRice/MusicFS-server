@@ -75,6 +75,26 @@ func (c *Client) TrackDetails(ctx context.Context, id string) (pluginproto.Track
 		return c.driver.TrackDetails(ctx, id)
 	})
 }
+func (c *Client) TrackComments(ctx context.Context, query online.CommentQuery) (online.CommentPage, error) {
+	return authorized(ctx, c, func(ctx context.Context) (online.CommentPage, error) {
+		if err := query.Validate(); err != nil {
+			return online.CommentPage{}, err
+		}
+		return c.driver.TrackComments(ctx, query)
+	})
+}
+func (c *Client) PostTrackComment(ctx context.Context, post online.CommentPost) (online.CommentReceipt, error) {
+	return authorized(ctx, c, func(ctx context.Context) (online.CommentReceipt, error) {
+		if err := post.Validate(); err != nil {
+			return online.CommentReceipt{}, err
+		}
+		// 发送人以界面展示时的账号和登录代次为准，持锁核对后再提交。
+		if post.AccountID != c.account.secret.AccountID || post.AccountRevision != c.account.view.Revision {
+			return online.CommentReceipt{}, domain.Fail("RESOURCE_CHANGED", "Platform account changed before posting")
+		}
+		return c.driver.PostTrackComment(ctx, post)
+	})
+}
 func (c *Client) MetadataBatch(ctx context.Context, ids []string) (TrackBatch, error) {
 	return authorized(ctx, c, func(ctx context.Context) (TrackBatch, error) { return c.driver.MetadataBatch(ctx, ids) })
 }

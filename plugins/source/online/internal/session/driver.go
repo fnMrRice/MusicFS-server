@@ -42,6 +42,8 @@ type Driver interface {
 	Metadata(context.Context, string) (online.Track, error)
 	TrackComposers(context.Context, string) (online.TrackComposerCredits, error)
 	TrackDetails(context.Context, string) (pluginproto.TrackDetails, error)
+	TrackComments(context.Context, online.CommentQuery) (online.CommentPage, error)
+	PostTrackComment(context.Context, online.CommentPost) (online.CommentReceipt, error)
 	ObservePlaylist(context.Context, string) (online.PlaylistObservation, error)
 	Album(context.Context, string) (online.Album, error)
 	Artist(context.Context, string) (online.Artist, error)
