@@ -17,6 +17,11 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
+const (
+	prepareCue = "audio.cue.prepare"
+	startCue   = "audio.cue.start"
+)
+
 type audioWorker struct {
 	mu                sync.Mutex
 	ready             bool
@@ -69,7 +74,8 @@ func (w *audioWorker) handle(ctx context.Context, method string, raw json.RawMes
 	if method == "audio.decode" || method == "audio.transcode" {
 		return w.codec(ctx, method[len("audio."):], raw)
 	}
-	if method != "audio.prepare" && method != "audio.start" {
+	cueMethod := method == prepareCue || method == startCue
+	if !cueMethod && method != "audio.prepare" && method != "audio.start" {
 		return nil, pluginproto.Failure("UNSUPPORTED", "unknown audio method")
 	}
 	var r StartRequest
@@ -80,7 +86,7 @@ func (w *audioWorker) handle(ctx context.Context, method string, raw json.RawMes
 		return nil, err
 	}
 	profile, supported := ProfileByID(r.Plan.Profile)
-	if !supported || r.Plan.PositionMs < 0 || r.Plan.PositionMs > 24*60*60*1000 || r.Plan.TaskID != taskID || r.Plan.AssetID == "" {
+	if !supported || cueMethod != (r.Plan.Cue != nil) || !validPlaybackPosition(r.Plan) || r.Plan.TaskID != taskID || r.Plan.AssetID == "" {
 		return nil, fmt.Errorf("UNSUPPORTED: invalid audio plan")
 	}
 	decodeOutput, err := DecodeOutput(r.Plan.DecodeOutput)
@@ -101,7 +107,7 @@ func (w *audioWorker) handle(ctx context.Context, method string, raw json.RawMes
 			return nil, err
 		}
 	}
-	if method == "audio.prepare" {
+	if method == "audio.prepare" || method == prepareCue {
 		format, err := audio.FormatForLayout(profile.Layout)
 		if err != nil {
 			return nil, err

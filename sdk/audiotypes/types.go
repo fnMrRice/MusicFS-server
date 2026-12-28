@@ -1,6 +1,8 @@
 // Package audiotypes 定义音频插件与宿主共享的数据契约。
 package audiotypes
 
+import "github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
+
 type Profile struct {
 	ID         string `json:"id"`
 	MIME       string `json:"mime"`
@@ -14,12 +16,14 @@ type Profile struct {
 }
 
 type Plan struct {
-	TaskID       string  `json:"taskId"`
-	AssetID      string  `json:"assetId"`
-	Profile      string  `json:"profile"`
-	GainDB       float64 `json:"gainDB"`
-	PositionMs   int64   `json:"positionMs"`
-	DecodeOutput string  `json:"decodeOutput,omitempty"`
+	TaskID  string  `json:"taskId"`
+	AssetID string  `json:"assetId"`
+	Profile string  `json:"profile"`
+	GainDB  float64 `json:"gainDB"`
+	// PositionMs 相对当前曲目起点。指定 Cue 时，从分段起点计算。
+	PositionMs   int64             `json:"positionMs"`
+	Cue          *cuesheet.Segment `json:"cue,omitempty"`
+	DecodeOutput string            `json:"decodeOutput,omitempty"`
 }
 
 type Metadata struct {

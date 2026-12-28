@@ -148,6 +148,10 @@ func (p *Processor) Process(ctx context.Context, plan Plan, input io.ReadSeeker,
 	if profileErr != nil || profile.ID != plan.Profile {
 		return fmt.Errorf("UNSUPPORTED: audio plan differs from configured output")
 	}
+	plan.Cue = plan.Cue.Clone()
+	if !validPlaybackPosition(plan) {
+		return fmt.Errorf("UNSUPPORTED: invalid audio plan")
+	}
 	if err := p.SupportsDecodeOutput(plan.DecodeOutput); err != nil {
 		return err
 	}
@@ -169,11 +173,20 @@ func (p *Processor) Process(ctx context.Context, plan Plan, input io.ReadSeeker,
 	}
 	return p.run(ctx, plan.TaskID, readerAt, size, output, func(peer *pluginproto.Peer, inputURL, outputURL string) error {
 		request := StartRequest{Plan: plan, FFmpegPath: p.config.FFmpegPath, FFmpegSHA256: p.Capabilities.FFmpegSHA256, InputURL: inputURL, OutputURL: outputURL, DSPChain: p.config.DSPChain, DSPPlugins: p.config.DSPPlugins, BufferFrames: p.config.BufferFrames, DisableEffects: p.config.DisableEffects, DisableChannelMix: p.config.DisableChannelMix}
-		if err := peer.Call(ctx, "audio.prepare", request, nil); err != nil {
-			return err
-		}
-		return peer.Call(ctx, "audio.start", request, nil)
+		return request.execute(ctx, peer)
 	})
+}
+
+func (r StartRequest) execute(ctx context.Context, peer *pluginproto.Peer) error {
+	// 旧版工作进程会忽略未知的计划字段，分段播放必须使用独立方法。
+	prepare, start := "audio.prepare", "audio.start"
+	if r.Plan.Cue != nil {
+		prepare, start = prepareCue, startCue
+	}
+	if err := peer.Call(ctx, prepare, r, nil); err != nil {
+		return err
+	}
+	return peer.Call(ctx, start, r, nil)
 }
 
 func (p *Processor) run(ctx context.Context, taskID string, readerAt io.ReaderAt, size int64, output io.Writer, operation func(*pluginproto.Peer, string, string) error) (runErr error) {

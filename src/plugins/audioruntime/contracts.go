@@ -21,6 +21,7 @@ type Decoder interface {
 type Capabilities struct {
 	Version, DecoderSHA256 string
 	Normalization          bool
+	Cue                    bool
 	Profiles               []audiotypes.Profile
 }
 

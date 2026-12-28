@@ -39,7 +39,11 @@ func (p *Processor) RuntimeCapabilities() audioruntime.Capabilities {
 	if p == nil {
 		return audioruntime.Capabilities{}
 	}
-	return audioruntime.Capabilities{Version: p.Capabilities.Version, DecoderSHA256: p.Capabilities.FFmpegSHA256, Normalization: p.Capabilities.Normalization, Profiles: append([]Profile(nil), p.Capabilities.Profiles...)}
+	return audioruntime.Capabilities{
+		Version: p.Capabilities.Version, DecoderSHA256: p.Capabilities.FFmpegSHA256,
+		Normalization: p.Capabilities.Normalization, Cue: true,
+		Profiles: append([]Profile(nil), p.Capabilities.Profiles...),
+	}
 }
 func (p *Processor) LookupProfile(id string) (Profile, bool) { return ProfileByID(id) }
 func (p *Processor) SelectSourceBitrate(value int64) (audioruntime.Processor, error) {

@@ -53,7 +53,7 @@ func Pipeline(ctx context.Context, r StartRequest, output io.Writer) (pipelineEr
 		return err
 	}
 	profile, supported := ProfileByID(r.Plan.Profile)
-	if !supported || r.Plan.PositionMs < 0 || r.Plan.PositionMs > 24*60*60*1000 {
+	if !supported || !validPlaybackPosition(r.Plan) {
 		return fmt.Errorf("UNSUPPORTED: invalid audio plan")
 	}
 	decodeOutput, err := DecodeOutput(r.Plan.DecodeOutput)
@@ -82,19 +82,13 @@ func Pipeline(ctx context.Context, r StartRequest, output io.Writer) (pipelineEr
 	requestCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	targetFrame := r.Plan.PositionMs * int64(format.SampleRate) / 1000
-	window := pcmWindow{DiscardFrames: targetFrame}
 	guessChannels := "0"
 	if r.DisableChannelMix {
 		// 普通 PCM WAV 不带掩码，单/双声道按格式约定识别；不猜测多声道位置。
 		guessChannels = "2"
 	}
-	decodeArgs := []string{"-hide_banner", "-nostdin", "-v", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", inputFormats, "-guess_layout_max", guessChannels, "-i", r.InputURL}
-	if node.Stateless() {
-		decodeArgs = append(decodeArgs, "-ss", strconv.FormatFloat(float64(r.Plan.PositionMs)/1000, 'f', 3, 64))
-		window = pcmWindow{StartFrame: targetFrame}
-	}
-	// 有状态链从曲首重建历史；仅在 DSP 处理之后丢弃目标位置之前的帧。
+	decodeArgs := []string{"-hide_banner", "-nostdin", "-v", "error", "-protocol_whitelist", "http,tcp", "-format_whitelist", inputFormats, "-guess_layout_max", guessChannels}
+	decodeArgs, window := decoderInput(decodeArgs, r, node.Stateless(), int64(format.SampleRate))
 	// WAV 扩展头携带原声道掩码，避免先下混后再上混丢失声道内容。
 	decodeArgs = append(decodeArgs, "-map", "0:a:0", "-vn", "-ar", "48000")
 	if r.DisableChannelMix {
