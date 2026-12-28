@@ -12,6 +12,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/logging"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
 var managedLoggingLease sync.Mutex
@@ -49,9 +50,11 @@ func startLogging(c config.Config, output io.Writer) (*logging.Manager, func(), 
 		return nil, nil, err
 	}
 	ids := []string{
-		"musicfs.plugin.source.localfiles", "musicfs.plugin.source.netease", "musicfs.plugin.source.qqmusic", "musicfs.plugin.source.applemusic", "musicfs.plugin.source.bilibili",
-		"musicfs.plugin.decoder.ffmpeg", "musicfs.plugin.decoder.ncm", "musicfs.scraper.local", "musicfs.plugin.storage.sqlite",
+		"musicfs.plugin.storage.sqlite",
 		"musicfs.plugin.analysis.chromaprint", "musicfs.plugin.tags.flac", "musicfs.plugin.matching.standard", "musicfs.plugin.transform.thumbnail",
+	}
+	for _, entry := range pluginconfig.DefaultInstances() {
+		ids = append(ids, entry.PluginID)
 	}
 	for _, p := range c.Plugins {
 		ids = append(ids, p.PluginID)

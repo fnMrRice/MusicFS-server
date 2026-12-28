@@ -52,7 +52,7 @@ var registerGraph = sync.OnceValue(func() error {
 		}
 	}
 	identity := &pluginproto.PluginIdentity{ID: artifactReader, Name: "Graph module", LocalizedNames: map[string]string{}, Desc: "Externally installed test provider.", Execution: "sandbox", Types: []string{"music-source"}, IdentityOptions: pluginproto.IdentityOptions{Permission: pluginproto.PermissionDeclaration{Provides: []pluginproto.PermissionNode{{Name: "samples"}}}}}
-	return pluginconfig.Register(pluginconfig.Declaration{ID: artifactReader, Role: "provider", SourceType: pluginproto.SourceLocal, Execution: "sandbox", Directories: true, Configuration: pluginconfig.LocalFiles, Version: "1.0.0", Identity: identity})
+	return pluginconfig.Register(pluginconfig.Declaration{ID: artifactReader, Role: "provider", SourceType: pluginproto.SourceLocal, Execution: "sandbox", Directories: pluginconfig.InstanceDirectories, Configuration: pluginconfig.LocalFiles, Version: "1.0.0", Identity: identity})
 })
 
 func TestPermissionCascadeSavesOneRevisionAndWaitsForRestart(t *testing.T) {

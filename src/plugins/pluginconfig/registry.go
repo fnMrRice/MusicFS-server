@@ -3,30 +3,67 @@ package pluginconfig
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 )
 
 // Declaration 由可信装配代码注册；Worker 的自述不能自行扩大宿主权限。
 type Declaration struct {
 	// 编译时装配声明可执行的制品类型。非沙箱运行还须部署者单独批准。
-	Execution                                          string
-	ExternalNative                                     bool
-	ID, Role, SourceType, Platform, Version            string
-	SupportsMultipleInstances                          bool
-	Directories, AudioTools, AudioProcessing, Settings bool
-	Identity                                           *pluginproto.PluginIdentity
-	Configuration                                      func() *pluginproto.Configuration
+	Execution                               string
+	ExternalNative                          bool
+	ID, Role, SourceType, Platform, Version string
+	SupportsMultipleInstances               bool
+	Directories                             DirectoryPolicy
+	AudioTools, AudioProcessing, Settings   bool
+	DefaultInstance                         string
+	EnsureInstance                          bool
+	BundledWasmSHA256                       func() string
+	Identity                                *pluginproto.PluginIdentity
+	Configuration                           func() *pluginproto.Configuration
 }
 
 var registered = struct {
 	sync.RWMutex
-	items map[string]Declaration
+	items    map[string]Declaration
+	defaults []InstanceDefault
 }{items: map[string]Declaration{}}
 
+// InstanceDefault 按可信注册顺序发现默认实例。Ensure 仅补齐缺失项，保留显式启停状态。
+type InstanceDefault struct {
+	PluginID, Name string
+	Ensure         bool
+}
+
+func DefaultInstances() []InstanceDefault {
+	registered.RLock()
+	defer registered.RUnlock()
+	return slices.Clone(registered.defaults)
+}
+
 func Register(d Declaration) error {
-	if (d.Execution != "sandbox" && d.Execution != "native") || d.ExternalNative && d.Execution != "native" || d.Execution == "sandbox" && !d.Directories || d.ExternalNative && !d.Directories && d.Platform == "" {
+	switch d.Directories {
+	case NoDirectories, InstanceDirectories, ReaderDirectories, ReadOnlyLocalDirectories:
+	default:
+		return fmt.Errorf("invalid directory policy")
+	}
+	if (d.EnsureInstance || d.DefaultInstance != "") && !instanceid.Valid(instanceid.Canonical(d.DefaultInstance)) {
+		return fmt.Errorf("invalid plugin default instance")
+	}
+	directories := d.Directories != NoDirectories
+	switch d.Execution {
+	case "sandbox":
+		if d.ExternalNative || !directories {
+			return fmt.Errorf("invalid sandbox execution declaration")
+		}
+	case "native":
+		if d.BundledWasmSHA256 != nil || d.ExternalNative && !directories && d.Platform == "" {
+			return fmt.Errorf("invalid native execution declaration")
+		}
+	default:
 		return fmt.Errorf("invalid plugin execution declaration")
 	}
 	if d.Identity == nil || d.Identity.Validate(d.ID) != nil || !pluginproto.ValidPluginVersion(d.Version) || (d.Role != "provider" && d.Role != "audio" && d.Role != "scraper") {
@@ -35,7 +72,9 @@ func Register(d Declaration) error {
 	if d.Role == "provider" && d.SourceType != pluginproto.SourceLocal && d.SourceType != pluginproto.SourceNetwork || d.Role != "provider" && d.SourceType != "" {
 		return fmt.Errorf("invalid registered source type")
 	}
-	if d.Directories && (d.Role != "provider" || d.SourceType != pluginproto.SourceLocal || d.Configuration == nil) || d.Platform != "" && (d.Role != "provider" || d.SourceType != pluginproto.SourceNetwork) || (d.AudioTools || d.AudioProcessing) && d.Role != "audio" {
+	if directories && (d.Role != "provider" || d.SourceType != pluginproto.SourceLocal || d.Configuration == nil) ||
+		d.Platform != "" && (d.Role != "provider" || d.SourceType != pluginproto.SourceNetwork) ||
+		(d.AudioTools || d.AudioProcessing) && d.Role != "audio" {
 		return fmt.Errorf("invalid registered plugin capabilities")
 	}
 	if d.Configuration != nil {
@@ -63,6 +102,9 @@ func Register(d Declaration) error {
 		return fmt.Errorf("plugin is already registered")
 	}
 	registered.items[d.ID] = d
+	if d.DefaultInstance != "" {
+		registered.defaults = append(registered.defaults, InstanceDefault{PluginID: d.ID, Name: d.DefaultInstance, Ensure: d.EnsureInstance})
+	}
 	return nil
 }
 

@@ -18,7 +18,7 @@ func TestDirectoryProviderWithoutRebindCapabilityKeepsPrivateState(t *testing.T)
 	const id = "test.source.private-state"
 	types := []string{"music-source"}
 	identity := &pluginproto.PluginIdentity{IdentityOptions: pluginproto.DirectorySourceIdentityOptions(), ID: id, Desc: "Test directory provider.", Types: types, Execution: "native", Name: "Private state provider", LocalizedNames: map[string]string{}, Features: []string{"directory-source"}}
-	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
+	if err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: pluginconfig.InstanceDirectories, Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
 		t.Fatal(err)
 	}
 	if err := pluginhost.RegisterBuiltin(id, func(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {

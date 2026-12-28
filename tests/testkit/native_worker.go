@@ -18,7 +18,7 @@ func NativeFixtureIdentity() *pluginproto.PluginIdentity {
 }
 
 var registerFixture = sync.OnceValue(func() error {
-	return pluginconfig.Register(pluginconfig.Declaration{ID: NativeFixtureID, Execution: "native", ExternalNative: true, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Configuration: pluginconfig.LocalFiles, Identity: NativeFixtureIdentity()})
+	return pluginconfig.Register(pluginconfig.Declaration{ID: NativeFixtureID, Execution: "native", ExternalNative: true, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: pluginconfig.InstanceDirectories, Configuration: pluginconfig.LocalFiles, Identity: NativeFixtureIdentity()})
 })
 
 // NativeFixtureApproval 将故障注入进程限制到测试专用的身份和摘要。

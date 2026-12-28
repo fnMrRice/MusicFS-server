@@ -17,7 +17,7 @@ func SupportsMultipleInstances(pluginID string) bool {
 	return d.SupportsMultipleInstances
 }
 
-func SupportsDirectories(id string) bool { d, _ := Lookup(id); return d.Directories }
+func SupportsDirectories(id string) bool { return Directories(id) != NoDirectories }
 func NeedsAudioTools(id string) bool     { d, _ := Lookup(id); return d.AudioTools }
 func ProcessesAudio(id string) bool      { d, _ := Lookup(id); return d.AudioProcessing }
 func Version(id string) string           { d, _ := Lookup(id); return d.Version }

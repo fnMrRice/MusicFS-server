@@ -54,7 +54,7 @@ func (c Config) snapshotTimeouts() (time.Duration, time.Duration) {
 
 func (c Config) Validate() error {
 	d, known := pluginconfig.Lookup(c.PluginID)
-	if !known || !d.Directories {
+	if !known || d.Directories == pluginconfig.NoDirectories {
 		return fmt.Errorf("UNSUPPORTED: plugin has no registered directory capability")
 	}
 	idle, lifetime := c.snapshotTimeouts()

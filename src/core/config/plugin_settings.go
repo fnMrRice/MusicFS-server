@@ -22,7 +22,7 @@ func PluginDatabasePath(c Config) string {
 // AllowedDirectories 返回来源可浏览的逻辑根，本机目录的标识由本地读取器提供。
 func AllowedDirectories(i Instance) []string {
 	if i.Permissions != nil {
-		if i.localReader != nil {
+		if i.localReader != nil || i.resourceLocations != nil && len(i.resourceLocations) == 0 {
 			return []string{}
 		}
 		return append([]string{}, i.Permissions.ReadDirectories...)

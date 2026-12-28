@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
@@ -213,9 +212,24 @@ func validConfigID(id string) bool {
 	return true
 }
 
+// YAML 和直接构造的配置必须遵循相同的目录命名空间，具体授权由绑定时的读取器核对。
+func validateMusicRootPath(policy pluginconfig.DirectoryPolicy, path string) error {
+	if !IsResourcePath(path) {
+		if policy != pluginconfig.InstanceDirectories {
+			return errors.New("expected a reader root or one of its subdirectories")
+		}
+		return nil
+	}
+	if IsLocalReaderPath(path) && policy != pluginconfig.ReaderDirectories {
+		return errors.New("local:// roots require a source with local and remote reader access")
+	}
+	return ValidateDirectoryPath(path)
+}
+
 func validateSettings(plugin string, settings InstanceConfig, enabled bool, writable []string) error {
+	policy := pluginconfig.Directories(plugin)
 	if settings.Watch != nil {
-		if !pluginconfig.SupportsDirectories(plugin) {
+		if policy == pluginconfig.NoDirectories {
 			return errors.New("watch is available only for local files")
 		}
 		if err := settings.Watch.Validate(); err != nil {
@@ -228,13 +242,13 @@ func validateSettings(plugin string, settings InstanceConfig, enabled bool, writ
 	if strings.ContainsRune(settings.FFmpegPath, 0) || strings.ContainsRune(settings.FFprobePath, 0) {
 		return errors.New("invalid audio tool path")
 	}
-	if !pluginconfig.SupportsDirectories(plugin) && len(settings.MusicRoots) != 0 || !pluginconfig.NeedsAudioTools(plugin) && (settings.FFmpegPath != "" || settings.FFprobePath != "") {
+	if policy == pluginconfig.NoDirectories && len(settings.MusicRoots) != 0 || !pluginconfig.NeedsAudioTools(plugin) && (settings.FFmpegPath != "" || settings.FFprobePath != "") {
 		return errors.New("instance config does not match pluginId")
 	}
 	if enabled && pluginconfig.NeedsAudioTools(plugin) && (settings.FFmpegPath == "" || settings.FFprobePath == "") {
 		return errors.New("enabled audio instance requires ffmpegPath and ffprobePath")
 	}
-	if enabled && pluginconfig.SupportsDirectories(plugin) && len(settings.MusicRoots) == 0 {
+	if enabled && policy != pluginconfig.NoDirectories && len(settings.MusicRoots) == 0 {
 		return errors.New("enabled local files instance requires musicRoots")
 	}
 	ids := map[string]bool{}
@@ -243,17 +257,11 @@ func validateSettings(plugin string, settings InstanceConfig, enabled bool, writ
 			return errors.New("musicRoots requires valid unique IDs and nonempty names and paths")
 		}
 		ids[root.ID] = true
-		if IsResourcePath(root.Path) {
-			if IsLocalReaderPath(root.Path) && plugin != localFilesPluginID {
-				return errors.New("local:// roots belong to the local music source")
-			}
-			if err := ValidateDirectoryPath(root.Path); err != nil {
-				return err
-			}
-			continue
+		if err := validateMusicRootPath(policy, root.Path); err != nil {
+			return err
 		}
-		if plugin == cdalbum.PluginID {
-			return errors.New("CD rip directories must reference a local file reader root")
+		if IsResourcePath(root.Path) {
+			continue
 		}
 		for _, path := range writable {
 			if overlaps(path, root.Path) {

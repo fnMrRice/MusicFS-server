@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"go.yaml.in/yaml/v3"
 )
@@ -49,11 +48,12 @@ func validateNodes(node *yaml.Node, depth int) error {
 }
 
 type fieldShape struct {
-	tag      string
-	fields   map[string]fieldShape
-	items    *fieldShape
-	values   *fieldShape
-	required []string
+	tag         string
+	directories pluginconfig.DirectoryPolicy
+	fields      map[string]fieldShape
+	items       *fieldShape
+	values      *fieldShape
+	required    []string
 }
 
 var stringShape = fieldShape{tag: "!!str"}
@@ -66,15 +66,6 @@ func mappingShape(fields map[string]fieldShape, required ...string) fieldShape {
 }
 
 func validateShape(node *yaml.Node, shape fieldShape, path string) error {
-	if shape.tag == "resourcePath" || shape.tag == "cdResourcePath" {
-		if _, _, err := splitResourcePath(node.Value); node.Tag != "!!str" || err != nil {
-			return nodeError(node, path, "expected a reader root or one of its subdirectories")
-		}
-		if shape.tag == "cdResourcePath" && IsLocalReaderPath(node.Value) {
-			return nodeError(node, path, "CD directories require resource:// followed by a local reader root ID")
-		}
-		return nil
-	}
 	if shape.tag == "number" {
 		if node.Tag != "!!int" && node.Tag != "!!float" {
 			return nodeError(node, path, "expected a finite number")
@@ -87,6 +78,11 @@ func validateShape(node *yaml.Node, shape fieldShape, path string) error {
 	}
 	if node.Tag != shape.tag {
 		return nodeError(node, path, "invalid field type")
+	}
+	if shape.directories != pluginconfig.NoDirectories {
+		if err := validateMusicRootPath(shape.directories, node.Value); err != nil {
+			return nodeError(node, path, err.Error())
+		}
 	}
 	if shape.tag == "!!bool" && node.Value != "true" && node.Value != "false" {
 		return nodeError(node, path, "boolean must be true or false")
@@ -213,12 +209,7 @@ func validateDocumentShape(root *yaml.Node) error {
 		}
 		switch {
 		case pluginconfig.SupportsDirectories(id.Value):
-			pathShape := stringShape
-			if id.Value == localFilesPluginID {
-				pathShape = fieldShape{tag: "resourcePath"}
-			} else if id.Value == cdalbum.PluginID {
-				pathShape = fieldShape{tag: "cdResourcePath"}
-			}
+			pathShape := fieldShape{tag: "!!str", directories: pluginconfig.Directories(id.Value)}
 			musicRoot := mappingShape(map[string]fieldShape{"id": stringShape, "name": stringShape, "path": pathShape, "importDefaults": importDefaultsShape()}, "id", "name", "path")
 			settings = mappingShape(map[string]fieldShape{"musicRoots": sequenceShape(musicRoot), "watch": watchShape()})
 		case pluginconfig.NeedsAudioTools(id.Value):

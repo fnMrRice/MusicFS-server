@@ -26,7 +26,7 @@ var registerDirectoryFixture = sync.OnceValue(func() error {
 	identity.ID = fixtureDirectorySource
 	return pluginconfig.Register(pluginconfig.Declaration{
 		ID: identity.ID, Identity: identity, Role: "provider", Version: "1.0.0", Execution: "native",
-		SourceType: pluginproto.SourceLocal, Directories: true, Configuration: pluginconfig.LocalFiles,
+		SourceType: pluginproto.SourceLocal, Directories: pluginconfig.InstanceDirectories, Configuration: pluginconfig.LocalFiles,
 	})
 })
 

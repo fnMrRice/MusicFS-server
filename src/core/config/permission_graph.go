@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
@@ -86,14 +85,18 @@ func hostPermissionName(name string) bool {
 
 type permissionProviders map[string][]string
 
-// CD 抓轨通过本地读取器打开文件，其他读取器同名的权限只能用于各自的协议。
+// 只读本地来源仅接收本地读取器的读取与列举权限，其他读取器的同名权限不能替代。
 func (installed permissionProviders) matching(consumer string, req pluginproto.PermissionRequirement) iter.Seq2[string, string] {
+	readOnlyLocal := pluginconfig.Directories(consumer) == pluginconfig.ReadOnlyLocalDirectories
 	return func(yield func(string, string) bool) {
 		for name, providers := range installed {
 			if !req.Matches(name) {
 				continue
 			}
-			localOnly := consumer == cdalbum.PluginID && (name == "resource.file.read" || name == "resource.directory.list")
+			localOnly := readOnlyLocal && strings.HasPrefix(name, "resource.")
+			if localOnly && name != "resource.file.read" && name != "resource.directory.list" {
+				continue
+			}
 			for _, provider := range providers {
 				if localOnly && provider != local.PluginID {
 					continue

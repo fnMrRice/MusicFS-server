@@ -29,7 +29,7 @@ func TestRegisteredDirectoryProviderUsesHostConfigurationAndPackageAccess(t *tes
 	declaration := pluginconfig.LocalFiles()
 	declaration.SchemaRevision = "test-directory-v1"
 	declaration.ImportDefaults.MaxDepth = 2
-	err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: true, Identity: identity, Configuration: func() *pluginproto.Configuration { return declaration }})
+	err := pluginconfig.Register(pluginconfig.Declaration{Execution: "native", ID: id, Version: "1.0.0", Role: "provider", SourceType: pluginproto.SourceLocal, Directories: pluginconfig.InstanceDirectories, Identity: identity, Configuration: func() *pluginproto.Configuration { return declaration }})
 	if err != nil {
 		t.Fatal(err)
 	}

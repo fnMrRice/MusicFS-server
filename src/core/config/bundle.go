@@ -5,25 +5,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"go.yaml.in/yaml/v3"
 )
-
-const cdInstanceName = "cdrip"
-
-// 仅发现随包目录中登记的插件。
-var bundledPlugins = []struct{ id, instance string }{
-	{"musicfs.plugin.source.localfiles", "local"},
-	{cdalbum.PluginID, cdInstanceName},
-	{"musicfs.plugin.decoder.ffmpeg", "audio-default"},
-	{"musicfs.plugin.decoder.ncm", "ncm-default"},
-	{"musicfs.scraper.local", "scraper-local"},
-	{"musicfs.plugin.source.netease", "netease-public"},
-	{"musicfs.plugin.source.qqmusic", "qq-public"},
-	{"musicfs.plugin.source.applemusic", "apple-public"},
-	{"musicfs.plugin.source.bilibili", "bilibili-public"},
-}
 
 // 从宿主清单补齐内存中的插件目录，实例由各插件文件提供。
 func discoverBundle(root *yaml.Node) error {
@@ -38,24 +22,20 @@ func discoverBundle(root *yaml.Node) error {
 	if list.Kind != yaml.SequenceNode {
 		return nil // The ordinary shape validator reports malformed input.
 	}
-	for _, entry := range bundledPlugins {
+	for _, entry := range pluginconfig.DefaultInstances() {
 		var node *yaml.Node
 		for _, p := range list.Content {
-			if id := mappingValue(p, "pluginId"); id != nil && id.Value == entry.id {
+			if id := mappingValue(p, "pluginId"); id != nil && id.Value == entry.PluginID {
 				node = p
 				break
 			}
 		}
-		// CD 作品和抓轨目录共用一个插件，其余来源由显式清单决定。
-		if node == nil && !discoverAll && entry.id != cdalbum.PluginID {
+		if node == nil && !discoverAll && !entry.Ensure {
 			continue
 		}
-		var err error
-		node, err = discoverBuiltin(list, node, entry.id)
-		if err != nil {
+		if _, err := discoverBuiltin(list, node, entry.PluginID); err != nil {
 			return err
 		}
-
 	}
 	return nil
 }
@@ -77,14 +57,14 @@ func fillDefaultInstances(root *yaml.Node) error {
 		}
 	}
 
-	for _, entry := range bundledPlugins {
-		node := enabledTarget(root, entry.id, "")
+	for _, entry := range pluginconfig.DefaultInstances() {
+		node := enabledTarget(root, entry.PluginID, "")
 		if node == nil {
 			continue
 		}
 		instances := mappingValue(node, "instances")
-		if instances == nil || (entry.id == cdalbum.PluginID && instances.Kind == yaml.SequenceNode && len(instances.Content) == 0) {
-			if err := setNode(node, "instances", []Instance{defaultInstance(entry.instance, used)}); err != nil {
+		if instances == nil || (entry.Ensure && instances.Kind == yaml.SequenceNode && len(instances.Content) == 0) {
+			if err := setNode(node, "instances", []Instance{defaultInstance(entry.Name, used)}); err != nil {
 				return err
 			}
 		}
@@ -146,5 +126,5 @@ func (p Plugin) Pending(i Instance) bool {
 }
 
 func (p Plugin) awaitingConfiguration(i Instance) bool {
-	return i.PendingConfiguration || p.PluginID == cdalbum.PluginID && len(i.Config.MusicRoots) == 0
+	return i.PendingConfiguration || len(i.Config.MusicRoots) == 0 && pluginconfig.Directories(p.PluginID) == pluginconfig.ReadOnlyLocalDirectories
 }

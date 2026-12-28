@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -52,8 +51,8 @@ func wasmPath(dir, id string) string {
 
 // 开发构建可能没有随包制品，实例保留待配置状态，获取制品时仍须核验摘要。
 func (p Plugin) awaitingBundledWasm() bool {
-	return p.PluginID == localFilesPluginID && p.ExecutionMode() == "sandbox" && p.SHA256 == "" &&
-		bundledplugin.LocalFilesWasmSHA256 == ""
+	d, _ := pluginconfig.Lookup(p.PluginID)
+	return d.BundledWasmSHA256 != nil && p.SHA256 == "" && d.BundledWasmSHA256() == ""
 }
 
 // ValidateStartupArtifacts 在打开数据库和监听端口前核验所有已启用的外部制品。
@@ -84,9 +83,11 @@ func (p Plugin) validateExecution() error {
 	if err := p.Network.Validate(); err != nil {
 		return err
 	}
-	mode := p.ExecutionMode()
-	if p.PluginID == localFilesPluginID && bundledplugin.LocalFilesWasmSHA256 != "" && !strings.EqualFold(p.SHA256, bundledplugin.LocalFilesWasmSHA256) {
-		return errors.New("local files artifact must match the SHA-256 included in this release")
+	mode := d.Execution
+	if d.BundledWasmSHA256 != nil {
+		if digest := d.BundledWasmSHA256(); digest != "" && !strings.EqualFold(p.SHA256, digest) {
+			return errors.New("plugin artifact must match the SHA-256 included in this release")
+		}
 	}
 	if p.InProcess() {
 		if p.Executable != "" || p.SHA256 != "" || len(p.Args) != 0 || p.Unsandboxed != nil {
@@ -125,7 +126,7 @@ func (p Plugin) LoadArtifact() ([]byte, error) {
 		return nil, errors.New("builtin plugin has no external artifact")
 	}
 	if p.awaitingBundledWasm() {
-		return nil, errors.New("local files WebAssembly artifact requires a release build or an explicit executable and sha256")
+		return nil, errors.New("bundled WebAssembly artifact requires a release build or an explicit executable and sha256")
 	}
 	limit := int64(16 << 20)
 	if p.ExecutionMode() == "native" {

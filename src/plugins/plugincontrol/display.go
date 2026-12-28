@@ -4,10 +4,9 @@ import (
 	"context"
 	"maps"
 
-	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-
 	"github.com/fnMrRice/MusicFS-server/sdk/plugindisplay"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
+	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -25,8 +24,8 @@ func (m *Manager) SnapshotFor(ctx context.Context) Snapshot {
 		if runtime.hooks.AccountName != nil {
 			accounts[id] = runtime.hooks.AccountName
 		}
-		if pluginconfig.SupportsDirectories(runtime.plugin.PluginID) {
-			count := directoryCount(runtime.plugin.PluginID, runtime.instance)
+		if policy := pluginconfig.Directories(runtime.plugin.PluginID); policy != pluginconfig.NoDirectories {
+			count := directoryCount(policy, runtime.instance)
 			counts[id] = func() *plugindisplay.Count { return count.Clone() }
 		} else if runtime.hooks.DisplayCount != nil {
 			counts[id] = runtime.hooks.DisplayCount
@@ -52,8 +51,8 @@ func (m *Manager) SnapshotFor(ctx context.Context) Snapshot {
 	return snapshot
 }
 
-func directoryCount(pluginID string, instance config.Instance) *plugindisplay.Count {
-	if pluginID == "musicfs.plugin.source.localfiles" {
+func directoryCount(policy pluginconfig.DirectoryPolicy, instance config.Instance) *plugindisplay.Count {
+	if policy == pluginconfig.ReaderDirectories {
 		return &plugindisplay.Count{Value: int64(len(instance.Config.MusicRoots)), Unit: "music directories", LocalizedUnits: map[string]string{
 			"zh": "个音乐目录", "zh-Hans": "个音乐目录", "zh-Hant": "個音樂目錄", "ja": "個の音楽ディレクトリ",
 		}}
@@ -63,9 +62,7 @@ func directoryCount(pluginID string, instance config.Instance) *plugindisplay.Co
 	}}
 }
 
-// Counts are collected only after scope filtering and outside the manager lock.
-// A partial total is misleading, so every visible runtime must supply valid,
-// consistently labelled plugin data. An empty scope has no plugin-owned count.
+// 过滤可见实例后再在锁外汇总。任一实例缺失统计或单位不一致时，不展示局部总数。
 func collectDisplayCount(instances []Instance, hooks map[string]func() *plugindisplay.Count) *plugindisplay.Count {
 	var total *plugindisplay.Count
 	for _, instance := range instances {

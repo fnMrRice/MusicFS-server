@@ -11,6 +11,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/extensionnet"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"go.yaml.in/yaml/v3"
 )
@@ -190,7 +191,8 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 	for i := range c.Plugins {
 		// 恢复只保留插件身份与实例，外部制品及本机授权由恢复部署重新批准。
 		p := &c.Plugins[i]
-		if !p.InProcess() && p.PluginID != "musicfs.plugin.source.localfiles" {
+		declaration, _ := pluginconfig.Lookup(p.PluginID)
+		if !p.InProcess() && declaration.BundledWasmSHA256 == nil {
 			continue
 		}
 		p.Execution, p.Executable, p.SHA256 = "", "", ""
@@ -203,7 +205,7 @@ func restoredConfig(ctx context.Context, dst *os.Root, destination string) error
 	}
 	c.Plugins = retained
 	c.NormalizeRuntime()
-	// 连同装配时补齐的 CD 目录实例，在目标部署明确启用前统一停用。
+	// 连同装配时补齐的默认实例，在目标部署明确启用前统一停用。
 	for i := range c.Plugins {
 		c.Plugins[i].Enabled = false
 		for j := range c.Plugins[i].Instances {

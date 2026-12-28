@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/resource"
@@ -21,7 +20,6 @@ import (
 
 const resourcePrefix = "resource://"
 const localReaderPrefix = "local://"
-const localFilesPluginID = "musicfs.plugin.source.localfiles"
 
 // 显式空表表示没有部署的资源位置，序列化时必须与省略字段区分。
 type ResourceLocations []resource.Location
@@ -81,11 +79,11 @@ func locationPrefix(path string) string {
 	return resourcePrefix
 }
 
-func localGrantPrefix(pluginID string) string {
-	switch pluginID {
-	case cdalbum.PluginID:
+func localGrantPrefix(policy pluginconfig.DirectoryPolicy) string {
+	switch policy {
+	case pluginconfig.ReadOnlyLocalDirectories:
 		return resourcePrefix
-	case localFilesPluginID:
+	case pluginconfig.ReaderDirectories:
 		return localReaderPrefix
 	}
 	return ""
@@ -98,13 +96,14 @@ func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
 		return "", err
 	}
 	var root string
-	if prefix := localGrantPrefix(pluginID); prefix != "" {
+	policy := pluginconfig.Directories(pluginID)
+	if prefix := localGrantPrefix(policy); prefix != "" {
 		if prefix != locationPrefix(value) {
 			return "", nil
 		}
 		// 停用之后依然要避免把备份写进已配置的原盘目录。
 		root = readLocalFilePolicy(filepath.Join(c.DataRoot, "plugin-config")).read[id]
-	} else if !IsLocalReaderPath(value) {
+	} else if policy == pluginconfig.InstanceDirectories && !IsLocalReaderPath(value) {
 		for _, loc := range c.ResourceLocations {
 			if loc.ID == id && loc.Protocol == "file" {
 				root = loc.Root
@@ -124,16 +123,21 @@ func (c Config) LocalResourcePath(pluginID, value string) (string, error) {
 
 // BindDirectoryInstance 让管理器与运行时按来源绑定到相同的读取器和目录授权。
 func (c Config) BindDirectoryInstance(pluginID string, i Instance) Instance {
-	i.resourceLocations = c.ResourceLocations
 	i.disabledResourcePlugins = c.DisabledResourcePlugins
 	i.localReader = nil
-	prefix := localGrantPrefix(pluginID)
+	policy := pluginconfig.Directories(pluginID)
+	if policy == pluginconfig.InstanceDirectories {
+		i.resourceLocations = c.ResourceLocations
+		return i
+	}
+	// 未声明目录能力时显式绑定空集合，防止沿用之前的授权或回退到物理路径。
+	i.resourceLocations = ResourceLocations{}
+	prefix := localGrantPrefix(policy)
 	if prefix == "" {
 		return i
 	}
 	i.localReader = newLocalDirectoryAuthority(c, prefix)
-	i.resourceLocations = nil
-	if pluginID == localFilesPluginID {
+	if policy == pluginconfig.ReaderDirectories {
 		for _, location := range c.ResourceLocations {
 			if location.Protocol != "file" {
 				i.resourceLocations = append(i.resourceLocations, location)
@@ -323,18 +327,19 @@ func (c Config) validateLocations(writable []string) error {
 		}
 	}
 	for _, p := range c.Plugins {
-		if !pluginconfig.SupportsDirectories(p.PluginID) {
+		policy := pluginconfig.Directories(p.PluginID)
+		if policy == pluginconfig.NoDirectories {
 			continue
 		}
 		for _, i := range p.Instances {
-			if p.PluginID == cdalbum.PluginID && (i.Permissions != nil || len(i.FileAccess.ReadRoots)+len(i.FileAccess.WriteRoots) != 0) {
-				return errors.New("CD ripping uses the local file reader's readable directories")
+			if policy == pluginconfig.ReadOnlyLocalDirectories && (i.Permissions != nil || len(i.FileAccess.ReadRoots)+len(i.FileAccess.WriteRoots) != 0) {
+				return errors.New("read-only directory sources only accept the local file reader's readable directories")
 			}
 			if i.Permissions == nil {
 				continue
 			}
-			if p.PluginID == localFilesPluginID {
-				return errors.New("Local Files uses local reader preferences and remote reader locations for directory access")
+			if policy == pluginconfig.ReaderDirectories {
+				return errors.New("reader-managed sources use local reader preferences and remote reader locations for directory access")
 			}
 			for _, path := range i.Permissions.ReadDirectories {
 				if c.ResourceLocations != nil || IsResourcePath(path) {

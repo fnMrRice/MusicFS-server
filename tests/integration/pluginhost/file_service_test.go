@@ -61,7 +61,7 @@ func TestFileServiceAcrossSandbox(t *testing.T) {
 	setRoots([]pluginproto.DirectoryRoot{shared, shared, {ID: "providerOnly", Path: libraryDir}},
 		[]pluginproto.DirectoryRoot{shared, {ID: "danger", Path: settingsDir}, {ID: "admin", Path: admin}})
 	if _, ok := pluginconfig.Lookup(fileprobe.ID); !ok {
-		if err := pluginconfig.Register(pluginconfig.Declaration{ID: fileprobe.ID, Role: "provider", SourceType: "local", Version: "0.1.0", Directories: true, Execution: "sandbox", Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
+		if err := pluginconfig.Register(pluginconfig.Declaration{ID: fileprobe.ID, Role: "provider", SourceType: "local", Version: "0.1.0", Directories: pluginconfig.InstanceDirectories, Execution: "sandbox", Identity: identity, Configuration: pluginconfig.LocalFiles}); err != nil {
 			t.Fatal(err)
 		}
 	}

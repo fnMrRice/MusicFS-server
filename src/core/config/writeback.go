@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
@@ -30,13 +29,14 @@ func (c Config) validateWriteBack() error {
 	}
 	instances := map[string]instanceGrant{}
 	for _, plugin := range c.Plugins {
-		if !pluginconfig.SupportsDirectories(plugin.PluginID) || plugin.PluginID == cdalbum.PluginID {
+		policy := pluginconfig.Directories(plugin.PluginID)
+		if !policy.CanWriteBack() {
 			continue
 		}
 		for _, instance := range plugin.Instances {
 			g := instanceGrant{roots: map[string]bool{}}
 			for _, root := range instance.Config.MusicRoots {
-				if plugin.PluginID == localFilesPluginID {
+				if policy == pluginconfig.ReaderDirectories {
 					// 保留显式的字段授权；目录读写范围可能在运行时被撤销或恢复。
 					g.roots[root.ID] = IsLocalReaderPath(root.Path)
 					continue

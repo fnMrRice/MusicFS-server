@@ -9,6 +9,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/plugins/resource/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 )
 
 // FileAccess 是单个消费实例获准使用的逻辑根，实际目录由本地资源插件的偏好设置提供。
@@ -116,6 +117,9 @@ func (c Config) validateFilePreferences(preferences map[string]any) error {
 // Files 将调用者固定在单个插件实例。每次操作重读受管配置，额外根的撤销即时生效。
 func (c Config) Files(pluginID string, i Instance) *local.FileService {
 	grants := i.FileAccess.normalized()
+	if pluginconfig.Directories(pluginID) == pluginconfig.ReadOnlyLocalDirectories {
+		grants = FileAccess{}
+	}
 	read, write := grants.ReadRoots, grants.WriteRoots
 	enabled := c.ResourcePluginEnabled(local.PluginID) && pluginOptionID.MatchString(pluginID) && filepath.IsLocal(pluginID+".yaml")
 	baseline := func(id string) (local.FileScope, bool) {

@@ -4,12 +4,12 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
 	"github.com/fnMrRice/MusicFS-server/plugins/tags/flac"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writeback"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/writebackhost"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/sourceaccess"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"github.com/fnMrRice/MusicFS-server/src/storage/mediastore"
@@ -20,7 +20,7 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 	for i := range runtimes {
 		r := &runtimes[i]
 		r.WriteBack = map[string]library.RootWriteBack{}
-		if r.Plugin != nil && r.Plugin.ID == cdalbum.PluginID {
+		if r.Plugin == nil || !pluginconfig.Directories(r.Plugin.ID).CanWriteBack() {
 			continue
 		}
 		roots := map[string]sourceaccess.RootConfig{}
@@ -45,6 +45,9 @@ func writeBackPolicy(c config.Config, runtimes []library.Runtime, _ bool) writeb
 			// 禁用的来源也可预先绑定字段权限；重新启用后仍须通过本地读取器的实时授权。
 			if _, ok := roots[id]; !ok && len(granted) > 0 {
 				for _, plugin := range c.Plugins {
+					if plugin.PluginID != r.Plugin.ID {
+						continue
+					}
 					for _, instance := range plugin.Instances {
 						if instance.InstanceID != r.ID {
 							continue

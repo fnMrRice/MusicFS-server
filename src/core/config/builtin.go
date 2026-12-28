@@ -4,9 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/plugins/content/cdalbum"
-	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/sdk/instanceid"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -35,36 +34,41 @@ func defaultInstance(name string, used map[string]bool) Instance {
 	return Instance{InstanceID: id, Enabled: true}
 }
 
-// 直接以 Config 启动时也装配 CD 插件的目录实例，保留已保存的启用状态。
-func (c *Config) ensureCDInstance() {
-	index := slices.IndexFunc(c.Plugins, func(p Plugin) bool { return p.PluginID == cdalbum.PluginID })
-	if index >= 0 && len(c.Plugins[index].Instances) > 0 {
-		return
-	}
+// 直接以 Config 启动时也补齐声明为常驻的实例，保留已保存的启用状态。
+func (c *Config) ensureDefaultInstances() {
 	used := map[string]bool{}
 	for _, p := range c.Plugins {
 		for _, i := range p.Instances {
 			used[strings.ToLower(i.InstanceID)] = true
 		}
 	}
-	if index < 0 {
-		index = len(c.Plugins)
-		c.Plugins = append(c.Plugins, Plugin{PluginID: cdalbum.PluginID, Enabled: true})
+	for _, entry := range pluginconfig.DefaultInstances() {
+		if !entry.Ensure {
+			continue
+		}
+		index := slices.IndexFunc(c.Plugins, func(p Plugin) bool { return p.PluginID == entry.PluginID })
+		if index < 0 {
+			index = len(c.Plugins)
+			c.Plugins = append(c.Plugins, Plugin{PluginID: entry.PluginID, Enabled: true})
+		}
+		if len(c.Plugins[index].Instances) == 0 {
+			c.Plugins[index].Instances = []Instance{defaultInstance(entry.Name, used)}
+		}
 	}
-	c.Plugins[index].Instances = []Instance{defaultInstance(cdInstanceName, used)}
 }
 
 // NormalizeRuntime 根据受信发布声明绑定随包制品，并补齐日志默认值。
 func (c *Config) NormalizeRuntime() {
-	c.ensureCDInstance()
+	c.ensureDefaultInstances()
 	slices.Sort(c.DisabledResourcePlugins)
 	for pi := range c.Plugins {
 		p := &c.Plugins[pi]
-		p.Execution = p.ExecutionMode()
-		if p.ExecutionMode() == "sandbox" && p.Executable == "" {
+		d, _ := pluginconfig.Lookup(p.PluginID)
+		p.Execution = d.Execution
+		if p.Execution == "sandbox" && p.Executable == "" {
 			p.Executable = wasmPath(c.PluginBundle, p.PluginID)
-			if p.PluginID == localFilesPluginID && p.SHA256 == "" {
-				p.SHA256 = bundledplugin.LocalFilesWasmSHA256
+			if d.BundledWasmSHA256 != nil && p.SHA256 == "" {
+				p.SHA256 = d.BundledWasmSHA256()
 			}
 		}
 		for ii := range p.Instances {
