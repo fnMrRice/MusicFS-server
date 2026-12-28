@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ type Service struct {
 	jobs       map[string]*entry
 	operations map[operationKey]*entry
 	pending    []*entry
+	cooldowns  map[instanceKey]time.Time
 	items      int
 	fault      error
 	onChange   func(owner string, job Summary, invalidated bool)
@@ -52,7 +54,12 @@ func (s *Service) notify(e *entry, invalidated bool) {
 
 func Open(ctx context.Context, dir string, source Source, cache Cache) (*Service, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Service{dir: dir, source: source, cache: cache, ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), jobs: map[string]*entry{}, operations: map[operationKey]*entry{}}
+	s := &Service{
+		dir: dir, source: source, cache: cache, ctx: ctx, cancel: cancel,
+		done: make(chan struct{}), wake: make(chan struct{}, 1),
+		jobs: map[string]*entry{}, operations: map[operationKey]*entry{},
+		cooldowns: make(map[instanceKey]time.Time),
+	}
 	if err := s.restore(); err != nil {
 		cancel()
 		return nil, err
@@ -163,6 +170,11 @@ func (s *Service) find(owner, id string) (*entry, error) {
 func (s *Service) expire() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for key, until := range s.cooldowns {
+		if time.Until(until) <= 0 {
+			delete(s.cooldowns, key)
+		}
+	}
 	for id, e := range s.jobs {
 		if e.next() != e.Total || time.Since(e.updated) < retention {
 			continue
@@ -177,28 +189,48 @@ func (s *Service) expire() {
 	}
 }
 
+// 按队列顺序领取首个可执行任务。同一实例共用冷却期，其他实例可在等待期间继续下载。
+func (s *Service) nextReady() (*entry, <-chan time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	var earliest time.Time
+	for i, e := range s.pending {
+		if until := s.cooldowns[e.instance()]; now.Before(until) {
+			if earliest.IsZero() || until.Before(earliest) {
+				earliest = until
+			}
+			continue
+		}
+		// 只移动跳过的条目，队首可执行时保持常数开销。
+		copy(s.pending[1:i+1], s.pending[:i])
+		s.pending[0] = nil
+		s.pending = s.pending[1:]
+		e.Items[e.next()].State = "running"
+		if e.State != "running" {
+			e.State = "running"
+			s.notify(e, false)
+		}
+		return e, nil
+	}
+	if !earliest.IsZero() {
+		return nil, time.After(time.Until(earliest))
+	}
+	return nil, nil
+}
+
 func (s *Service) run() {
 	defer close(s.done)
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for s.ctx.Err() == nil {
-		s.mu.Lock()
-		var e *entry
-		if len(s.pending) > 0 {
-			e = s.pending[0]
-			s.pending[0] = nil
-			s.pending = s.pending[1:]
-			if e.State != "running" {
-				e.State = "running"
-				s.notify(e, false)
-			}
-		}
-		s.mu.Unlock()
+		e, retry := s.nextReady()
 		if e == nil {
 			select {
 			case <-s.ctx.Done():
 				return
 			case <-s.wake:
+			case <-retry:
 			case <-ticker.C:
 				s.expire()
 			}
@@ -226,52 +258,34 @@ func (s *Service) run() {
 
 func (s *Service) execute(e *entry) error {
 	ctx := s.ctx
-	idx := e.next()
-	item := Item{ExternalID: e.ExternalIDs[idx], State: "succeeded"}
-	s.mu.Lock()
-	e.Items[idx].State = "running"
-	s.mu.Unlock()
-
-	// 尊重平台对连续元数据请求的短暂冷却，整批始终由后台上下文驱动。
-	for attempt := 0; ; attempt++ {
-		current, err := s.source.DownloadBinding(ctx, e.Operation.Owner, e.Operation.Instance)
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err == nil && !e.accepts(current) {
+	item := Item{ExternalID: e.ExternalIDs[e.next()], State: "succeeded"}
+	current, err := s.source.DownloadBinding(ctx, e.Operation.Owner, e.Operation.Instance)
+	if ctx.Err() != nil {
+		return nil
+	}
+	bound := err == nil
+	if bound {
+		if !e.accepts(current) {
 			return s.finishRemaining(e, failure(domain.Fail("RESOURCE_CHANGED", "Online instance or platform account changed")))
 		}
-		if err != nil {
-			code := failure(err).Code
-			if code == "PLATFORM_AUTH_REQUIRED" || code == "NOT_FOUND" {
-				return s.finishRemaining(e, failure(err))
-			}
-		} else {
-			item.Version, err = s.download(ctx, e, item.ExternalID)
-		}
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err == nil {
-			break
-		}
-		why := failure(err)
-		if why.Code == "AUDIO_CACHE_DISABLED" {
-			return s.finishRemaining(e, why)
-		}
-		if why.Code != "RATE_LIMITED" || why.RetryAfter == nil || *why.RetryAfter < 1 || *why.RetryAfter > 60 || attempt >= 2 {
-			item.State = "failed"
-			item.Error = why
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(time.Duration(*why.RetryAfter) * time.Second):
+		item.Version, err = s.download(ctx, e, item.ExternalID)
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err != nil {
+		item.State, item.Error = "failed", failure(err)
+		code := item.Error.Code
+		if code == "AUDIO_CACHE_DISABLED" || !bound && (code == "PLATFORM_AUTH_REQUIRED" || code == "NOT_FOUND") {
+			return s.finishRemaining(e, item.Error)
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deferRetry(e, item.Error) {
+		return nil
+	}
+	e.retries = 0
 	if err := s.record(e, []Item{item}); err != nil {
 		return err
 	}
@@ -280,6 +294,24 @@ func (s *Service) execute(e *entry) error {
 		s.pending = append(s.pending, e)
 	}
 	return nil
+}
+
+// 调用方持有队列锁。平台最多提示一小时冷却，当前曲目耗尽重试次数后仍须约束后续任务。
+func (s *Service) deferRetry(e *entry, why *Failure) bool {
+	if why == nil || why.Code != "RATE_LIMITED" || why.RetryAfter == nil {
+		return false
+	}
+	seconds := *why.RetryAfter
+	if seconds <= 0 || seconds > 3600 {
+		return false
+	}
+	s.cooldowns[e.instance()] = time.Now().Add(time.Duration(seconds) * time.Second)
+	if seconds > 60 || e.retries >= 2 {
+		return false
+	}
+	e.retries++
+	s.pending = slices.Insert(s.pending, 0, e)
+	return true
 }
 
 func (s *Service) download(ctx context.Context, e *entry, externalID string) (*onlinecache.Version, error) {

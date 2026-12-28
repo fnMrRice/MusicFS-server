@@ -55,6 +55,8 @@ type Job struct {
 }
 
 type operationKey struct{ Owner, Instance, Key string }
+type instanceKey struct{ owner, instance string }
+
 type receipt struct {
 	Operation   operationKey
 	Digest      string
@@ -69,6 +71,11 @@ type entry struct {
 	receipt
 	updated time.Time
 	resumed bool
+	retries int // 当前条目的临时重试次数，重启时仍以已落盘的结果为准。
+}
+
+func (e *entry) instance() instanceKey {
+	return instanceKey{e.Operation.Owner, e.Operation.Instance}
 }
 
 func (e *entry) accepts(current onlinehost.DownloadBinding) bool {
