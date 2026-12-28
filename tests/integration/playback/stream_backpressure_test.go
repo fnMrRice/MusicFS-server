@@ -3,6 +3,8 @@ package playback_test
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -64,8 +66,8 @@ func TestPlaybackStopInterruptsBlockedNetworkWrite(t *testing.T) {
 			}
 			select {
 			case err := <-done:
-				if err == nil {
-					t.Fatal("stopped playback hid its interrupted network write")
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("stopped playback did not report cancellation: %v", err)
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("stopping playback left its network write blocked")

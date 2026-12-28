@@ -140,6 +140,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	// 已开始传输的响应被主动取消时仍须中止连接，避免把部分音频当作完整响应。
+	if response, ok := w.(*responseWriter); ok && response.wroteHeader && errors.Is(err, context.Canceled) {
+		s.options.Logger.DebugContext(r.Context(), "HTTP response canceled", "requestId", RequestID(r))
+		panic(http.ErrAbortHandler)
+	}
 	code, status := classifyError(err)
 	level := slog.LevelWarn
 	if status >= 500 {

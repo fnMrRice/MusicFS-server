@@ -1,11 +1,45 @@
 package api_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+func TestCommittedStreamCancellationAbortsWithoutFailureLog(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		err         error
+		wantFailure bool
+	}{
+		{"stopped", errors.Join(context.Canceled, errors.New("write interrupted")), false},
+		{"deadline", context.DeadlineExceeded, true},
+		{"broken", errors.New("write failed"), true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server, logs := testServer()
+			server.HandleStream("GET /api/v1/stream", func(w http.ResponseWriter, _ *http.Request) error {
+				_, _ = w.Write([]byte("AUDIO"))
+				return test.err
+			})
+			r := httptest.NewRequest("GET", "/api/v1/stream", nil)
+			r.Header.Set("Authorization", "Bearer "+testToken)
+			w := httptest.NewRecorder()
+			defer func() {
+				if recover() != http.ErrAbortHandler || w.Body.String() != "AUDIO" {
+					t.Fatal("stream interruption must abort without appending JSON")
+				}
+				if strings.Contains(logs.String(), "HTTP request failed") != test.wantFailure {
+					t.Fatalf("unexpected failure log: %s", logs)
+				}
+			}()
+			server.ServeHTTP(w, r)
+		})
+	}
+}
 
 type failedFlushWriter struct {
 	*httptest.ResponseRecorder

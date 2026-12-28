@@ -50,6 +50,7 @@ func TestOperationDefaultInfoHidesTraceAndDebug(t *testing.T) {
 	ctx := pluginlog.Context(context.Background(), "musicfs.plugin.decoder.ncm", "")
 	pluginlog.Operation(ctx, "ncm.open")(nil)
 	pluginlog.Operation(ctx, "ncm.open")(context.Canceled)
+	pluginlog.Operation(ctx, "audio.pipeline")(errors.New("CANCELED: audio processing stopped"))
 	if output.Len() != 0 {
 		t.Fatalf("normal or canceled operations leaked at info level: %s", output.String())
 	}

@@ -35,10 +35,8 @@ func Serve(w http.ResponseWriter, r *http.Request, stream *playback.Stream) erro
 		return serveOnline(w, r, stream, output)
 	}
 	if stream.Description.DeliveryMode == "proxy" {
-		if r.Method == http.MethodGet {
-			if err := ValidateRangeHeader(r.Header.Get("Range")); err != nil {
-				return err
-			}
+		if err := ValidateRangeHeader(r.Header.Get("Range")); err != nil {
+			return err
 		}
 		w.Header().Set("ETag", stream.ETag)
 		http.ServeContent(w, r, "audio", time.Time{}, stream.File)

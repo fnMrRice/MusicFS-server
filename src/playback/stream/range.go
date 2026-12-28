@@ -7,36 +7,34 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
-// ValidateRangeHeader separates malformed syntax from unsatisfied byte ranges.
-// Content length and multipart responses remain the standard library's job.
+// ValidateRangeHeader 校验范围语法和数量，具体长度、可满足性与多段响应由标准库处理。
 func ValidateRangeHeader(value string) error {
 	if value == "" {
 		return nil
 	}
 	invalid := func() error { return domain.Fail("INVALID_ARGUMENT", "Invalid or excessive byte ranges") }
-	if !strings.HasPrefix(value, "bytes=") {
+	ranges, ok := strings.CutPrefix(value, "bytes=")
+	if !ok {
 		return invalid()
 	}
-	ranges := strings.Split(strings.TrimPrefix(value, "bytes="), ",")
-	if len(ranges) > 16 {
-		return invalid()
-	}
-	for _, raw := range ranges {
+	// 逐段处理，避免为超出上限的请求分配所有片段。
+	count := 0
+	for raw := range strings.SplitSeq(ranges, ",") {
+		count++
+		if count > 16 {
+			return invalid()
+		}
 		start, end, ok := strings.Cut(strings.TrimSpace(raw), "-")
 		if !ok || start == "" && end == "" {
 			return invalid()
 		}
-		var first, last int64
+		var first, last uint64
 		for i, value := range []string{start, end} {
 			if value == "" {
 				continue
 			}
-			for _, char := range value {
-				if char < '0' || char > '9' {
-					return invalid()
-				}
-			}
-			n, err := strconv.ParseInt(value, 10, 64)
+			// 禁止正负号，且字节偏移量必须能用标准库的 int64 表示。
+			n, err := strconv.ParseUint(value, 10, 63)
 			if err != nil {
 				return invalid()
 			}
