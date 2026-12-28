@@ -3,36 +3,56 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
-	resourceplugins "github.com/fnMrRice/MusicFS-server/plugins/resource"
-	"github.com/fnMrRice/MusicFS-server/plugins/scraper/online"
+	"github.com/fnMrRice/MusicFS-server/sdk/bundledplugin"
 	"github.com/fnMrRice/MusicFS-server/src/core/config"
-	"github.com/fnMrRice/MusicFS-server/src/plugins/builtinplugins"
+	"github.com/fnMrRice/MusicFS-server/src/plugins/pluginconfig"
 	"github.com/fnMrRice/MusicFS-server/src/plugins/plugincontrol"
 	"github.com/fnMrRice/MusicFS-server/src/storage"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
+// 对照各注册表的并集检查管理清单，兼任内容类型和目录来源的插件只能出现一次。
+func bundledPluginIDs() map[string]bool {
+	ids := map[string]bool{}
+	for _, d := range pluginconfig.DefaultInstances() {
+		ids[d.PluginID] = true
+	}
+	for _, d := range plugincontrol.BuiltinCatalog() {
+		ids[d.PluginID] = true
+	}
+	for _, d := range storage.Drivers() {
+		ids[d.Identity.ID] = true
+	}
+	return ids
+}
+
 func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 	cfg, base := yamlServiceConfig(t)
+	// 模拟发布包的目录和编译期摘要。即使目录尚未配置，启用的插件也必须通过启动校验。
+	module, digest := testkit.InstallLocalFilesArtifact(t)
+	cfg.PluginBundle = filepath.Dir(module)
+	previous := bundledplugin.LocalFilesWasmSHA256
+	bundledplugin.LocalFilesWasmSHA256 = digest
+	t.Cleanup(func() { bundledplugin.LocalFilesWasmSHA256 = previous })
 
 	path := writeYAMLConfiguration(t, cfg)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 省略列表会发现随包插件，显式空列表只启用管理员列出的插件。
+	// 模拟只部署随包目录、未列出具体插件的场景。
 	raw = bytes.Replace(raw, []byte("plugins: []\n"), nil, 1)
 	if err = os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	stop := startAudioYAMLServer(t, path, cfg, base)
 	c := login(t, base, cfg.AccessToken)
-	expectedItems := 12 + len(storage.Drivers()) + len(resourceplugins.Builtins()) + len(online.Catalog(http.DefaultClient, online.Credentials{})) + len(builtinplugins.ContentTypes())
+	expected := bundledPluginIDs()
 	check := func(ncmState string, restartRequired bool) {
 		t.Helper()
 		for deadline := time.Now().Add(10 * time.Second); ; {
@@ -42,8 +62,13 @@ func TestBundledPluginsAutostartPendingAndPersistedDisable(t *testing.T) {
 				t.Fatalf("plugins: %d %s", code, raw)
 			}
 			testkit.ValidateHTTP(t, "PluginManagementSnapshot", raw)
-			valid := len(snapshot.Items) == expectedItems && snapshot.RestartRequired == restartRequired
+			valid := len(snapshot.Items) == len(expected) && snapshot.RestartRequired == restartRequired
+			seen := make(map[string]bool, len(snapshot.Items))
 			for _, p := range snapshot.Items {
+				if !expected[p.Plugin.ID] || seen[p.Plugin.ID] {
+					t.Fatalf("unknown or duplicate plugin: %s", p.Plugin.ID)
+				}
+				seen[p.Plugin.ID] = true
 				if isPlaybackEffect(p.Plugin.ID) {
 					t.Fatalf("server discovered a playback-device effect: %s", p.Plugin.ID)
 				}
