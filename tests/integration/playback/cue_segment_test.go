@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"math"
@@ -193,14 +194,35 @@ func TestCueSegmentActualAudioSeekAndCache(t *testing.T) {
 		t.Fatalf("expected separate cache entries for five segments, seek and whole file, got %d: %v", len(records), err)
 	}
 
-	// 临时停用本用例构建的 worker，确认新会话从首段自己的缓存取回音频。
 	request.Preferences.ForceProcessing = false
 	replay := create("cue-first-replay", first.Cue, 2000)
-	if err := os.Rename(cfg.WorkerPath, cfg.WorkerPath+".disabled"); err != nil {
+	checkCueCacheReplay(t, f, cfg.WorkDir, replay, firstAudio)
+}
+
+func checkCueCacheReplay(t *testing.T, f recoveryFixture, workDir string, replay playback.Description, want []byte) {
+	t.Helper()
+	// 每次启动都从内存中的已核准镜像创建进程。临时移走本测试独占的空工作目录，
+	// 保留原始工具和音频文件，用未缓存的定位请求确认确实无法启动新进程。
+	paused := workDir + ".disabled"
+	if err := os.Rename(workDir, paused); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(stream(replay), firstAudio) {
-		t.Fatal("cached first segment did not reproduce its original bytes")
+	t.Cleanup(func() {
+		if err := os.Rename(paused, workDir); err != nil {
+			t.Error(err)
+		}
+	})
+	got := newCueHTTP(t, f.player).call("GET", replay.StreamURL, "", nil, http.StatusOK)
+	if !bytes.Equal(got, want) {
+		t.Fatal("cached CUE stream did not reproduce its original bytes")
+	}
+	cold, err := f.player.Control(t.Context(), replay.SessionID, "seek",
+		playback.ControlRequest{AttemptID: replay.AttemptID, PositionMs: 500}, "cue-uncached-position")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body, err := processedBytes(t, f, cold); len(body) != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("uncached playback should require the missing worker directory: got %d bytes, %v", len(body), err)
 	}
 }
 

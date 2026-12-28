@@ -133,4 +133,26 @@ func TestPlaybackWebSocketControlsKeepHTTPAudioAndRange(t *testing.T) {
 	}
 	call("stop-playback", "DELETE", "/playback/sessions/"+description.SessionID, nil, "", 204)
 	readAudio(next.StreamURL, 404)
+
+	// 桌面端经控制通道创建和续期。曲目分界在定位后应完整保留。
+	request := continuousCueRequest(create)
+	created = call("cue-create", "POST", "/playback/sessions", request, "cue-control-create", 201)
+	testkit.ValidateHTTP(t, "Playback", created)
+	var cue playback.Description
+	if err := json.Unmarshal(created, &cue); err != nil {
+		t.Fatal(err)
+	}
+	checkCueContinuity(t, cue, request, 4387, 0)
+	route := "/playback/sessions/" + cue.SessionID
+	call("cue-keepalive", "POST", route+"/keepalive", nil, "", 200)
+	// 第三曲起点是 ceil((286-75)*1000/75) = 2814 ms。
+	position := playback.ControlRequest{AttemptID: cue.AttemptID, PositionMs: 2814}
+	updated = call("cue-seek", "POST", route+"/seek", position, "cue-control-seek", 200)
+	testkit.ValidateHTTP(t, "Playback", updated)
+	var third playback.Description
+	if err := json.Unmarshal(updated, &third); err != nil {
+		t.Fatal(err)
+	}
+	checkCueContinuity(t, third, request, 4387, 2814)
+	call("cue-stop", "DELETE", route, nil, "", 204)
 }
