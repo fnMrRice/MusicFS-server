@@ -69,17 +69,29 @@ func TestCDDiscSourcesAndPackageProjection(t *testing.T) {
  TITLE "First"
  INDEX 01 00:00:00
 `),
-		"Disc 2/FLAC/01.flac": testkit.ScraperFLAC(),
-		"Disc 2/WAV/01.wav":   wave,
-		"Disc 2/front.jpg":    testkit.ScraperJPEG(),
-		"Disc 3/image.wav":    wave,
+		"Disc 2/FLAC/01.flac":    testkit.ScraperFLAC(),
+		"Disc 2/WAV/01.wav":      wave,
+		"Disc 2/front.jpg":       testkit.ScraperJPEG(),
+		"Disc 3/image.wav":       wave,
+		"Disc 3/FLAC/image.flac": testkit.ScraperFLAC(),
+		"Disc 3/bonus.wav":       wave,
 		"Disc 3/album.cue": []byte(`FILE "image.wav" WAVE
- TRACK 01 AUDIO
+ TRACK 03 AUDIO
  TITLE "Part one"
  INDEX 01 00:00:00
- TRACK 02 AUDIO
+ TRACK 08 AUDIO
  TITLE "Part two"
- INDEX 01 00:01:00
+ INDEX 00 00:00:63
+ INDEX 01 00:01:01
+FILE "bonus.flac" WAVE
+ TRACK 09 AUDIO
+ TITLE "Trimmed"
+ INDEX 01 00:00:05
+`),
+		"Disc 3/other.cue": []byte(`FILE "FLAC/image.flac" WAVE
+ TRACK 01 AUDIO
+ TITLE "Other encoding"
+ INDEX 01 00:00:00
 `),
 		"Disc 4/01.wav":       wave,
 		"Disc 4/FLAC/02.flac": testkit.ScraperFLAC(),
@@ -92,6 +104,10 @@ FILE "02.wav" WAVE
  TRACK 02 AUDIO
  TITLE "Ambiguous"
  INDEX 01 00:00:00
+FILE "01.wav" WAVE
+ TRACK 03 AUDIO
+ TITLE "Out of range"
+ INDEX 01 1440:00:01
 `),
 	}
 	for name, data := range files {
@@ -117,23 +133,34 @@ FILE "02.wav" WAVE
 	if draft.Discs[0].CoverImage != "" || draft.Discs[1].CoverImage == "" {
 		t.Error("front.jpg must belong to the second disc only")
 	}
-	for i, count := range []int{1, 1, 2, 2} {
+	for i, count := range []int{1, 1, 3, 3} {
 		d := draft.Discs[i]
 		if d.Number != i+1 || len(d.Tracks) != count {
 			t.Fatalf("unexpected disc %d: %+v", d.Number, d.Tracks)
 		}
 	}
 	first, second := &draft.Discs[0].Tracks[0], &draft.Discs[1].Tracks[0]
-	if first.Title != "First" || first.Source != "Disc 1/01.flac" || first.Number != 1 || second.Number != 1 {
+	if first.Title != "First" || first.Source != "Disc 1/01.flac" || first.Number != 1 || second.Number != 1 || first.Cue != nil || second.Cue != nil {
 		t.Errorf("incorrect CUE source or numbering: %+v %+v", first, second)
 	}
-	for _, d := range draft.Discs[2:] {
-		for _, track := range d.Tracks {
-			if track.Source != "" {
-				t.Errorf("unexpected file binding on disc %d: %+v", d.Number, track)
-			}
+	// INDEX 00 的前间隙属于前一轨，且 FILE 切换后时间轴重新起算。
+	parts := draft.Discs[2].Tracks
+	for i, number := range []int{3, 8, 9} {
+		if parts[i].Number != number || parts[i].Cue == nil {
+			t.Fatalf("missing segment at track %d: %+v", number, parts[i])
 		}
 	}
+	if parts[0].Source != "Disc 3/image.wav" || parts[1].Source != parts[0].Source || parts[2].Source != "Disc 3/bonus.wav" ||
+		parts[0].Cue.StartFrames != 0 || parts[0].Cue.EndFrames == nil || *parts[0].Cue.EndFrames != 76 ||
+		parts[1].Cue.StartFrames != 76 || parts[1].Cue.EndFrames != nil || parts[2].Cue.StartFrames != 5 || parts[2].Cue.EndFrames != nil {
+		t.Fatalf("wrong file or interval: %+v", parts)
+	}
+	for _, track := range draft.Discs[3].Tracks {
+		if track.Source != "" || track.Cue != nil {
+			t.Errorf("unexpected file binding on disc 4: %+v", track)
+		}
+	}
+	parts[1].Composer = "Segment composer"
 	second.Title, second.Composer = "Selected", "Composer"
 	// 两个同名 FLAC 无法自动区分，用户明确绑定后只更新选中的文件。
 	draft.Discs[3].Tracks[1].Source = "Disc 4/FLAC/02.flac"
@@ -144,7 +171,7 @@ FILE "02.wav" WAVE
 		t.Fatal(err)
 	}
 	preview, err := packages.Preview(ctx, "admin", work.ID, input)
-	if err != nil || preview.Counts.Audio != 7 {
+	if err != nil || preview.Counts.Audio != 9 {
 		t.Fatalf("unexpected preview: %+v %v", preview.Counts, err)
 	}
 	for _, n := range preview.Package.Nodes {
@@ -157,6 +184,8 @@ FILE "02.wav" WAVE
 		t.Fatal(err)
 	}
 	versions := []string{"Disc 2/FLAC/01.flac", "Disc 2/WAV/01.wav"}
+	images := []string{"Disc 3/image.wav", "Disc 3/FLAC/image.flac", "Disc 3/bonus.wav"}
+	segmentTitles := []string{"Part one", "Part two", "Trimmed", "Renamed segment", "Missing", "Ambiguous", "Out of range"}
 	check := func(p workpackages.Package, title, composer string) {
 		t.Helper()
 		for _, name := range versions {
@@ -172,28 +201,33 @@ FILE "02.wav" WAVE
 		if n := nodeAt(t, p, "Disc 4/FLAC/02.flac"); n.Track == nil || n.Track.Title == nil || *n.Track.Title != "Ambiguous" {
 			t.Error("explicit binding was lost among duplicate encodings")
 		}
-		for _, name := range []string{"Disc 3/image.wav", "Disc 4/01.wav", "FLAC/Disc 4/02.flac"} {
+		for _, name := range slices.Concat(images, []string{"Disc 4/01.wav", "FLAC/Disc 4/02.flac"}) {
 			n := nodeAt(t, p, name)
-			if n.Track == nil || n.Track.Title != nil && slices.Contains([]string{"Part one", "Part two", "Missing", "Ambiguous"}, *n.Track.Title) {
-				t.Errorf("unresolved CUE was bound to %q: %+v", name, n.Track)
+			if n.Track == nil || n.Track.Title != nil && slices.Contains(segmentTitles, *n.Track.Title) || slices.Contains(n.Track.Composers, "Segment composer") {
+				t.Errorf("CUE metadata leaked to file %q: %+v", name, n.Track)
 			}
 		}
 	}
 	check(imported, "Selected", "Composer")
 	// 作品编辑只改变包内展示，保留每种编码原有的来源身份和共享曲库记录。
 	before := map[string]library.Track{}
-	for _, name := range versions {
+	all := slices.Concat(versions, images)
+	for _, name := range all {
 		id := nodeAt(t, imported, name).SourceTrackID
 		track, err := store.FindTrack(ctx, "admin", id)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if slices.Contains(images, name) && (track.Title != nil && slices.Contains(segmentTitles, *track.Title) || slices.Contains(track.Composers, "Segment composer")) {
+			t.Errorf("segment metadata persisted to shared source %q", name)
+		}
 		before[id] = track
 	}
-	if len(before) != len(versions) {
+	if len(before) != len(all) {
 		t.Fatal("different audio files shared a source identity")
 	}
 	second.Title, second.Composer, second.Number = "Edited", "New composer", 7
+	parts[1].Title = "Renamed segment"
 	_, err = records.UpdateWork(ctx, "admin", work.ID, works.UpdateRequest{
 		ExpectedRevision: work.Revision, Title: work.Title, Discs: draft.Discs,
 	}, "cd-work-edit")
@@ -210,7 +244,7 @@ FILE "02.wav" WAVE
 		t.Fatalf("replayed import lost package identity: %v", err)
 	}
 	check(replay, "Edited", "New composer")
-	for _, name := range versions {
+	for _, name := range all {
 		n := nodeAt(t, list[0], name)
 		old := nodeAt(t, imported, name)
 		if n.ID != old.ID || n.SourceTrackID != old.SourceTrackID || n.AssetID != old.AssetID {

@@ -107,5 +107,5 @@ func (s *Service) Control(ctx context.Context, id, operation string, r ControlRe
 	a.attemptCtx, a.cancelAttempt = context.WithCancel(a.ctx)
 	a.description = d
 	applied = true
-	return d, nil
+	return d.snapshot(), nil
 }

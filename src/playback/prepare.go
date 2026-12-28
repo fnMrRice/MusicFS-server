@@ -12,6 +12,7 @@ import (
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audioformat"
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
@@ -23,6 +24,8 @@ import (
 // The creation semaphore serializes all snapshot reservations, including
 // recovery, so the old and new representations both count against the budget.
 type preparedInput struct {
+	cue                  *cuesheet.Segment
+	cueDurationMs        int64
 	service              *Service
 	track                library.Track
 	path, etag           string
@@ -77,6 +80,9 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, domain.Fail("SOURCE_OFFLINE", "Track is unavailable")
 	}
 	if s.library.SourceType(t.ProviderID) == "network" {
+		if r.Cue != nil {
+			return nil, domain.Fail("UNSUPPORTED", "CUE segments require local audio")
+		}
 		return s.prepareOnline(ctx, owner, t, r)
 	}
 	if s.library.SourceType(t.ProviderID) != "local" {
@@ -91,7 +97,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 	if err != nil {
 		return nil, err
 	}
-	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native"}
+	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native", cue: r.Cue}
 	p.processor, p.decoder = s.audioSnapshot()
 	if len(fixed) > 0 {
 		p.processor = fixed[0]
@@ -128,7 +134,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, domain.Fail("RATE_LIMITED", "Representation exceeds the cache budget")
 	}
 	p.reserved = size
-	processed := p.decodeOutput != "native" || r.Preferences.ForceProcessing || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
+	processed := r.Cue != nil || p.decodeOutput != "native" || r.Preferences.ForceProcessing || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
 	if processed {
 		if p.processing == nil {
 			ctx, err = p.processingLease(ctx)
@@ -175,8 +181,16 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 	if err = p.inspectOriginalProfile(ctx, &t, processed); err != nil {
 		return nil, err
 	}
+	if p.cue != nil {
+		if p.cueDurationMs, err = segmentDuration(*p.cue, t.DurationMs); err != nil {
+			return nil, err
+		}
+	}
 	if err = p.selectProcessingProfile(r.Capabilities, sourceBitrate, processed, len(fixed) > 0); err != nil {
 		return nil, err
+	}
+	if p.cue != nil && !p.processor.RuntimeCapabilities().Cue {
+		return nil, domain.Fail("UNSUPPORTED", "Audio processor cannot play CUE segments")
 	}
 	p.track, p.size, p.etag, p.processed, p.decrypted = t, n, fmt.Sprintf("\"%x\"", hash.Sum(nil)), processed, decrypted
 	ok = true
@@ -214,6 +228,10 @@ func (p *preparedInput) describe(id string, expiry time.Time, transport string) 
 	}
 	if t.DurationMs != nil {
 		d.SeekableRange = &Range{EndMs: *t.DurationMs}
+	}
+	if p.cue != nil {
+		d.Cue = p.cue
+		d.SeekableRange = &Range{EndMs: p.cueDurationMs}
 	}
 	if p.processed {
 		profile := p.profile

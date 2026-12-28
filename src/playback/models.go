@@ -1,6 +1,10 @@
 package playback
 
-import "time"
+import (
+	"time"
+
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
+)
 
 type Format struct {
 	MIME    string `json:"mime"`
@@ -25,11 +29,12 @@ type Preferences struct {
 	DSPExecution    string  `json:"dspExecution"`
 }
 type CreateRequest struct {
-	TrackID        string       `json:"trackId,omitempty"`
-	ForcedSourceID string       `json:"forcedSourceTrackId,omitempty"`
-	SourceTrackID  string       `json:"sourceTrackId"`
-	Capabilities   Capabilities `json:"capabilities"`
-	Preferences    Preferences  `json:"preferences"`
+	Cue            *cuesheet.Segment `json:"cue,omitempty"`
+	TrackID        string            `json:"trackId,omitempty"`
+	ForcedSourceID string            `json:"forcedSourceTrackId,omitempty"`
+	SourceTrackID  string            `json:"sourceTrackId"`
+	Capabilities   Capabilities      `json:"capabilities"`
+	Preferences    Preferences       `json:"preferences"`
 }
 type OutputProfile struct {
 	ID         string  `json:"id,omitempty"`
@@ -54,22 +59,23 @@ type Processing struct {
 	Execution string `json:"execution"`
 }
 type Description struct {
-	SourceTrackID        string        `json:"sourceTrackId"`
-	DSPExecution         string        `json:"dspExecution"`
-	SessionID            string        `json:"sessionId"`
-	AttemptID            string        `json:"attemptId"`
-	AssetID              string        `json:"assetId"`
-	RepresentationID     string        `json:"representationId"`
-	DeliveryMode         string        `json:"deliveryMode"`
-	OutputProfile        OutputProfile `json:"outputProfile"`
-	OutputProfilePending bool          `json:"outputProfilePending,omitempty"`
-	StreamURL            string        `json:"streamUrl"`
-	ExpiresAt            time.Time     `json:"expiresAt"`
-	SeekMode             string        `json:"seekMode"`
-	SeekableRange        *Range        `json:"seekableRange"`
-	PositionOriginMs     int64         `json:"positionOriginMs"`
-	EffectiveProcessing  []Processing  `json:"effectiveProcessing"`
-	ResumeDecision       string        `json:"resumeDecision"`
+	Cue                  *cuesheet.Segment `json:"cue,omitempty"`
+	SourceTrackID        string            `json:"sourceTrackId"`
+	DSPExecution         string            `json:"dspExecution"`
+	SessionID            string            `json:"sessionId"`
+	AttemptID            string            `json:"attemptId"`
+	AssetID              string            `json:"assetId"`
+	RepresentationID     string            `json:"representationId"`
+	DeliveryMode         string            `json:"deliveryMode"`
+	OutputProfile        OutputProfile     `json:"outputProfile"`
+	OutputProfilePending bool              `json:"outputProfilePending,omitempty"`
+	StreamURL            string            `json:"streamUrl"`
+	ExpiresAt            time.Time         `json:"expiresAt"`
+	SeekMode             string            `json:"seekMode"`
+	SeekableRange        *Range            `json:"seekableRange"`
+	PositionOriginMs     int64             `json:"positionOriginMs"`
+	EffectiveProcessing  []Processing      `json:"effectiveProcessing"`
+	ResumeDecision       string            `json:"resumeDecision"`
 }
 type ObservedError struct {
 	Code          string         `json:"code"`

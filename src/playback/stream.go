@@ -23,7 +23,7 @@ type Stream struct {
 	release         func()
 	once            sync.Once
 	processor       audioruntime.Processor
-	decodeOutput    string
+	plan            audiotypes.Plan
 	process         func(io.Writer) error
 	Online          bool
 	OpenOnlineRange func() (io.ReadSeeker, error)
@@ -61,7 +61,7 @@ func (s *Stream) Process(output io.Writer) (err error) {
 	return s.processDirect(output)
 }
 func (s *Stream) processDirect(output io.Writer) error {
-	return s.processor.Process(s.Context, audiotypes.Plan{TaskID: s.Description.AttemptID, AssetID: s.Description.AssetID, Profile: s.Description.OutputProfile.ID, PositionMs: s.Description.PositionOriginMs, DecodeOutput: decodePlanOutput(s.decodeOutput)}, s.File, s.Size, output)
+	return s.processor.Process(s.Context, s.plan, s.File, s.Size, output)
 }
 func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool) (result *Stream, resultErr error) {
 	consumers := 0
@@ -112,8 +112,12 @@ func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool)
 		a.consumers[attempt]++
 	}
 	consumers = a.active
-	stream := &Stream{Description: a.description, File: f, Size: a.size, ETag: a.etag, Context: streamCtx, processor: a.processor}
-	stream.decodeOutput = a.decodeOutput
+	stream := &Stream{Description: a.description.snapshot(), File: f, Size: a.size, ETag: a.etag, Context: streamCtx, processor: a.processor}
+	// 与缓存键一起固定区间和曲内偏移，公开的描述副本不能改变实际处理计划。
+	stream.plan = audiotypes.Plan{
+		TaskID: attempt, AssetID: a.description.AssetID, Profile: a.description.OutputProfile.ID,
+		PositionMs: a.description.PositionOriginMs, Cue: a.description.Cue.Clone(), DecodeOutput: decodePlanOutput(a.decodeOutput),
+	}
 	if s.cache != nil && a.description.DeliveryMode == "processed" {
 		scope := s.cacheScope(a)
 		stream.process = func(output io.Writer) error { return s.processCached(stream, scope, output) }

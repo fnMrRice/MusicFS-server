@@ -76,6 +76,12 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	if err := checkKey(key); err != nil {
 		return Description{}, err
 	}
+	if r.Cue != nil {
+		if !r.Cue.Valid() {
+			return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid CUE segment")
+		}
+		r.Cue = r.Cue.Clone()
+	}
 	if len(r.TrackID) > 128 || (r.ForcedSourceID != "" && (r.TrackID == "" || r.ForcedSourceID != r.SourceTrackID)) || r.SourceTrackID == "" || r.Capabilities.HTMLAudio == r.Capabilities.NativeHTTP || len(r.Capabilities.Formats) > 32 || r.Preferences.GainDB != 0 {
 		return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid playback capabilities or preferences")
 	}
@@ -178,7 +184,7 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	s.sessions[id] = a
 	transferred = true
 	created, instance = true, a.track.ProviderID
-	return a.description, nil
+	return a.description.snapshot(), nil
 }
 func (s *Service) nextAttempt(a *session, position int64) {
 	a.cachePin.Close()

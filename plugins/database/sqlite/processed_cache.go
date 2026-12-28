@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginlog"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
@@ -56,12 +57,15 @@ func authorizeProcessedCache(ctx context.Context, tx *sql.Tx, r processedcache.R
 	}
 	until, err := time.Parse(time.RFC3339Nano, expiry)
 	var d struct {
-		AttemptID        string `json:"attemptId"`
-		AssetID          string `json:"assetId"`
-		DeliveryMode     string `json:"deliveryMode"`
-		PositionOriginMs int64  `json:"positionOriginMs"`
+		Cue              *cuesheet.Segment `json:"cue,omitempty"`
+		AttemptID        string            `json:"attemptId"`
+		AssetID          string            `json:"assetId"`
+		DeliveryMode     string            `json:"deliveryMode"`
+		PositionOriginMs int64             `json:"positionOriginMs"`
 	}
-	if err != nil || !time.Now().Before(until) || json.Unmarshal(raw, &d) != nil || d.AttemptID != a.AttemptID || d.AssetID != i.AssetID || d.DeliveryMode != "processed" || d.PositionOriginMs != i.PositionMs {
+	if err != nil || !time.Now().Before(until) || json.Unmarshal(raw, &d) != nil ||
+		d.AttemptID != a.AttemptID || d.AssetID != i.AssetID || d.DeliveryMode != "processed" ||
+		d.PositionOriginMs != i.PositionMs || processedcache.Bounds(d.Cue) != i.Cue {
 		return domain.Fail("CONFLICT", "Processing cache attempt changed")
 	}
 	return nil

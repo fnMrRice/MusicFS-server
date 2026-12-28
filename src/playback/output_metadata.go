@@ -51,6 +51,9 @@ func (p *preparedInput) inspectOriginalProfile(ctx context.Context, track *libra
 	if metadata.SampleRateHz != nil {
 		p.profile.SampleRate = int(*metadata.SampleRateHz)
 	}
+	if p.cue != nil && metadata.DurationMs != nil && *metadata.DurationMs > 0 {
+		track.DurationMs = metadata.DurationMs
+	}
 	if metadata.BitrateBps != nil && *metadata.BitrateBps > 0 {
 		p.profile.BitrateBps = int(*metadata.BitrateBps)
 	}

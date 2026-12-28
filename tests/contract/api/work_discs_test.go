@@ -10,9 +10,48 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
+
+func TestWorkDiscCueSegmentsRoundTrip(t *testing.T) {
+	f := &packageCatalogFixture{packageHTTPFixture: newPackageHTTP(t)}
+	discs := []works.AlbumDisc{{Number: 1, Tracks: []works.DiscTrack{
+		{Number: 2, Title: "Intro", Source: "CD1/image.flac", Cue: &cuesheet.Segment{StartFrames: 0, EndFrames: new(int64(76))}},
+		{Number: 5, Title: "Main", Source: "CD1/image.flac", Cue: &cuesheet.Segment{StartFrames: 76}},
+	}}}
+	input := map[string]any{
+		"contentType": "cd_album", "title": "Concert", "description": "",
+		"externalIds": []any{}, "credits": []any{}, "tags": []string{}, "discs": discs,
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.ValidateHTTP(t, "CreateWork", raw)
+	var created works.Work
+	f.call(t, "POST", "/works", input, "cue-segment-create", 201, "Work", &created)
+	if !reflect.DeepEqual(created.Discs, discs) {
+		t.Fatalf("segment creation lost file or range: %+v", created.Discs)
+	}
+	path := "/works/" + created.ID
+	delete(input, "contentType")
+	input["expectedRevision"] = created.Revision
+	discs[0].Tracks[0].Cue.EndFrames = new(int64(77))
+	f.call(t, "PUT", path, input, "cue-overlap-edit", 400, "Error", nil)
+	discs[0].Tracks[1].Cue.StartFrames = 77
+	var saved works.Work
+	f.call(t, "PUT", path, input, "cue-segment-edit", 200, "Work", &saved)
+	var detail works.Work
+	f.call(t, "GET", path, nil, "", 200, "Work", &detail)
+	if !reflect.DeepEqual(saved.Discs, discs) || !reflect.DeepEqual(detail.Discs, discs) || detail.Revision != 2 {
+		t.Fatal("CUE boundaries or revision changed on readback")
+	}
+	f.call(t, "PUT", path, input, "cue-segment-edit", 200, "Work", nil)
+	discs[0].Tracks[0].Cue.StartFrames = 1
+	f.call(t, "PUT", path, input, "cue-segment-edit", 409, "Error", nil)
+}
 
 // 两张碟使用相同曲号。覆盖单碟升级为多碟、列表裁剪、基础资料保存和显式清空。
 func TestWorkDiscEditPreserveClearAndReplay(t *testing.T) {
@@ -101,10 +140,21 @@ func TestWorkDiscHTTPRejectsMalformedMetadata(t *testing.T) {
 		"drive-source":     `[{"number":1,"tracks":[{"number":1,"title":"A","composer":"","source":"D:/x.wav"}]}]`,
 		"bad-art":          `[{"number":1,"tracks":[],"coverImage":"data:image/png;base64,AAF="}]`,
 		"unknown-field":    `[{"number":1,"tracks":[],"unrecognized":1}]`,
+		"cue-no-source":    `[{"number":1,"tracks":[{"number":1,"title":"A","composer":"","cue":{"startFrames":1}}]}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			input["discs"] = json.RawMessage(value)
 			f.call(t, "POST", "/works", input, "invalid-disc-"+name, 400, "Error", nil)
+		})
+	}
+	for name, cue := range map[string]string{
+		"null": `null`, "missing-start": `{}`, "null-start": `{"startFrames":null}`, "negative": `{"startFrames":-1}`,
+		"null-end": `{"startFrames":0,"endFrames":null}`, "fraction": `{"startFrames":0.5}`,
+		"unknown": `{"startFrames":0,"extra":1}`, "zero-length": `{"startFrames":4,"endFrames":4}`,
+	} {
+		t.Run("cue-"+name, func(t *testing.T) {
+			input["discs"] = json.RawMessage(`[{"number":1,"tracks":[{"number":1,"title":"A","composer":"","source":"a.wav","cue":` + cue + `}]}]`)
+			f.call(t, "POST", "/works", input, "invalid-cue-"+name, 400, "Error", nil)
 		})
 	}
 	input["contentType"] = "asmr"

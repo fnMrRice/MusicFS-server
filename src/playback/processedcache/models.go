@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
 
@@ -23,6 +24,24 @@ type Identity struct {
 	InputSHA256, WorkerSHA256, DecoderSHA256           string
 	PluginID, PluginVersion, PipelineRevision, Profile string
 	PositionMs                                         int64
+	Cue                                                CueBounds `json:"cue,omitzero"`
+}
+
+// CueBounds 可按值比较。零值为整轨，EndFrames 为 -1 表示播放到文件尾。
+type CueBounds struct {
+	StartFrames int64
+	EndFrames   int64
+}
+
+func Bounds(segment *cuesheet.Segment) CueBounds {
+	if segment == nil {
+		return CueBounds{}
+	}
+	b := CueBounds{StartFrames: segment.StartFrames, EndFrames: -1}
+	if segment.EndFrames != nil {
+		b.EndFrames = *segment.EndFrames
+	}
+	return b
 }
 
 func (i Identity) Key() (string, error) {
@@ -33,6 +52,16 @@ func (i Identity) Key() (string, error) {
 	}
 	if !validHex(i.InputSHA256, 64) || !validHex(i.WorkerSHA256, 64) || !validHex(i.DecoderSHA256, 64) || !timeline.ValidProcessingRevision(i.PipelineRevision) || !timeline.ValidOutputProfile(i.Profile) || i.PositionMs < 0 || i.PositionMs > 86400000 {
 		return "", errors.New("invalid processed cache configuration")
+	}
+	if b := i.Cue; b != (CueBounds{}) {
+		end := b.EndFrames
+		if end == -1 {
+			end = cuesheet.MaxSegmentFrames
+		}
+		if b.StartFrames < 0 || end <= b.StartFrames || end > cuesheet.MaxSegmentFrames ||
+			i.PositionMs*cuesheet.FramesPerSecond >= (end-b.StartFrames)*1000 {
+			return "", errors.New("invalid CUE cache interval")
+		}
 	}
 	raw, err := json.Marshal(i)
 	if err != nil {

@@ -1,11 +1,13 @@
 package works
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/sdk/pluginproto"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
@@ -16,7 +18,7 @@ const (
 	MaxDiscTracks  = 999
 )
 
-// 保留用户排列及未编号碟（0）。独立音轨只引用包内相对路径，整轨 CUE 不绑定独立音源。
+// 保留用户排列及未编号碟（0）。同一音频的区间在整张专辑范围内核对。
 func normalizeDiscs(discs []AlbumDisc) ([]AlbumDisc, error) {
 	if len(discs) == 0 {
 		return slices.Clone(discs), nil
@@ -29,7 +31,8 @@ func normalizeDiscs(discs []AlbumDisc) ([]AlbumDisc, error) {
 	if err != nil || len(raw) > MaxDiscPayload {
 		return nil, invalid
 	}
-	seen, sources := map[int]bool{}, map[string]bool{}
+	seen := map[int]bool{}
+	sources := map[string][]cuesheet.Segment{}
 	result := slices.Clone(discs)
 	for i, disc := range discs {
 		if disc.Number < 0 || disc.Number > 999 || seen[disc.Number] || disc.Tracks == nil || len(disc.Tracks) > MaxDiscTracks {
@@ -48,11 +51,20 @@ func normalizeDiscs(discs []AlbumDisc) ([]AlbumDisc, error) {
 				return nil, invalid
 			}
 			numbers[t.Number] = true
+			if t.Cue != nil && (t.Source == "" || !t.Cue.Valid()) {
+				return nil, invalid
+			}
 			if t.Source != "" {
-				if sources[t.Source] || len(t.Source) > 4096 || !pluginproto.ValidScanPath(t.Source) || strings.IndexFunc(t.Source, unicode.IsControl) >= 0 {
+				if len(t.Source) > 4096 || !pluginproto.ValidScanPath(t.Source) || strings.IndexFunc(t.Source, unicode.IsControl) >= 0 {
 					return nil, invalid
 				}
-				sources[t.Source] = true
+				// 未指定区间视为从第 0 帧到文件末尾，和同一路径的任何其他绑定冲突。
+				var span cuesheet.Segment
+				if t.Cue != nil {
+					t.Cue = t.Cue.Clone()
+					span = *t.Cue
+				}
+				sources[t.Source] = append(sources[t.Source], span)
 			}
 			if t.Title, err = textValue(t.Title, MaxTitleLength, true, false); err != nil {
 				return nil, err
@@ -61,6 +73,17 @@ func normalizeDiscs(discs []AlbumDisc) ([]AlbumDisc, error) {
 				return nil, err
 			}
 			result[i].Tracks[j] = t
+		}
+	}
+	for _, spans := range sources {
+		if len(spans) < 2 {
+			continue
+		}
+		slices.SortFunc(spans, func(a, b cuesheet.Segment) int { return cmp.Compare(a.StartFrames, b.StartFrames) })
+		for i, span := range spans[1:] {
+			if end := spans[i].EndFrames; end == nil || *end > span.StartFrames {
+				return nil, invalid
+			}
 		}
 	}
 	return result, nil

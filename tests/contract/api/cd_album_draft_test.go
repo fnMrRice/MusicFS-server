@@ -72,10 +72,34 @@ func TestCDAlbumDraftReadsOnlyDedicatedProviderBeforeCreatingWork(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(dir, "rip.log"), encoded.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
+	draft = workpackages.CDAlbumDraft{}
 	f.call(t, "POST", prefix+"/inspect", input, "", 200, "CDAlbumDraft", &draft)
 	if draft.Title != "夜曲" || draft.Description != "01. 序曲\n02. 终曲" || draft.DiscTOC != "0:75:225" ||
 		len(draft.Credits) != 1 || draft.Credits[0] != (works.Credit{Role: "artist", Name: "乐团"}) {
 		t.Fatalf("CUE and log draft: title=%q contents=%q TOC=%q credits=%v", draft.Title, draft.Description, draft.DiscTOC, draft.Credits)
+	}
+	if len(draft.Discs) != 1 || len(draft.Discs[0].Tracks) != 2 {
+		t.Fatal("missing audio should retain both entries in the track list")
+	}
+	for _, track := range draft.Discs[0].Tracks {
+		if track.Source != "" || track.Cue != nil {
+			t.Fatal("a missing CUE file created a playable binding")
+		}
+	}
+	const source = "正篇/无BGM/02.wav"
+	cue = strings.Replace(cue, "disc.wav", source, 1)
+	if err := os.WriteFile(filepath.Join(dir, "album.cue"), []byte(cue), 0600); err != nil {
+		t.Fatal(err)
+	}
+	draft = workpackages.CDAlbumDraft{}
+	f.call(t, "POST", prefix+"/inspect", input, "", 200, "CDAlbumDraft", &draft)
+	if len(draft.Discs) != 1 || len(draft.Discs[0].Tracks) != 2 {
+		t.Fatal("one audio file must retain both CUE segments")
+	}
+	a, b := draft.Discs[0].Tracks[0], draft.Discs[0].Tracks[1]
+	if a.Source != source || b.Source != source || a.Cue == nil || b.Cue == nil || a.Cue.StartFrames != 0 ||
+		a.Cue.EndFrames == nil || *a.Cue.EndFrames != 75 || b.Cue.StartFrames != 75 || b.Cue.EndFrames != nil {
+		t.Fatal("unexpected CUE source or frame boundaries in the draft")
 	}
 	var preview workpackages.Preview
 	f.call(t, "POST", "/works/"+work.ID+"/package-previews", input, "", 200, "WorkPackagePreview", &preview)

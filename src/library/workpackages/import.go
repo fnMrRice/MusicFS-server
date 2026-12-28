@@ -70,8 +70,10 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 		if !ok || pkg.Nodes[i].Kind != "audio" {
 			return Package{}, domain.Fail("RESOURCE_CHANGED", "Package audio observation changed")
 		}
-		if track := bindings[pkg.Nodes[i].Path]; track != nil {
-			observation.Title, observation.Composers = discMetadata(track)
+		if track, matched := bindings[pkg.Nodes[i].Path]; matched {
+			if track != nil {
+				observation.Title, observation.Composers = discMetadata(track)
+			}
 		} else if pkg.Kind == "cd_dump" && !cueDiscs[discNumber(pkg.Nodes[i].Path)] {
 			number, composer, title := filenameTrack(observation.RelativePath)
 			if number != "" && title != "" {

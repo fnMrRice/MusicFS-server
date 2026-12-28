@@ -118,9 +118,10 @@ func decodeControl(w http.ResponseWriter, r *http.Request, operation string) (pl
 func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateRequest, error) {
 	var request playback.CreateRequest
 	var wire struct {
-		TrackID        string `json:"trackId"`
-		ForcedSourceID string `json:"forcedSourceTrackId"`
-		SourceTrackID  string `json:"sourceTrackId"`
+		Cue            json.RawMessage `json:"cue"`
+		TrackID        string          `json:"trackId"`
+		ForcedSourceID string          `json:"forcedSourceTrackId"`
+		SourceTrackID  string          `json:"sourceTrackId"`
 		Capabilities   *struct {
 			HTMLAudio  json.RawMessage `json:"htmlAudio"`
 			NativeHTTP json.RawMessage `json:"nativeHttp"`
@@ -138,6 +139,9 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 		return request, domain.Fail("INVALID_ARGUMENT", "sourceTrackId, capabilities, and preferences are required")
 	}
 	request.TrackID, request.ForcedSourceID = wire.TrackID, wire.ForcedSourceID
+	if wire.Cue != nil && (json.Unmarshal(wire.Cue, &request.Cue) != nil || request.Cue == nil) {
+		return request, domain.Fail("INVALID_ARGUMENT", "Invalid CUE segment")
+	}
 	request.SourceTrackID, request.Preferences = wire.SourceTrackID, *wire.Preferences
 	if execution := request.Preferences.DSPExecution; (execution != "" && execution != "client") || request.Preferences.GainDB != 0 {
 		return request, domain.Fail("INVALID_ARGUMENT", "Audio effects run on the playback client")

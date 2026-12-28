@@ -65,7 +65,8 @@ func Serve(w http.ResponseWriter, r *http.Request, stream *playback.Stream) erro
 	go func() { _, err := first.Peek(1024); started <- err }()
 	select {
 	case err := <-started:
-		if err != nil {
+		// 极短分段或定位到末尾时，完整编码输出可能不足 1024 字节。
+		if err != nil && !(stream.Description.Cue != nil && err == io.EOF && first.Buffered() > 0) {
 			return domain.Fail("UNSUPPORTED", "Audio processing could not produce a playable stream")
 		}
 	case <-time.After(10 * time.Second):

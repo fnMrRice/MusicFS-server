@@ -4,6 +4,8 @@ package works
 import (
 	"context"
 	"time"
+
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 )
 
 const (
@@ -26,10 +28,11 @@ type Credit struct {
 }
 
 type DiscTrack struct {
-	Number   int    `json:"number"`
-	Composer string `json:"composer"`
-	Title    string `json:"title"`
-	Source   string `json:"source,omitempty"`
+	Number   int               `json:"number"`
+	Composer string            `json:"composer"`
+	Title    string            `json:"title"`
+	Source   string            `json:"source,omitempty"`
+	Cue      *cuesheet.Segment `json:"cue,omitempty"`
 }
 
 type AlbumDisc struct {

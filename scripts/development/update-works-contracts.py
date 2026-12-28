@@ -66,14 +66,23 @@ definitions = {
     "Works": obj({"items": array(ref("Work"), 100),
                   "nextAfter": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}}),
 }
+definitions["CueSegment"] = {
+    "type": "object", "additionalProperties": False, "required": ["startFrames"],
+    "description": "本地音频的 CUE 帧区间，每秒 75 帧。包含起点，不含终点。省略终点播放至文件尾。",
+    "properties": {"startFrames": {"type": "integer", "minimum": 0, "maximum": 6479999},
+                   "endFrames": {"type": "integer", "minimum": 1, "maximum": 6480000}},
+}
 disc_track = obj({
     "number": {"type": "integer", "minimum": 1, "maximum": 999,
                "description": "同一碟内唯一的曲号，不同碟可重复。"},
     "composer": text(256), "title": text(256, 1),
 })
 disc_track["properties"]["source"] = {
-    **text(4096), "description": "作品包内相对音频路径。未绑定或多轨共用一个文件时省略。"
+    **text(4096), "description": "作品包内相对音频路径。同源多曲必须分别指定互不重叠的 cue。"
 }
+disc_track["properties"]["cue"] = ref("CueSegment")
+disc_track["if"] = {"required": ["cue"]}
+disc_track["then"] = {"required": ["source"], "properties": {"source": text(4096, 1)}}
 album_disc = obj({
     "number": {"type": "integer", "minimum": 0, "maximum": 999,
                "description": "专辑内唯一的碟号，0 表示未编号。"},

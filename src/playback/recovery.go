@@ -204,6 +204,9 @@ func (s *Service) beginRecovery(ctx context.Context, id string, r RecoverSourceR
 	if a.track.ID == r.TargetSourceTrackID {
 		return nil, nil, domain.Fail("INVALID_ARGUMENT", "Use same-source recovery for the current source")
 	}
+	if a.description.Cue != nil {
+		return nil, nil, domain.Fail("RESTART_REQUIRED", "Select the CUE segment on the replacement source")
+	}
 	if a.description.SeekableRange == nil || r.PositionMs < a.description.SeekableRange.StartMs || r.PositionMs >= a.description.SeekableRange.EndMs {
 		return nil, nil, domain.Fail("INVALID_ARGUMENT", "Position is outside the verified track range")
 	}

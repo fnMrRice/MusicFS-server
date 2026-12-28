@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
@@ -78,14 +79,24 @@ func recoveryCurrent(ctx context.Context, tx *sql.Tx, c timeline.Commit) error {
 		return domain.Fail("SESSION_EXPIRED", "Playback session expired")
 	}
 	var description struct {
-		AttemptID string `json:"attemptId"`
-		AssetID   string `json:"assetId"`
+		AttemptID string            `json:"attemptId"`
+		AssetID   string            `json:"assetId"`
+		Cue       *cuesheet.Segment `json:"cue,omitempty"`
 	}
 	if err = json.Unmarshal(raw, &description); err != nil {
 		return err
 	}
 	if description.AttemptID != c.PreviousAttemptID || description.AssetID != c.Check.From.AssetID {
 		return domain.Fail("CONFLICT", "Playback recovery attempt changed")
+	}
+	if c.Continue {
+		var next struct {
+			Cue *cuesheet.Segment `json:"cue,omitempty"`
+		}
+		if json.Unmarshal(c.Description, &next) != nil || !description.Cue.Equal(next.Cue) ||
+			(description.Cue != nil && c.Check.From != c.Check.To) {
+			return domain.Fail("CONFLICT", "Playback recovery segment changed")
+		}
 	}
 	return nil
 }

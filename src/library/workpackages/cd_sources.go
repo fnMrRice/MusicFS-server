@@ -66,8 +66,13 @@ func confirmedSources(work works.Work) cdSources {
 			if t.Source == "" {
 				continue
 			}
-			result.exact[t.Source] = t
 			key := sourceKey(t.Source)
+			// 区间资料只属于逻辑曲目，整轨及其其他编码都沿用文件本身的标签。
+			if t.Cue != nil {
+				result.versions[key] = nil
+				continue
+			}
+			result.exact[t.Source] = t
 			// 同一首的不同编码若被独立编辑，第三种编码没有唯一归属。
 			if _, exists := result.versions[key]; exists {
 				result.versions[key] = nil
@@ -80,7 +85,7 @@ func confirmedSources(work works.Work) cdSources {
 }
 
 func (s cdSources) bindings(pkg Package) map[string]*works.DiscTrack {
-	if pkg.Kind != "cd_dump" || len(s.exact) == 0 {
+	if pkg.Kind != "cd_dump" || len(s.versions) == 0 {
 		return nil
 	}
 	matches := make(map[string]*works.DiscTrack)
@@ -89,11 +94,14 @@ func (s cdSources) bindings(pkg Package) map[string]*works.DiscTrack {
 		if node.Kind != "audio" {
 			continue
 		}
-		if track := s.exact[node.Path]; track != nil {
-			matches[node.Path] = track
-		}
 		key := sourceKey(node.Path)
-		if s.versions[key] != nil {
+		track, exists := s.versions[key]
+		if !exists {
+			continue
+		}
+		// 记录已匹配但禁止推断的来源，导入时也跳过按文件名提取曲名。
+		matches[node.Path] = s.exact[node.Path]
+		if track != nil {
 			versions.add(key, node.Path)
 		}
 	}

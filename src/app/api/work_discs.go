@@ -19,6 +19,7 @@ func (discs *workDiscsInput) UnmarshalJSON(raw []byte) error {
 			Title    string          `json:"title"`
 			Composer *string         `json:"composer"`
 			Source   json.RawMessage `json:"source"`
+			Cue      json.RawMessage `json:"cue"`
 		} `json:"tracks"`
 	}
 	decode := json.NewDecoder(bytes.NewReader(raw))
@@ -43,6 +44,9 @@ func (discs *workDiscsInput) UnmarshalJSON(raw []byte) error {
 			}
 			track := works.DiscTrack{Number: t.Number, Title: t.Title, Composer: *t.Composer}
 			if t.Source != nil && (t.Source[0] != '"' || json.Unmarshal(t.Source, &track.Source) != nil) {
+				return invalidWorkInput()
+			}
+			if t.Cue != nil && (json.Unmarshal(t.Cue, &track.Cue) != nil || track.Cue == nil) {
 				return invalidWorkInput()
 			}
 			disc.Tracks[j] = track

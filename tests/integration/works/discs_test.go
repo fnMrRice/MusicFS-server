@@ -7,10 +7,52 @@ import (
 	"testing"
 
 	"github.com/fnMrRice/MusicFS-server/plugins/database/sqlite"
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/sdk/scraper"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
+
+func TestDiscCueIntervalsAreCheckedAcrossDiscsWithoutReordering(t *testing.T) {
+	// 同一文件按用户指定的曲序保存，按时间轴检查区间。允许相接和间隔。
+	track := func(n int, start int64, end *int64) works.DiscTrack {
+		return works.DiscTrack{Number: n, Source: "image.wav", Title: "Song", Cue: &cuesheet.Segment{StartFrames: start, EndFrames: end}}
+	}
+	request := works.UpdateRequest{ExpectedRevision: 1, Title: "Album", Discs: []works.AlbumDisc{
+		{Number: 1, Tracks: []works.DiscTrack{track(1, 172, nil), track(3, 0, new(int64(75)))}},
+		{Number: 2, Tracks: []works.DiscTrack{track(2, 75, new(int64(150)))}},
+	}}
+	saved, err := works.NormalizeUpdate(request)
+	if err != nil || !reflect.DeepEqual(saved.Discs, request.Discs) {
+		t.Fatalf("valid intervals or track order lost: %v", err)
+	}
+	request.Discs[0].Tracks[0].Cue.StartFrames = 1
+	*request.Discs[0].Tracks[1].Cue.EndFrames = 125
+	if saved.Discs[0].Tracks[0].Cue.StartFrames != 172 || *saved.Discs[0].Tracks[1].Cue.EndFrames != 75 {
+		t.Fatal("normalized CUE data aliases the input")
+	}
+	for name, alter := range map[string]func(*works.DiscTrack){
+		"negative":      func(t *works.DiscTrack) { t.Cue.StartFrames = -1 },
+		"empty-range":   func(t *works.DiscTrack) { t.Cue.EndFrames = new(t.Cue.StartFrames) },
+		"out-of-range":  func(t *works.DiscTrack) { t.Cue.EndFrames = new(int64(cuesheet.MaxSegmentFrames + 1)) },
+		"missing-file":  func(t *works.DiscTrack) { t.Source = "" },
+		"whole-file":    func(t *works.DiscTrack) { t.Cue = nil },
+		"duplicate":     func(t *works.DiscTrack) { t.Cue.StartFrames = 0 },
+		"overlap-start": func(t *works.DiscTrack) { t.Cue.StartFrames-- },
+		"overlap-end":   func(t *works.DiscTrack) { t.Cue.EndFrames = new(int64(173)) },
+		"open-middle":   func(t *works.DiscTrack) { t.Cue.EndFrames = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			edit, err := works.NormalizeUpdate(saved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			alter(&edit.Discs[1].Tracks[0])
+			_, err = works.NormalizeUpdate(edit)
+			requireCode(t, err, "INVALID_ARGUMENT")
+		})
+	}
+}
 
 func TestDiscMetadataSurvivesIndependentScraperSelection(t *testing.T) {
 	store, _ := workStore(t)

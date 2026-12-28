@@ -82,28 +82,51 @@ func assignTrackNumbers(tracks []works.DiscTrack) {
 	}
 }
 
-// 同一文件承载多个 CUE 区间时没有独立可播音频，不将整轨误绑到某一首。
-func sheetTracks(sheet discSheet, files map[string]bool, versions cdVersions) []works.DiscTrack {
-	name := func(t cuesheet.Track) string {
-		return path.Join(path.Dir(sheet.path), sheet.sheet.Files[t.FileIndex].Path)
+// 每条 FILE 指令有自己的时间轴。按文件确定来源，避免把同一整轨的后续区间当作重复绑定。
+func sheetTracks(sheet discSheet, files map[string]bool, versions cdVersions, claimed map[discFile]string) []works.DiscTrack {
+	type reference struct {
+		name    string
+		key     discFile
+		invalid bool
 	}
-	counts := map[discFile]int{}
+	refs := map[int]reference{}
+	fileCount := map[discFile]int{}
 	for _, t := range sheet.sheet.Tracks {
-		counts[sourceKey(name(t))]++
+		ref, ok := refs[t.FileIndex]
+		if !ok {
+			ref.name = path.Join(path.Dir(sheet.path), sheet.sheet.Files[t.FileIndex].Path)
+			ref.key = sourceKey(ref.name)
+			fileCount[ref.key]++
+		}
+		span := cuesheet.Segment{StartFrames: t.StartFrames, EndFrames: t.EndFrames}
+		if !span.Valid() {
+			// 同文件内的区间共用边界。越界时保留曲序，整份文件交由用户确认。
+			ref.invalid = true
+		}
+		refs[t.FileIndex] = ref
 	}
 	tracks := make([]works.DiscTrack, 0, len(sheet.sheet.Tracks))
 	for _, t := range sheet.sheet.Tracks {
+		ref := refs[t.FileIndex]
+		if owner := claimed[ref.key]; owner != "" && owner != sheet.path {
+			continue
+		}
 		track := works.DiscTrack{Number: t.Number, Title: draftLine(t.Title)}
 		if track.Title == "" {
 			track.Title = fmt.Sprintf("Track %02d", t.Number)
 		}
-		source := name(t)
-		key := sourceKey(source)
-		if counts[key] == 1 {
-			if files[source] {
-				track.Source = source
-			} else {
-				track.Source = versions.first(key)
+		if !ref.invalid {
+			if files[ref.name] {
+				track.Source = ref.name
+			} else if fileCount[ref.key] == 1 {
+				track.Source = versions.first(ref.key)
+			}
+		}
+		if track.Source != "" {
+			claimed[ref.key] = sheet.path
+			// 仅一首且从第 0 帧开始的独立文件沿用整文件播放。
+			if t.StartFrames != 0 || t.EndFrames != nil {
+				track.Cue = &cuesheet.Segment{StartFrames: t.StartFrames, EndFrames: t.EndFrames}
 			}
 		}
 		tracks = append(tracks, track)
@@ -170,20 +193,14 @@ func (draft *CDAlbumDraft) arrangeDiscs(sheets []discSheet, audio []library.Pack
 	}
 	slices.Sort(numbers)
 	var sections []string
-	seen := map[string]bool{}
+	claimed := map[discFile]string{}
 	for _, n := range numbers {
 		d := discs[n]
 		part := CDAlbumDraft{}
 		item := works.AlbumDisc{Number: n, Tracks: []works.DiscTrack{}}
 		if len(d.sheets) > 0 {
 			for _, sheet := range d.sheets {
-				for _, track := range sheetTracks(sheet, files, versions) {
-					if track.Source != "" && seen[track.Source] {
-						continue
-					}
-					seen[track.Source] = true
-					item.Tracks = append(item.Tracks, track)
-				}
+				item.Tracks = append(item.Tracks, sheetTracks(sheet, files, versions, claimed)...)
 			}
 		} else {
 			for _, file := range d.files {
