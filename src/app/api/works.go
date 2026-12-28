@@ -12,7 +12,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library/works"
 )
 
-// RegisterWorks 注册通用作品资料端点，当前不接受文件路径或作品包导入。
+// RegisterWorks 注册作品资料端点，作品包的检查和导入使用单独的端点。
 func (s *Server) RegisterWorks(service *works.Service) {
 	s.Handle("GET /api/v1/content-types", true, false, func(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
@@ -38,7 +38,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]any{"items": items, "nextAfter": next})
 	})
-	const maxCreateBytes = MaxRequestBytes + (works.MaxCoverBytes+2)/3*4 + 64
+	const maxCreateBytes = MaxRequestBytes + (works.MaxCoverBytes+2)/3*4 + works.MaxDiscPayload + 64
 	s.registerBounded("POST /api/v1/works", true, true, s.options.ControlTimeout, maxCreateBytes, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ContentType *string `json:"contentType"`
@@ -55,7 +55,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 			return invalidWorkInput()
 		}
 		result, err := service.CreateWork(r.Context(), domain.LibraryScope, works.CreateRequest{
-			ContentType: *input.ContentType, Title: *input.Title, Description: *input.Description,
+			Discs: input.Discs, ContentType: *input.ContentType, Title: *input.Title, Description: *input.Description,
 			CoverImage: input.CoverImage, CoverURL: input.CoverURL, DiscTOC: input.DiscTOC,
 			ShowInTrackList: *input.ShowInTrackList,
 			ExternalIDs:     *input.ExternalIDs, Credits: *input.Credits, Tags: *input.Tags,
@@ -107,20 +107,21 @@ func (s *Server) RegisterWorks(service *works.Service) {
 		}
 		return WriteJSON(w, http.StatusOK, map[string]int64{"deletedWorks": count})
 	})
-	s.Handle("PUT /api/v1/works/{id}", true, true, func(w http.ResponseWriter, r *http.Request) error {
+	const maxUpdateBytes = MaxRequestBytes + works.MaxDiscPayload
+	s.registerBounded("PUT /api/v1/works/{id}", true, true, s.options.ControlTimeout, maxUpdateBytes, func(w http.ResponseWriter, r *http.Request) error {
 		var input struct {
 			ExpectedRevision *int64 `json:"expectedRevision"`
 			workFieldsInput
 		}
 		input.ShowInTrackList = new(bool)
-		if err := DecodeJSON(w, r, &input); err != nil {
+		if err := decodeJSONLimit(w, r, &input, maxUpdateBytes); err != nil {
 			return err
 		}
 		if input.ExpectedRevision == nil || !input.valid() {
 			return invalidWorkInput()
 		}
 		result, err := service.UpdateWork(r.Context(), domain.LibraryScope, r.PathValue("id"), works.UpdateRequest{
-			ExpectedRevision: *input.ExpectedRevision, Title: *input.Title, Description: *input.Description,
+			Discs: input.Discs, ExpectedRevision: *input.ExpectedRevision, Title: *input.Title, Description: *input.Description,
 			ShowInTrackList: *input.ShowInTrackList,
 			ExternalIDs:     *input.ExternalIDs, Credits: *input.Credits, Tags: *input.Tags,
 		}, r.Header.Get("Idempotency-Key"))
@@ -132,6 +133,7 @@ func (s *Server) RegisterWorks(service *works.Service) {
 }
 
 type workFieldsInput struct {
+	Discs           workDiscsInput      `json:"discs,omitempty"`
 	ShowInTrackList *bool               `json:"showInTrackList"`
 	Title           *string             `json:"title"`
 	Description     *string             `json:"description"`

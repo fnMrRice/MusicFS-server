@@ -1,6 +1,6 @@
 # 内容类型与作品资料
 
-状态：2026-10-22。本文描述手工作品资料；文件关联通过显式[导入本地作品包](work-packages.md)完成，不因建档自动关联 SourceAlbum、Recording 或来源曲目。总体阶段和界面目标见[内容库设计](../../../docs/content-library.md)及[作品库页面](../../../docs/ui-works.md)。
+本文描述手工作品资料；文件关联通过显式[导入本地作品包](work-packages.md)完成，不因建档自动关联 SourceAlbum、Recording 或来源曲目。总体阶段和界面目标见[内容库设计](../../../docs/content-library.md)及[作品库页面](../../../docs/ui-works.md)。
 
 ## 内容类型
 
@@ -27,8 +27,8 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 | `POST /api/v1/works` | 新建曲库作品，校验已注册类型及其角色／编号命名空间 |
 | `GET /api/v1/works/{id}` | 读取曲库作品；未知作品返回404；类型不再注册仍可读 |
 | `GET /api/v1/works/{id}/cover` | 读取创建时保存的 JPEG 或 PNG 封面，按作品归属鉴权，缺少图片返回 404 |
-| `PUT /api/v1/works/{id}` | 按 `expectedRevision` 完整替换资料，不能更改内容类型 |
-| `GET /api/v1/works` | 按本人范围检索，返回 `items/nextAfter` |
+| `PUT /api/v1/works/{id}` | 按 `expectedRevision` 替换基础资料，`discs` 可独立保留或清空，内容类型固定 |
+| `GET /api/v1/works` | 在曲库中检索，返回 `items/nextAfter`，省略每项的 `discs` |
 | `DELETE /api/v1/works/{id}` | 在数据库标记作品已删除，成功返回 204。清理前重复删除也返回 204 |
 | `POST /api/v1/database/cleanup` | 清理曲库中已标记的作品及其资料、包和 CD 专辑关联，返回 `deletedWorks` 数量 |
 
@@ -51,9 +51,31 @@ CD 专辑支持艺术家、作曲、演奏者及发行目录编号。ASMR 支持
 
 标题最多256字符，简介最多16384字符；外部编号最多32项，编号值最多256字符；署名最多128项，名称最多256字符；标签最多64项，每项最多64字符。字符串按规范去除首尾空白，简介允许换行及制表符，其他字段拒绝控制字符。角色、命名空间及类型使用小写 ASCII 标识符。相同编号允许出现在不同作品，不自动合并；单个作品的重复编号、署名和标签拒绝。
 
-CD 专辑创建请求可携带 `discToc`，按 CUETools 格式记录各轨起点和导出区起点。可选 `coverImage` 接收 JPEG 或 PNG 的 base64 data URL，图片最多 512 KiB、宽高各不超过 2048 像素。选用在线封面时可改传 `coverUrl`，地址须使用 HTTPS 且属于已注册刮削来源声明的图片主机。创建端点为图片预留正文空间，编辑端点的正文上限为 64 KiB。基础资料编辑保留建档时的 TOC 和封面。
+CD 专辑创建请求可携带 `discToc`，按 CUETools 格式记录各轨起点和导出区起点。可选 `coverImage` 接收 JPEG 或 PNG 的 base64 data URL，图片最多 512 KiB、宽高各不超过 2048 像素。选用在线封面时可改传 `coverUrl`，地址须使用 HTTPS 且属于已注册刮削来源声明的图片主机。初始专辑封面在编辑基础资料时保留。
 
 返回 `workId/contentType/title/description/externalIds/credits/tags/showInTrackList/revision/createdAt/updatedAt`，时间为 UTC。作品列表与详情按需返回 `discToc` 和只读的 `coverPath`。封面依次取显式选用的 `artwork`、创建时设定的封面、详情配图和 `albumTracks` 配图。详情配图在 CD 专辑优先取 `albumDetails`，其他类型优先取 `workDetails`。本地图片返回作品封面端点路径，在线图片返回原地址。未知／停用类型可读，写入需要该类型仍注册。
+
+## CD 分碟资料
+
+`cd_album` 在创建和编辑时可写入 `discs`。作品详情按保存的顺序返回碟片和曲目。列表只给出专辑摘要，编辑前需读取详情。下面的片段展示两张碟都含有第 1 首的情况。
+
+```json
+{
+  "discs": [
+    {"number": 1, "tracks": [
+      {"number": 1, "composer": "林海", "title": "序曲", "source": "Disc 1/01.wav"}
+    ]},
+    {"number": 2, "tracks": [
+      {"number": 1, "composer": "", "title": "终曲", "source": "Disc 2/01.flac"}
+    ]}
+  ]
+}
+```
+
+- 每张专辑最多 99 碟。碟号 `number` 取 0 至 999，在专辑内唯一，0 表示未编号。每碟必须带 `tracks` 数组，可为空，最多 999 首。曲号在同一碟内唯一，取 1 至 999。
+- 每首必须有 `number`、`title` 和 `composer`。曲名和作曲各最多 256 个字符，曲名必填，未知作曲可用空字符串。可选的 `source` 为[作品包](work-packages.md)内相对音频路径，最多 4096 字节，使用正斜杠。不同曲目不能绑定同一路径。未绑定时省略，或传入空字符串。该字段不授予文件访问权限。
+- 每碟可提供 `coverImage`，格式和尺寸限制与本地专辑封面相同。没有独立封面时使用专辑封面。所有碟片连同内嵌封面序列化为 JSON 后合计最多 6 MiB。编辑请求正文上限为 6 MiB 加 64 KiB，创建时另为专辑封面预留空间。
+- 编辑时省略 `discs` 保留原资料，传入数组替换整组，传入 `[]` 清空。未保存分碟时详情省略该字段。相同幂等键下，“省略”和“清空”是不同的请求。单碟可保存 `discToc`，创建多碟时需省略该字段。单碟改为多碟后清除旧 TOC。
 
 ## 检索与分页
 
@@ -69,4 +91,4 @@ SQLite `026_works.sql` 新增作品、外部编号、署名与标签索引；业
 
 针对性验收包括 SDK／注册表校验、作品重开持久化、账号隔离、并发修订、幂等、筛选分页、025→026迁移和HTTP／Schema校验。Web 提供手工资料入口，浏览器验证由 Web 仓库维护。
 
-CUE 纯解析另见 [SDK说明](../../sdk/cuesheet/README.md)。它不读文件、不建档、也不创建播放会话；作品包导入中 CUE 仍作为附件，逻辑音轨持久化、音频区间验证和分段播放属于后续阶段。
+分碟资料随作品文档持久化。HTTP 合同测试可用 `go test -count=1 -run '^Test(WorkDisc|CDDisc|CDAlbumDraft)' ./tests/contract/api` 复验。CUE 解析见 [SDK 说明](../../sdk/cuesheet/README.md)。多首曲目共用一个整轨文件时可展示曲序，分段播放仍待实现。

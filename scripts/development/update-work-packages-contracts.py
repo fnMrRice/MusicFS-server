@@ -31,6 +31,7 @@ cd_draft = obj({
     "credits": array(obj({"role": {"enum": ["artist", "composer"]}, "name": text(256, 1)}), 128, True),
 })
 cd_draft["properties"].update({
+    "discs": helpers["discs"],
     "discToc": text(1200, 1),
     "coverImage": {"type": "string", "maxLength": 699075, "pattern": "^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$"},
 })
@@ -71,18 +72,18 @@ def operation(name, model, description, request=None, idempotent=False):
 
 
 work_id = [{"$ref": "#/components/parameters/ID"}]
-browse = operation("browseWorkPackageDirectories", "WorkPackageDirectories", "只浏览本人已授权来源根内相对目录，不返回绝对路径；最多1000个子目录，超限失败。")
+browse = operation("browseWorkPackageDirectories", "WorkPackageDirectories", "只浏览曲库已授权来源根内相对目录，不返回绝对路径；最多1000个子目录，超限失败。")
 browse["parameters"] = [{"name": key, "in": "query", "required": True, "schema": schema} for key, schema in location.items()]
 browse["parameters"][0]["schema"] = {"$ref": "./http.schema.json#/$defs/InstanceID"}
 paths = {
     "/cd-album-draft/package-sources": {"get": operation("listCDAlbumDraftSources", "WorkPackageSources", "列出可为新专辑选择的 CD 抓轨来源及授权根。")},
     "/cd-album-draft/package-directories": {"get": {**operation("browseCDAlbumDraftDirectories", "WorkPackageDirectories", "浏览 CD 抓轨来源中已授权的直接子目录。"), "parameters": browse["parameters"]}},
-    "/cd-album-draft/inspect": {"post": operation("inspectCDAlbumDraft", "CDAlbumDraft", "从授权目录的 CUE、抓轨日志、音频文件名和封面提取可编辑的专辑草稿。", "CDAlbumDraftSelection")},
-    "/works/{id}/package-sources": {"parameters": work_id, "get": operation("listWorkPackageSources", "WorkPackageSources", "本人可用的本地来源与已配置根；不接受查询参数。")},
+    "/cd-album-draft/inspect": {"post": operation("inspectCDAlbumDraft", "CDAlbumDraft", "从授权目录的 CUE、抓轨日志、音频文件名和封面提取可编辑的专辑草稿，按碟列出曲号、曲名、作曲、关联音频及可用的碟片封面。", "CDAlbumDraftSelection")},
+    "/works/{id}/package-sources": {"parameters": work_id, "get": operation("listWorkPackageSources", "WorkPackageSources", "列出曲库中可用的目录来源及其已配置的授权根。")},
     "/works/{id}/package-directories": {"parameters": work_id, "get": browse},
-    "/works/{id}/package-previews": {"parameters": work_id, "post": operation("previewWorkPackage", "WorkPackagePreview", "必须指定副本类型directory或cd_dump；完整有界枚举目录并保留15分钟的本人预览，不发布音轨或作品包。最多5000节点、32层，链接及不完整读取失败。", "WorkPackageSelection")},
+    "/works/{id}/package-previews": {"parameters": work_id, "post": operation("previewWorkPackage", "WorkPackagePreview", "必须指定副本类型directory或cd_dump；完整有界枚举目录并保留15分钟的曲库预览，不发布音轨或作品包。最多5000节点、32层，链接及不完整读取失败。", "WorkPackageSelection")},
     "/works/{id}/packages": {"parameters": work_id,
-        "get": operation("listWorkPackages", "WorkPackages", "读取本人作品包及目录树；音轨引用导入版本，附件按节点ID重新授权读取。"),
+        "get": operation("listWorkPackages", "WorkPackages", "读取曲库作品包及目录树；音轨引用导入版本，附件按节点ID重新授权读取。"),
         "post": operation("importWorkPackage", "WorkPackage", "确认预览、重新校验快照并原子保存音轨与树；同位置更新原包，变化返回409。稳定幂等键支持24小时重放，包括Server重启后的成功确认。", "WorkPackageImport", True)},
     "/works/{id}/packages/{packageId}/attachments/{nodeId}": {
         "parameters": work_id + [{"name": name, "in": "path", "required": True, "schema": identifier} for name in ("packageId", "nodeId")],

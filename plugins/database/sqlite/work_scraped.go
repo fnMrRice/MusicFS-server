@@ -2,7 +2,9 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/scraper"
@@ -64,7 +66,12 @@ func (s *Store) SelectWorkScrapedField(ctx context.Context, owner, id string, re
 	if field.Item.ID == "" {
 		return 0, domain.Fail("NOT_FOUND", "Scraper candidate expired or unavailable")
 	}
-	work, err := readWork(ctx, m.tx, owner, id)
+	// 选用在线资料仅返回修订号。清理回执需要作品 ID，无需为每个字段重复读写整套分碟封面。
+	work := works.Work{ID: id}
+	err = m.tx.QueryRowContext(ctx, "SELECT revision FROM works WHERE owner=? AND id=? AND deleted=0", owner, id).Scan(&work.Revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, domain.Fail("NOT_FOUND", "Work not found")
+	}
 	if err != nil {
 		return 0, err
 	}

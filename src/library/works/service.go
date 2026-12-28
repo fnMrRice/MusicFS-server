@@ -40,6 +40,9 @@ func (s *Service) UpdateWork(ctx context.Context, owner, id string, input Update
 	if err != nil {
 		return Work{}, err
 	}
+	if len(normalized.Discs) > 0 && current.ContentType != "cd_album" {
+		return Work{}, domain.Fail("INVALID_ARGUMENT", "Disc metadata requires a CD album")
+	}
 	if err = s.validateType(current.ContentType, normalized.ShowInTrackList, normalized.Credits, normalized.ExternalIDs); err != nil {
 		return Work{}, err
 	}

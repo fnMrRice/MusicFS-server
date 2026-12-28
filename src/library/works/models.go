@@ -25,7 +25,21 @@ type Credit struct {
 	Name string `json:"name"`
 }
 
+type DiscTrack struct {
+	Number   int    `json:"number"`
+	Composer string `json:"composer"`
+	Title    string `json:"title"`
+	Source   string `json:"source,omitempty"`
+}
+
+type AlbumDisc struct {
+	Number     int         `json:"number"`
+	Tracks     []DiscTrack `json:"tracks"`
+	CoverImage string      `json:"coverImage,omitempty"`
+}
+
 type Work struct {
+	Discs           []AlbumDisc  `json:"discs,omitempty"`
 	ID              string       `json:"workId"`
 	Owner           string       `json:"-"`
 	ContentType     string       `json:"contentType"`
@@ -43,6 +57,7 @@ type Work struct {
 }
 
 type CreateRequest struct {
+	Discs           []AlbumDisc  `json:"discs,omitempty"`
 	ContentType     string       `json:"contentType"`
 	CoverImage      string       `json:"coverImage,omitempty"`
 	CoverURL        string       `json:"coverUrl,omitempty"`
@@ -55,8 +70,9 @@ type CreateRequest struct {
 	Tags            []string     `json:"tags"`
 }
 
-// UpdateRequest 完整替换可编辑资料；作品类型在创建后保持不变。
+// UpdateRequest 中省略 Discs 保留现有分碟，显式空数组清空。两者必须产生不同的幂等摘要。
 type UpdateRequest struct {
+	Discs            []AlbumDisc  `json:"discs,omitzero"`
 	ExpectedRevision int64        `json:"expectedRevision"`
 	ShowInTrackList  bool         `json:"showInTrackList,omitempty"`
 	Title            string       `json:"title"`

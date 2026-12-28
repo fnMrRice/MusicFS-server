@@ -98,7 +98,7 @@ func (s *Store) Works(ctx context.Context, owner string, query works.Query) ([]w
 		args = append(args, query.Credit)
 	}
 	args = append(args, query.Limit)
-	rows, err := s.DB.QueryContext(ctx, `SELECT json_patch(w.document,'{"coverImage":null}') FROM works w WHERE `+strings.Join(clauses, " AND ")+" ORDER BY w.id LIMIT ?", args...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT json_patch(w.document,'{"coverImage":null,"discs":null}') FROM works w WHERE `+strings.Join(clauses, " AND ")+" ORDER BY w.id LIMIT ?", args...)
 	if err != nil {
 		return nil, err
 	}

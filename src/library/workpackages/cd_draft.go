@@ -2,13 +2,12 @@ package workpackages
 
 import (
 	"context"
-	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"io"
 	"path"
 	"slices"
 	"strings"
 
-	"github.com/fnMrRice/MusicFS-server/sdk/contenttype"
+	scraperlocal "github.com/fnMrRice/MusicFS-server/plugins/scraper/local"
 	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
@@ -16,11 +15,12 @@ import (
 )
 
 type CDAlbumDraft struct {
-	Title       string         `json:"title"`
-	Description string         `json:"description"`
-	Credits     []works.Credit `json:"credits"`
-	CoverImage  string         `json:"coverImage,omitempty"`
-	DiscTOC     string         `json:"discToc,omitempty"`
+	Discs       []works.AlbumDisc `json:"discs,omitempty"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Credits     []works.Credit    `json:"credits"`
+	CoverImage  string            `json:"coverImage,omitempty"`
+	DiscTOC     string            `json:"discToc,omitempty"`
 }
 
 // InspectCDAlbum 只读查验选定目录的附件，确认创建前不记录作品、曲目或文件包。
@@ -49,10 +49,8 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 			return size <= cuesheet.MaxSheetBytes
 		case ".log":
 			return size <= cuesheet.MaxSheetBytes
-		case ".jpg", ".jpeg", ".png", ".gif":
-			return size <= 16<<20 && coverRank(base) >= 0
 		}
-		return false
+		return coverCandidate(base, size)
 	}
 	entries, err := s.library.PackageMetadataEntries(ctx, owner, input.ProviderID, input.RootID, input.Path, wantFile)
 	if err != nil {
@@ -108,52 +106,67 @@ func (s *Service) InspectCDAlbum(ctx context.Context, owner string, input Select
 			} else if toc := eacLogTOC(text); toc != "" && !slices.Contains(layouts, toc) {
 				layouts = append(layouts, toc)
 			}
-		case ".jpg", ".jpeg", ".png", ".gif":
-			if entry.SizeBytes <= 16<<20 && coverRank(entry.Name) >= 0 {
+		default:
+			if coverCandidate(entry.Name, entry.SizeBytes) {
 				covers = append(covers, entry)
 			}
 		}
 	}
-	draft.applySheets(sheets)
-	slices.SortFunc(audio, func(a, b library.PackageEntry) int {
-		if c := contenttype.CompareNames(a.Name, b.Name); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Path, b.Path)
-	})
-	if len(sheets) == 0 {
-		draft.applyFilenames(audio)
+	multiDisc, err := draft.arrangeDiscs(sheets, audio)
+	if err != nil {
+		return CDAlbumDraft{}, err
 	}
-	if sheetCount <= 1 && len(layouts) == 1 && (len(sheets) == 0 || len(sheets[0].sheet.Tracks) == strings.Count(layouts[0], ":")) {
+	if !multiDisc && sheetCount <= 1 && len(layouts) == 1 && (len(sheets) == 0 || len(sheets[0].sheet.Tracks) == strings.Count(layouts[0], ":")) {
 		draft.DiscTOC = layouts[0]
 	}
 	slices.SortStableFunc(covers, compareCovers)
-	var coverBytes int64
-	for _, entry := range covers {
-		coverBytes += entry.SizeBytes
-		if coverBytes > 32<<20 {
-			break
-		}
-		data, err := read(entry)
-		if err != nil {
-			return CDAlbumDraft{}, err
-		}
-		draft.CoverImage = cdCover(ctx, data)
-		if draft.CoverImage != "" {
+	// 常见封面和旧命名分开尝试，中间优先使用音频内嵌封面。
+	split := len(covers)
+	for i, file := range covers {
+		if coverRank(file.Name) > 2 {
+			split = i
 			break
 		}
 	}
-	if draft.CoverImage == "" && len(audio) > 0 {
-		first := audio[0]
-		reader, closeFile, err := s.library.PackageSourceOpen(ctx, owner, input.ProviderID, input.RootID, first.SourcePath, first.Version)
+	albumCovers := coversForDisc(covers[:split], 0)
+	draft.CoverImage, err = findCover(ctx, albumCovers, read)
+	if err != nil {
+		return CDAlbumDraft{}, err
+	}
+	if draft.CoverImage == "" && len(draft.Discs) > 0 {
+		first := max(1, draft.Discs[0].Number)
+		draft.CoverImage, err = findCover(ctx, coversForDisc(covers[:split], first), read)
 		if err != nil {
 			return CDAlbumDraft{}, err
 		}
+	}
+	embedded := func(first library.PackageEntry) (string, error) {
+		reader, closeFile, err := s.library.PackageSourceOpen(ctx, owner, input.ProviderID, input.RootID, first.SourcePath, first.Version)
+		if err != nil {
+			return "", err
+		}
 		defer closeFile()
-		draft.CoverImage = cdCover(ctx, scraperlocal.EmbeddedArtwork(ctx, reader, first.SizeBytes))
+		image := cdCover(ctx, scraperlocal.EmbeddedArtwork(ctx, reader, first.SizeBytes))
 		if err := reader.Validate(); err != nil {
+			return "", err
+		}
+		return image, nil
+	}
+	if draft.CoverImage == "" && len(audio) > 0 {
+		draft.CoverImage, err = embedded(audio[0])
+		if err != nil {
 			return CDAlbumDraft{}, err
 		}
+	}
+	if draft.CoverImage == "" {
+		draft.CoverImage, err = findCover(ctx, coversForDisc(covers[split:], 0), read)
+		if err != nil {
+			return CDAlbumDraft{}, err
+		}
+	}
+	err = draft.discCovers(ctx, covers[:split], covers[split:], audio, read, embedded)
+	if err != nil {
+		return CDAlbumDraft{}, err
 	}
 	return draft, ctx.Err()
 }

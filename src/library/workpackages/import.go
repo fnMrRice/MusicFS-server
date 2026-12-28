@@ -14,12 +14,14 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 	if !works.ValidID(previewID) || !works.ValidID(key) || len(key) < 8 {
 		return Package{}, domain.Fail("INVALID_ARGUMENT", "Invalid package import operation")
 	}
-	if _, err := s.works.Work(ctx, owner, workID); err != nil {
+	work, err := s.works.Work(ctx, owner, workID)
+	if err != nil {
 		return Package{}, err
 	}
+	chosen := confirmedSources(work)
 	if previous, ok, err := s.repo.ReplayWorkPackage(ctx, owner, workID, previewID, key); err != nil || ok {
 		if err == nil {
-			err = s.populateTracks(ctx, owner, &previous)
+			err = s.populateTracks(ctx, owner, &previous, chosen)
 		}
 		return previous, err
 	}
@@ -55,16 +57,22 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 	for i, node := range pkg.Nodes {
 		byPath[node.SourcePath] = i
 	}
-	cdFiles := pkg.Kind == "cd_dump"
+	cueDiscs := map[int]bool{}
 	for _, node := range pkg.Nodes {
-		if strings.EqualFold(path.Ext(node.SourcePath), ".cue") {
-			cdFiles = false
-			break
+		if node.Kind == "attachment" && strings.EqualFold(path.Ext(node.Path), ".cue") {
+			cueDiscs[discNumber(node.Path)] = true
 		}
 	}
+	bindings := chosen.bindings(pkg)
 	for index := range observations {
 		observation := &observations[index]
-		if cdFiles {
+		i, ok := byPath[observation.RelativePath]
+		if !ok || pkg.Nodes[i].Kind != "audio" {
+			return Package{}, domain.Fail("RESOURCE_CHANGED", "Package audio observation changed")
+		}
+		if track := bindings[pkg.Nodes[i].Path]; track != nil {
+			observation.Title, observation.Composers = discMetadata(track)
+		} else if pkg.Kind == "cd_dump" && !cueDiscs[discNumber(pkg.Nodes[i].Path)] {
 			number, composer, title := filenameTrack(observation.RelativePath)
 			if number != "" && title != "" {
 				if observation.Title == nil || *observation.Title == "" {
@@ -74,10 +82,6 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 					observation.Composers = []string{composer}
 				}
 			}
-		}
-		i, ok := byPath[observation.RelativePath]
-		if !ok || pkg.Nodes[i].Kind != "audio" {
-			return Package{}, domain.Fail("RESOURCE_CHANGED", "Package audio observation changed")
 		}
 		pkg.Nodes[i].ExternalID = observation.ExternalID
 		pkg.Nodes[i].MIME = observation.MIME
@@ -93,6 +97,6 @@ func (s *Service) Import(ctx context.Context, owner, workID, previewID, key stri
 	s.mu.Lock()
 	delete(s.previews, previewID)
 	s.mu.Unlock()
-	err = s.populateTracks(ctx, owner, &result)
+	err = s.populateTracks(ctx, owner, &result, chosen)
 	return result, err
 }

@@ -26,6 +26,12 @@ func textValue(value string, limit int, required, multiline bool) (string, error
 
 // NormalizeCreate 只检查通用资料形状，已注册类型及角色由宿主服务校验。
 func NormalizeCreate(request CreateRequest) (CreateRequest, error) {
+	if len(request.Discs) > 0 && request.ContentType != "cd_album" {
+		return request, domain.Fail("INVALID_ARGUMENT", "Disc metadata requires a CD album")
+	}
+	if len(request.Discs) > 1 && request.DiscTOC != "" {
+		return request, domain.Fail("INVALID_ARGUMENT", "A single disc TOC cannot describe multiple discs")
+	}
 	if !contenttype.ValidID(request.ContentType) {
 		return request, domain.Fail("INVALID_ARGUMENT", "Invalid work content type")
 	}
@@ -33,6 +39,9 @@ func NormalizeCreate(request CreateRequest) (CreateRequest, error) {
 		return request, err
 	}
 	var err error
+	if request.Discs, err = normalizeDiscs(request.Discs); err != nil {
+		return request, err
+	}
 	if request.Title, err = textValue(request.Title, MaxTitleLength, true, false); err != nil {
 		return request, err
 	}
@@ -90,7 +99,10 @@ func NormalizeUpdate(request UpdateRequest) (UpdateRequest, error) {
 	if err != nil {
 		return request, err
 	}
-	return UpdateRequest{ExpectedRevision: request.ExpectedRevision, ShowInTrackList: request.ShowInTrackList, Title: normalized.Title, Description: normalized.Description, ExternalIDs: normalized.ExternalIDs, Credits: normalized.Credits, Tags: normalized.Tags}, nil
+	if request.Discs, err = normalizeDiscs(request.Discs); err != nil {
+		return request, err
+	}
+	return UpdateRequest{Discs: request.Discs, ExpectedRevision: request.ExpectedRevision, ShowInTrackList: request.ShowInTrackList, Title: normalized.Title, Description: normalized.Description, ExternalIDs: normalized.ExternalIDs, Credits: normalized.Credits, Tags: normalized.Tags}, nil
 }
 
 func NormalizeQuery(query Query) (Query, error) {

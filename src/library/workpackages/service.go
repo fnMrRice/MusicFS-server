@@ -130,22 +130,25 @@ func (s *Service) validateSource(owner, contentType string, input Selection) err
 }
 
 func (s *Service) List(ctx context.Context, owner, workID string) ([]Package, error) {
-	if _, err := s.works.Work(ctx, owner, workID); err != nil {
+	work, err := s.works.Work(ctx, owner, workID)
+	if err != nil {
 		return nil, err
 	}
 	items, err := s.repo.WorkPackages(ctx, owner, workID)
 	if err != nil {
 		return nil, err
 	}
+	chosen := confirmedSources(work)
 	for i := range items {
-		if err = s.populateTracks(ctx, owner, &items[i]); err != nil {
+		if err = s.populateTracks(ctx, owner, &items[i], chosen); err != nil {
 			return nil, err
 		}
 	}
 	return items, nil
 }
 
-func (s *Service) populateTracks(ctx context.Context, owner string, pkg *Package) error {
+func (s *Service) populateTracks(ctx context.Context, owner string, pkg *Package, chosen cdSources) error {
+	pkg.Nodes = slices.Clone(pkg.Nodes)
 	sources := make([]string, 0, len(pkg.Nodes))
 	for _, node := range pkg.Nodes {
 		if node.Kind == "audio" {
@@ -166,6 +169,7 @@ func (s *Service) populateTracks(ctx context.Context, owner string, pkg *Package
 		}
 		pkg.Nodes = slices.DeleteFunc(pkg.Nodes, func(node Node) bool { return hidden[node.SourceTrackID] })
 	}
+	bindings := chosen.bindings(*pkg)
 	for i := range pkg.Nodes {
 		node := &pkg.Nodes[i]
 		node.Track = nil
@@ -184,6 +188,9 @@ func (s *Service) populateTracks(ctx context.Context, owner string, pkg *Package
 			continue
 		}
 		if err == nil && track.AssetID == node.AssetID && track.Version == node.Version {
+			if metadata := bindings[node.Path]; metadata != nil {
+				track.Title, track.Composers = discMetadata(metadata)
+			}
 			node.Track = &track
 		}
 	}

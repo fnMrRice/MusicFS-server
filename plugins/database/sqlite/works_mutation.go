@@ -68,7 +68,7 @@ func (s *Store) CreateWork(ctx context.Context, owner string, request works.Crea
 		return result, err
 	}
 	now := time.Now().UTC()
-	result = works.Work{ID: domain.NewID(), Owner: owner, ContentType: request.ContentType, ShowInTrackList: request.ShowInTrackList, Title: request.Title, Description: request.Description, ExternalIDs: request.ExternalIDs, Credits: request.Credits, Tags: request.Tags, Revision: 1, CreatedAt: now, UpdatedAt: now}
+	result = works.Work{Discs: request.Discs, ID: domain.NewID(), Owner: owner, ContentType: request.ContentType, ShowInTrackList: request.ShowInTrackList, Title: request.Title, Description: request.Description, ExternalIDs: request.ExternalIDs, Credits: request.Credits, Tags: request.Tags, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	result.DiscTOC, result.CoverPath = request.DiscTOC, request.CoverURL
 	if request.CoverImage != "" {
 		result.CoverPath = "/api/v1/works/" + result.ID + "/cover"
@@ -114,14 +114,35 @@ func (s *Store) UpdateWork(ctx context.Context, owner, id string, request works.
 	if result.Revision != request.ExpectedRevision {
 		return result, domain.Fail("CONFLICT", "Work revision changed")
 	}
+	if request.Discs != nil {
+		if len(request.Discs) > 0 && result.ContentType != "cd_album" {
+			return result, domain.Fail("INVALID_ARGUMENT", "Disc metadata requires a CD album")
+		}
+		result.Discs = request.Discs
+		if len(result.Discs) == 0 {
+			result.Discs = nil
+		}
+		if len(result.Discs) > 1 {
+			result.DiscTOC = ""
+		}
+	}
 	visibilityChanged := result.ShowInTrackList != request.ShowInTrackList
 	result.ShowInTrackList = request.ShowInTrackList
 	result.Title, result.Description = request.Title, request.Description
 	result.ExternalIDs, result.Credits, result.Tags = request.ExternalIDs, request.Credits, request.Tags
 	result.Revision++
 	result.UpdatedAt = time.Now().UTC()
-	stored := result
-	stored.CoverPath = "" // 清除读取时投影的封面，让合并保留创建时选定的地址。
+	// json_patch 只有收到 null 才会清除字段。显式传入清空后的分碟和失效的单碟 TOC，
+	// 省略读取时投影的封面，保留创建时选定的地址。
+	stored := struct {
+		works.Work
+		Discs   []works.AlbumDisc `json:"discs"`
+		DiscTOC *string           `json:"discToc"`
+	}{Work: result, Discs: result.Discs}
+	stored.CoverPath = ""
+	if result.DiscTOC != "" {
+		stored.DiscTOC = &result.DiscTOC
+	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
 		return result, err

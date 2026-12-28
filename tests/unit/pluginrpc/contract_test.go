@@ -11,13 +11,13 @@ import (
 )
 
 func TestPersistenceContractFingerprints(t *testing.T) {
-	// 主库契约包含单曲库播放、推荐历史和后台操作。传输字段变化需要更新指纹。
+	// 主库契约包含播放、推荐历史、后台操作及作品的分碟曲目。传输字段变化需要更新指纹。
 	for _, test := range []struct {
 		name     string
 		contract reflect.Type
 		want     string
 	}{
-		{"backend", reflect.TypeFor[storage.Backend](), "48bcbdc9f3a85ebf5986d77592df91f73f46cf2f3937cecce5551752c94e06ab"},
+		{"backend", reflect.TypeFor[storage.Backend](), "14762e463d1950504f593c5a161017cd55205a6cb146880a9926dc7054e20c5c"},
 		{"maintenance", reflect.TypeFor[storage.Maintenance](), "c2b65a92a0386d7990000f825babaf527dfb541184711fca13d26cc5298fa013"},
 		{"plugin-state", reflect.TypeFor[plugindb.Backend](), "3585f631ae09e5d4694d439d5d2a72e5d8d2f30cf9b64ac2003dd674eb12c401"},
 	} {

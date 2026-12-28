@@ -66,6 +66,32 @@ definitions = {
     "Works": obj({"items": array(ref("Work"), 100),
                   "nextAfter": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}}),
 }
+disc_track = obj({
+    "number": {"type": "integer", "minimum": 1, "maximum": 999,
+               "description": "同一碟内唯一的曲号，不同碟可重复。"},
+    "composer": text(256), "title": text(256, 1),
+})
+disc_track["properties"]["source"] = {
+    **text(4096), "description": "作品包内相对音频路径。未绑定或多轨共用一个文件时省略。"
+}
+album_disc = obj({
+    "number": {"type": "integer", "minimum": 0, "maximum": 999,
+               "description": "专辑内唯一的碟号，0 表示未编号。"},
+    "tracks": array(disc_track, 999),
+})
+album_disc["properties"]["coverImage"] = {
+    "type": "string", "pattern": "^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$", "maxLength": 699075,
+    "description": "本碟封面，图片最多 512 KiB，宽高各不超过 2048 像素。省略时使用专辑封面。",
+}
+definitions["AlbumDisc"] = album_disc
+discs = {**array(ref("AlbumDisc"), 99),
+         "description": "CD 分碟资料，编码后总计最多 6 MiB。多碟不使用单碟 discToc。"}
+for model in ("CreateWork", "Work"):
+    definitions[model]["properties"]["discs"] = discs
+definitions["UpdateWork"]["properties"]["discs"] = {
+    **discs, "description": "省略保留原分碟资料，传空数组清空。传入多碟时清除原有的单碟 discToc。",
+}
+
 definitions["Work"]["properties"]["coverPath"] = {
     "type": "string", "minLength": 1, "readOnly": True, "description": "优先返回显式选用的封面，其次为创建时的封面和资料配图。本地图片返回已鉴权的作品封面路径。",
 }
@@ -101,7 +127,7 @@ def operation(operation_id, model, description, request=None):
     return result
 
 
-list_works = operation("listWorks", "Works", "本人作品资料，按稳定编号升序分页；查询条件取交集，非固定快照。")
+list_works = operation("listWorks", "Works", "按稳定编号升序分页返回曲库作品摘要，省略分碟资料。查询条件取交集，结果随曲库变化。")
 list_works["parameters"] = [
     {"name": name, "in": "query", "schema": schema, "description": description}
     for name, schema, description in [
@@ -119,10 +145,16 @@ paths = {
         "get": operation("getContentHistory", "ContentHistory", "按内容类型读取已登录用户的插件私有播放记录。")},
     "/content-types": {"get": operation("listContentTypes", "ContentTypes", "已注册的内容类型。library 声明作品库入口顺序、图标及可选的曲目列表展示。需要登录。")},
     "/works": {"get": list_works,
-               "post": operation("createWork", "Work", "按已注册类型创建本人作品资料；不扫描文件、不按编号自动合并。", "CreateWork")},
+               "post": operation("createWork", "Work", "按已注册类型创建曲库作品资料。CD 支持分碟编辑，文件关联需单独导入作品包。", "CreateWork")},
     "/works/{id}": {"parameters": [{"$ref": "#/components/parameters/ID"}],
-                    "get": operation("getWork", "Work", "读取本人作品资料；无需内容插件仍在注册表中。"),
-                    "put": operation("updateWork", "Work", "按预期修订完整替换资料；类型不可变，旧修订返回409，同键同参数重放。", "UpdateWork")},
+                    "get": operation("getWork", "Work", "读取曲库作品资料及已保存的 CD 分碟信息，允许读取已停用类型的作品。"),
+                    "put": operation("updateWork", "Work", "按预期修订替换基础资料。省略 discs 保留原分碟，传空数组清空。类型不可变，旧修订返回 409，同键同参数重放。", "UpdateWork"),
+                    "delete": {
+                        "operationId": "deleteWork", "description": "标记作品已删除，删除前保存在数据库中的作品资料和包在手动清理时移除。",
+                        "x-idempotency": "natural",
+                        "responses": {"204": {"description": "已标记删除。"},
+                                      "default": {"$ref": "#/components/responses/Error"}},
+                    }},
     "/works/{id}/cover": {
         "parameters": [{"$ref": "#/components/parameters/ID"}],
         "get": {"operationId": "getWorkCover", "description": "读取创建作品时保存的本地专辑封面。",

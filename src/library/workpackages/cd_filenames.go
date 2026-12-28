@@ -17,7 +17,11 @@ func filenameTrack(name string) (number, composer, title string) {
 	title = strings.TrimSuffix(path.Base(name), path.Ext(name))
 	if parts := trackPrefix.FindStringSubmatch(title); parts != nil {
 		number, title = parts[1], parts[2]
-		if before, after, ok := strings.Cut(title, "-"); ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
+		before, after, ok := strings.Cut(title, " - ")
+		if !ok {
+			before, after, ok = strings.Cut(title, "-")
+		}
+		if ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
 			composer, title = draftLine(before), after
 		}
 	}
