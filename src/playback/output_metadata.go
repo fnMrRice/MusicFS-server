@@ -51,7 +51,10 @@ func (p *preparedInput) inspectOriginalProfile(ctx context.Context, track *libra
 	if metadata.SampleRateHz != nil {
 		p.profile.SampleRate = int(*metadata.SampleRateHz)
 	}
-	if p.cue != nil && metadata.DurationMs != nil && *metadata.DurationMs > 0 {
+	// 普通曲目缺少时长时，用已探测的快照时长为播放端提供曲尾淡出依据。
+	// 对已有时长的整文件保留原时间轴，CUE 仍按实际文件校验分界。
+	if metadata.DurationMs != nil && *metadata.DurationMs > 0 &&
+		(p.cue != nil || track.DurationMs == nil || *track.DurationMs <= 0) {
 		track.DurationMs = metadata.DurationMs
 	}
 	if metadata.BitrateBps != nil && *metadata.BitrateBps > 0 {
