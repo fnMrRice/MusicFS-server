@@ -49,6 +49,7 @@ func TestControlChannelContract(t *testing.T) {
 		{"seek", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/playback/sessions/session-one/seek","idempotencyKey":"operation-one","body":{"attemptId":"attempt-one","positionMs":1000}}`, true},
 		{"no-seek-key", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/playback/sessions/session-one/seek","body":{"attemptId":"attempt-one","positionMs":1000}}`, false},
 		{"stop", "Request", `{"type":"request","id":"request-one","method":"DELETE","path":"/playback/sessions/session-one"}`, true},
+		{"playback-keepalive", "Request", `{"type":"request","id":"request-one","method":"POST","path":"/playback/sessions/session-one/keepalive"}`, true},
 		{"audio-excluded", "Request", `{"type":"request","id":"request-one","method":"GET","path":"/playback/sessions/session-one/attempts/attempt-one/stream"}`, false},
 		{"auth-excluded", "Request", `{"type":"request","id":"request-one","method":"DELETE","path":"/auth/session"}`, false},
 		{"query-excluded", "Request", `{"type":"request","id":"request-one","method":"GET","path":"/lifecycle?sessionId=other"}`, false},

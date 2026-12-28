@@ -42,6 +42,7 @@
 | --- | --- |
 | `POST /playback/sessions` | 创建播放会话 |
 | `DELETE /playback/sessions/{id}` | 停止播放会话并释放资源 |
+| `POST /playback/sessions/{id}/keepalive` | 保留当前音频流和尝试，将会话有效期延至请求后 30 分钟。省略请求体和幂等键，返回 `expiresAt` |
 | `POST /playback/sessions/{id}/seek` | 按曲目时间创建新尝试 |
 | `POST /playback/sessions/{id}/recover` | 有限同源恢复 |
 | `POST /playback/sessions/{id}/recover-source` | 按资产与时间证据恢复到指定来源 |

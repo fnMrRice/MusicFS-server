@@ -13,7 +13,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 )
 
-var controlRoute = regexp.MustCompile(`^(POST /playback/sessions|DELETE /playback/sessions/[A-Za-z0-9_-]{1,128}|POST /playback/sessions/[A-Za-z0-9_-]{1,128}/(seek|recover|recover-source)|GET /lifecycle|POST /lifecycle/leases|POST /lifecycle/leases/[A-Za-z0-9_-]{1,128}/(renew|release))$`)
+var controlRoute = regexp.MustCompile(`^(POST /playback/sessions|DELETE /playback/sessions/[A-Za-z0-9_-]{1,128}|POST /playback/sessions/[A-Za-z0-9_-]{1,128}/(keepalive|seek|recover|recover-source)|GET /lifecycle|POST /lifecycle/leases|POST /lifecycle/leases/[A-Za-z0-9_-]{1,128}/(renew|release))$`)
 
 func (c *controlConnection) failure(id string, err error) controlResponse {
 	w := newControlResult()

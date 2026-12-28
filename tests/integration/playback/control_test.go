@@ -102,10 +102,17 @@ func TestPlaybackWebSocketControlsKeepHTTPAudioAndRange(t *testing.T) {
 			t.Fatal("HTTP Range audio changed")
 		}
 	}
+	keepalive := "/playback/sessions/" + description.SessionID + "/keepalive"
+	renewed := call("keepalive-original", "POST", keepalive, nil, "", 200)
+	var renewal struct{ ExpiresAt time.Time }
+	if err := json.Unmarshal(renewed, &renewal); err != nil || renewal.ExpiresAt.Before(description.ExpiresAt) {
+		t.Fatalf("invalid renewal: %s (%v)", renewed, err)
+	}
 	readAudio(description.StreamURL, 206)
 	seek := map[string]any{"attemptId": description.AttemptID, "positionMs": 2000}
 	call("seek-original", "POST", "/playback/sessions/"+description.SessionID+"/seek", seek, "seek-original-key", 409)
 	call("stop-original", "DELETE", "/playback/sessions/"+description.SessionID, nil, "", 204)
+	call("keepalive-stopped", "POST", keepalive, nil, "", 404)
 	readAudio(description.StreamURL, 404)
 	create.Preferences.ForceProcessing = true
 	processed := call("create-processed", "POST", "/playback/sessions", create, "create-processed-key", 201)
