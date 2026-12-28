@@ -86,8 +86,14 @@ func (s *Store) CreateCatalogQuery(ctx context.Context, owner string, input cata
 	if err != nil {
 		return catalog.Page{}, err
 	}
+	// 同一快照最多写入十万行，复用事务内的插入语句。
+	insert, err := tx.PrepareContext(ctx, "INSERT INTO catalog_query_items(query_id,position,document) VALUES(?,?,?)")
+	if err != nil {
+		return catalog.Page{}, err
+	}
+	defer insert.Close()
 	for i, item := range items {
-		if _, err = tx.ExecContext(ctx, "INSERT INTO catalog_query_items(query_id,position,document) VALUES(?,?,?)", id, i, []byte(item)); err != nil {
+		if _, err = insert.ExecContext(ctx, id, i, []byte(item)); err != nil {
 			return catalog.Page{}, err
 		}
 	}

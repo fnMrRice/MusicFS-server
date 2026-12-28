@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -33,6 +34,18 @@ func catalogMatches(text, query string) bool {
 	}
 	return true
 }
+
+func catalogTrackMatches(t *catalogTrack, query string) bool {
+	if query == "" {
+		return true
+	}
+	fields := make([]string, 0, 3+len(t.Artists)+len(t.albumNames))
+	fields = append(fields, t.DisplayName, catalogText(t.Title), catalogText(t.Album))
+	fields = append(fields, t.Artists...)
+	fields = append(fields, t.albumNames...)
+	return catalogMatches(strings.Join(fields, " "), query)
+}
+
 func catalogTrackFilter(owner string, t catalogTrack, q catalog.Query) bool {
 	if q.RootID != "" && t.RootID != q.RootID || q.Format != "" && catalogFormat(t) != q.Format || len(q.Formats) > 0 && !slices.Contains(q.Formats, catalogFormat(t)) || q.FavoriteOnly && !t.Favorite || q.AvailableOnly && t.Availability != "available" {
 		return false
@@ -110,7 +123,7 @@ func catalogArtists(owner string, tracks []catalogTrack) []catalog.Artist {
 type catalogResult struct {
 	id, name string
 	data     any
-	track    *catalogTrack
+	number   *int64
 }
 
 func catalogResults(ctx context.Context, tx *sql.Tx, owner string, data catalogData, q catalog.Query) ([]json.RawMessage, error) {
@@ -122,7 +135,8 @@ func catalogResults(ctx context.Context, tx *sql.Tx, owner string, data catalogD
 			return nil, err
 		}
 	}
-	tracks := []catalogTrack{}
+	// 分类索引已经构建，后续只需保留命中项。复用本次查询的切片，避免复制整个曲库。
+	tracks := data.tracks[:0]
 	for _, t := range data.tracks {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -147,8 +161,8 @@ func catalogResults(ctx context.Context, tx *sql.Tx, owner string, data catalogD
 		}
 		for i := range tracks {
 			t := &tracks[i]
-			if catalogMatches(strings.Join(append([]string{t.DisplayName, catalogText(t.Title), catalogText(t.Album)}, append(t.Artists, t.albumNames...)...), " "), q.Q) {
-				items = append(items, catalogResult{id: t.ID, name: t.DisplayName, data: t.Track, track: t})
+			if catalogTrackMatches(t, q.Q) {
+				items = append(items, catalogTrackResult(t, q.Sort))
 			}
 		}
 	case "artists":
@@ -174,14 +188,13 @@ func catalogResults(ctx context.Context, tx *sql.Tx, owner string, data catalogD
 	if len(items) > catalog.MaxItems {
 		return nil, domain.Fail("RATE_LIMITED", "Catalog result count exceeds its resource budget")
 	}
+	// 署名拼接与大小写转换按结果各做一次，排序比较只读取已准备好的键。
+	for i := range items {
+		items[i].name = strings.ToLower(items[i].name)
+	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
-		comparison := 0
-		if q.Type == "tracks" {
-			comparison = compareCatalogTracks(*a.track, *b.track, q.Sort)
-		} else {
-			comparison = strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
-		}
+		comparison := compareCatalogKeys(a, b)
 		if comparison == 0 {
 			return a.id < b.id
 		}
@@ -208,37 +221,35 @@ func catalogResults(ctx context.Context, tx *sql.Tx, owner string, data catalogD
 	}
 	return result, nil
 }
-func compareCatalogTracks(a, b catalogTrack, field string) int {
-	if field == "duration" || field == "bitrate" {
-		x, y := a.DurationMs, b.DurationMs
-		if field == "bitrate" {
-			x, y = a.BitrateBps, b.BitrateBps
-		}
-		if x == nil && y == nil {
-			return 0
-		}
-		if x == nil {
-			return 1
-		}
-		if y == nil {
-			return -1
-		}
-		if *x < *y {
-			return -1
-		}
-		if *x > *y {
-			return 1
-		}
-		return 0
-	}
-	x, y := a.DisplayName, b.DisplayName
+
+func catalogTrackResult(track *catalogTrack, field string) catalogResult {
+	item := catalogResult{id: track.ID, data: &track.Track}
 	switch field {
+	case "duration":
+		item.number = track.DurationMs
+	case "bitrate":
+		item.number = track.BitrateBps
 	case "title":
-		x, y = catalogText(a.Title), catalogText(b.Title)
+		item.name = catalogText(track.Title)
 	case "artist":
-		x, y = strings.Join(a.Artists, " "), strings.Join(b.Artists, " ")
+		item.name = strings.Join(track.Artists, " ")
 	case "album":
-		x, y = catalogText(a.Album), catalogText(b.Album)
+		item.name = catalogText(track.Album)
+	default:
+		item.name = track.DisplayName
 	}
-	return strings.Compare(strings.ToLower(x), strings.ToLower(y))
+	return item
+}
+
+func compareCatalogKeys(a, b catalogResult) int {
+	if a.number == nil && b.number == nil {
+		return strings.Compare(a.name, b.name)
+	}
+	if a.number == nil {
+		return 1
+	}
+	if b.number == nil {
+		return -1
+	}
+	return cmp.Compare(*a.number, *b.number)
 }

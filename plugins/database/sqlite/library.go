@@ -202,7 +202,7 @@ func (s *Store) ListTracks(ctx context.Context, user, provider, cursor string, l
 		if err != nil {
 			return page, err
 		}
-		items, err := ordinaryLibraryItems(ctx, tx, user, provider)
+		items, err := ordinaryLibraryItems(ctx, tx, user, provider, nil)
 		if err != nil {
 			return page, err
 		}

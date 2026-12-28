@@ -14,7 +14,6 @@ import (
 	"unicode"
 
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
-	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/library/catalog"
 	"github.com/fnMrRice/MusicFS-server/src/library/playlists"
 )
@@ -133,13 +132,7 @@ func readCatalogData(ctx context.Context, tx *sql.Tx, owner, provider string) (c
 	if err != nil {
 		return data, err
 	}
-	coverTracks := make([]*library.Track, len(data.tracks))
-	for i := range data.tracks {
-		coverTracks[i] = &data.tracks[i].Track.Track
-	}
-	if err = populateTrackCovers(ctx, tx, owner, coverTracks...); err != nil {
-		return data, err
-	}
+	// 曲目的封面、录音归属和下载状态仅在 readCatalogPage 返回当前页时批量读取。
 	rows, err = tx.QueryContext(ctx, ordinaryMusicSources+`SELECT a.id,a.provider_id,a.name,a.revision,(SELECT b.object_id FROM album_cover_heads h JOIN album_cover_bindings b ON b.id=h.binding_id JOIN media_content_objects o ON o.id=b.object_id JOIN tracks t ON t.id=b.source_id AND t.owner=b.owner AND t.asset_id=b.asset_id AND t.version=b.asset_version JOIN source_assets v ON v.id=b.asset_id AND v.owner=b.owner AND v.current=1 WHERE h.owner=a.owner AND h.target_kind='sourceAlbum' AND h.target_id=a.id AND b.target_revision=a.revision AND o.state='available' AND `+ordinaryMusicTrack+`) FROM source_albums a WHERE a.owner=? AND (?='' OR a.provider_id=?) AND `+ordinaryMusicAlbum+` ORDER BY a.id LIMIT ?`, owner, owner, provider, provider, catalog.MaxItems+1)
 	if err != nil {
 		return data, err

@@ -71,11 +71,14 @@ func resolveTrackSelection(ctx context.Context, tx *sql.Tx, owner string, select
 			return nil, domain.Fail("CONFLICT", "Matching revision changed; refresh the list and select again")
 		}
 	}
-	load := ordinaryLibraryItems
+	var items []library.Track
+	var err error
 	if selection.GroupBy == "recording" {
-		load = groupedLibraryItems
+		// 代表来源取决于完整的录音成员，不能提前按来源编号过滤。
+		items, err = groupedLibraryItems(ctx, tx, owner, selection.ProviderInstanceID)
+	} else {
+		items, err = ordinaryLibraryItems(ctx, tx, owner, selection.ProviderInstanceID, selection.SourceTrackIDs)
 	}
-	items, err := load(ctx, tx, owner, selection.ProviderInstanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +107,20 @@ func resolveTrackSelection(ctx context.Context, tx *sql.Tx, owner string, select
 }
 
 // ordinaryLibraryItems 与普通分页列表共用可见范围和顺序，不创建分页快照。
-func ordinaryLibraryItems(ctx context.Context, tx *sql.Tx, owner, provider string) ([]library.Track, error) {
-	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+"SELECT t.document FROM tracks t WHERE t.owner=? AND (?='' OR t.provider=?) AND "+ordinaryMusicTrack,
-		owner, owner, provider, provider)
+func ordinaryLibraryItems(ctx context.Context, tx *sql.Tx, owner, provider string, ids []string) ([]library.Track, error) {
+	source := "tracks t"
+	args := []any{owner}
+	if len(ids) > 0 {
+		// 显式选择从编号集合按主键查找，避免少量选择也解码和排序整个曲库。
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return nil, err
+		}
+		source = "json_each(?) ids CROSS JOIN tracks t ON t.id=ids.value"
+		args = append(args, string(raw))
+	}
+	args = append(args, owner, provider, provider)
+	rows, err := tx.QueryContext(ctx, ordinaryMusicSources+"SELECT t.document FROM "+source+" WHERE t.owner=? AND (?='' OR t.provider=?) AND "+ordinaryMusicTrack, args...)
 	if err != nil {
 		return nil, err
 	}

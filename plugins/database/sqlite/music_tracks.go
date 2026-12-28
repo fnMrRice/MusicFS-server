@@ -19,15 +19,15 @@ const visibleSourcesStart = `, visible_music_sources AS (
  SELECT s.id,s.track_id,s.provider_instance_id FROM music_sources s JOIN tracks t ON t.id=s.id AND t.owner=s.owner
  WHERE s.owner=? AND `
 
-const visibleTracksStart = `), visible_music_tracks AS (
- SELECT m.id FROM music_tracks m WHERE m.owner=? AND (
- EXISTS (SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id)`
+const ordinaryVisibleSources = ordinaryMusicSources + visibleSourcesStart + ordinaryMusicTrack + ") "
+const ignoredVisibleSources = deletedWorkSources + visibleSourcesStart + ignoredMusicTrack + ") "
 
-const musicVisible = ordinaryMusicSources + visibleSourcesStart + ordinaryMusicTrack + visibleTracksStart + `
- OR ((m.origin='manual' OR (m.origin='recording' AND m.metadata_locked=1)) AND NOT EXISTS(SELECT 1 FROM music_sources s WHERE s.track_id=m.id)))
-) `
+const hasVisibleSource = `EXISTS (SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id)`
+const ordinaryTrackVisible = "(" + hasVisibleSource + `
+ OR ((m.origin='manual' OR (m.origin='recording' AND m.metadata_locked=1)) AND NOT EXISTS(SELECT 1 FROM music_sources s WHERE s.track_id=m.id)))`
 
-const ignoredMusicVisible = deletedWorkSources + visibleSourcesStart + ignoredMusicTrack + visibleTracksStart + `)) `
+const musicVisible = ordinaryVisibleSources + `, visible_music_tracks AS (
+ SELECT m.id FROM music_tracks m WHERE m.owner=? AND ` + ordinaryTrackVisible + ") "
 
 const musicTrackColumns = "m.id,m.title,m.localized_titles,m.cover_path,m.genre,m.year,m.rating,m.revision,m.created_at,m.updated_at"
 
@@ -67,6 +67,52 @@ func musicCursorAfter(cursor, scope string) (string, error) {
 	return "", domain.Fail("CURSOR_EXPIRED", "Music library changed or cursor does not match the query")
 }
 
+func musicTrackPageQuery(owner string, q music.Query, after string) (string, []any, musicSourceScope) {
+	// 直接按曲库、标题、ID 的索引顺序读取。续页从游标处查找，避免自连接后对整库重新排序。
+	order, cursor := "m.title COLLATE NOCASE,m.id", ""
+	args := []any{owner, owner, owner}
+	if q.AlbumID != "" {
+		const position = `(SELECT position FROM music_album_tracks WHERE album_id=? AND track_id=m.id)`
+		order = position + ",m.id"
+		if after != "" {
+			cursor = " AND (" + position + ",m.id)>(SELECT position,track_id FROM music_album_tracks WHERE album_id=? AND track_id=?)"
+			args = append(args, q.AlbumID, q.AlbumID, after)
+		}
+	} else if after != "" {
+		cursor = " AND (m.title COLLATE NOCASE,m.id)>(SELECT title COLLATE NOCASE,id FROM music_tracks WHERE owner=? AND id=?)"
+		args = append(args, owner, after)
+	}
+	visibility, filter, sourceScope := ordinaryVisibleSources, ordinaryTrackVisible, ordinarySources
+	if q.IgnoredOnly {
+		visibility, filter, sourceScope = ignoredVisibleSources, hasVisibleSource, ignoredSources
+	} else if q.SourceOnly {
+		filter = hasVisibleSource
+	}
+	if q.ProviderID != "" {
+		filter = "EXISTS (SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id AND s.provider_instance_id=?)"
+		args = append(args, q.ProviderID)
+	}
+	args = append(args, q.ArtistID, q.ArtistID, q.AlbumID, q.AlbumID, q.Genre, q.Genre, q.Unknown, q.Unknown, q.Unknown, q.Unknown, q.Q, q.Q, q.Q, q.Q, q.Q, q.Q)
+	if q.AlbumID != "" {
+		args = append(args, q.AlbumID)
+	}
+	args = append(args, q.Limit+1)
+	return visibility + `SELECT ` + musicTrackColumns + ` FROM music_tracks m
+ WHERE m.owner=?` + cursor + ` AND ` + filter + `
+ AND (?='' OR EXISTS(SELECT 1 FROM music_track_artists a WHERE a.track_id=m.id AND a.artist_id=?))
+ AND (?='' OR EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON a.id=x.album_id WHERE x.track_id=m.id AND a.id=? AND ` + ordinaryMusicAlbumMetadata + `))
+ AND (?='' OR lower(m.genre)=lower(?)) AND (?='' OR
+ (?='genre' AND coalesce(m.genre,'')='') OR
+ (?='artist' AND NOT EXISTS(SELECT 1 FROM music_track_artists x WHERE x.track_id=m.id)) OR
+ (?='album' AND NOT EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON a.id=x.album_id WHERE x.track_id=m.id AND ` + ordinaryMusicAlbumMetadata + `)))
+ AND (?='' OR instr(lower(m.title),lower(?))>0
+ OR EXISTS(SELECT 1 FROM json_each(m.localized_titles) t WHERE instr(lower(json_extract(t.value,'$.title')),lower(?))>0)
+ OR EXISTS(SELECT 1 FROM music_track_artists x JOIN music_artists a ON x.artist_id=a.id WHERE x.track_id=m.id AND instr(lower(a.name),lower(?))>0)
+ OR EXISTS(SELECT 1 FROM music_track_artists x JOIN music_artist_localized_names n ON n.artist_id=x.artist_id WHERE x.track_id=m.id AND instr(lower(n.name),lower(?))>0)
+ OR EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON x.album_id=a.id WHERE x.track_id=m.id AND ` + ordinaryMusicAlbumMetadata + ` AND instr(lower(a.name),lower(?))>0))
+ ORDER BY ` + order + ` LIMIT ?`, args, sourceScope
+}
+
 func (s *Store) MusicTracks(ctx context.Context, owner string, q music.Query) (music.TrackPage, error) {
 	page := music.TrackPage{Items: []music.Track{}}
 	if err := q.Validate(); err != nil {
@@ -90,39 +136,8 @@ func (s *Store) MusicTracks(ctx context.Context, owner string, q music.Query) (m
 	if err != nil {
 		return page, err
 	}
-	position := `(SELECT position FROM music_album_tracks WHERE album_id=? AND track_id=m.id)`
-	order, cursor := "m.title COLLATE NOCASE,m.id", "(?='' OR (m.title COLLATE NOCASE,m.id)>(SELECT title COLLATE NOCASE,id FROM music_tracks WHERE owner=? AND id=?))"
-	args := []any{owner, owner, owner, after, owner, after}
-	if q.AlbumID != "" {
-		order = position + ",m.id"
-		cursor = "(?='' OR (" + position + ",m.id)>(SELECT position,track_id FROM music_album_tracks WHERE album_id=? AND track_id=?))"
-		args = []any{owner, owner, owner, after, q.AlbumID, q.AlbumID, after}
-	}
-	args = append(args, q.SourceOnly, q.ProviderID, q.ProviderID, q.ArtistID, q.ArtistID, q.AlbumID, q.AlbumID, q.Genre, q.Genre, q.Unknown, q.Unknown, q.Unknown, q.Unknown, q.Q, q.Q, q.Q, q.Q, q.Q, q.Q)
-	if q.AlbumID != "" {
-		args = append(args, q.AlbumID)
-	}
-	args = append(args, q.Limit+1)
-	visibility, sourceScope := musicVisible, ordinarySources
-	if q.IgnoredOnly {
-		visibility, sourceScope = ignoredMusicVisible, ignoredSources
-	}
-	rows, err := tx.QueryContext(ctx, visibility+`SELECT `+musicTrackColumns+` FROM music_tracks m JOIN visible_music_tracks v ON v.id=m.id
- WHERE `+cursor+`
- AND (?=0 OR EXISTS(SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id))
- AND (?='' OR EXISTS(SELECT 1 FROM visible_music_sources s WHERE s.track_id=m.id AND s.provider_instance_id=?))
- AND (?='' OR EXISTS(SELECT 1 FROM music_track_artists a WHERE a.track_id=m.id AND a.artist_id=?))
- AND (?='' OR EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON a.id=x.album_id WHERE x.track_id=m.id AND a.id=? AND `+ordinaryMusicAlbumMetadata+`))
- AND (?='' OR lower(m.genre)=lower(?)) AND (?='' OR
- (?='genre' AND coalesce(m.genre,'')='') OR
- (?='artist' AND NOT EXISTS(SELECT 1 FROM music_track_artists x WHERE x.track_id=m.id)) OR
- (?='album' AND NOT EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON a.id=x.album_id WHERE x.track_id=m.id AND `+ordinaryMusicAlbumMetadata+`)))
- AND (?='' OR instr(lower(m.title),lower(?))>0
- OR EXISTS(SELECT 1 FROM json_each(m.localized_titles) t WHERE instr(lower(json_extract(t.value,'$.title')),lower(?))>0)
- OR EXISTS(SELECT 1 FROM music_track_artists x JOIN music_artists a ON x.artist_id=a.id WHERE x.track_id=m.id AND instr(lower(a.name),lower(?))>0)
- OR EXISTS(SELECT 1 FROM music_track_artists x JOIN music_artist_localized_names n ON n.artist_id=x.artist_id WHERE x.track_id=m.id AND instr(lower(n.name),lower(?))>0)
- OR EXISTS(SELECT 1 FROM music_album_tracks x JOIN music_albums a ON x.album_id=a.id WHERE x.track_id=m.id AND `+ordinaryMusicAlbumMetadata+` AND instr(lower(a.name),lower(?))>0))
- ORDER BY `+order+` LIMIT ?`, args...)
+	query, args, sourceScope := musicTrackPageQuery(owner, q, after)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return page, err
 	}
