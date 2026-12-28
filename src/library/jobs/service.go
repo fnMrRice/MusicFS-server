@@ -21,12 +21,13 @@ type Service struct {
 	mu       sync.Mutex
 	cancel   context.CancelFunc
 	done     chan struct{}
+	wake     chan struct{}
 	failure  error
 	running  map[string]execution
 }
 
 func New(repo Repository) *Service {
-	return &Service{repo: repo, handlers: map[string]Handler{}, running: map[string]execution{}}
+	return &Service{repo: repo, handlers: map[string]Handler{}, running: map[string]execution{}, wake: make(chan struct{}, 1)}
 }
 func (s *Service) Register(kind string, h Handler) {
 	s.mu.Lock()
@@ -43,6 +44,11 @@ func (s *Service) Submit(ctx context.Context, user, target string, plan pluginpr
 		slog.InfoContext(ctx, "Scan task queued", "jobId", job.ID, "instanceId", target, "merged", merged, "roots", len(plan.Roots))
 		if !merged {
 			s.changed(job)
+			// 通知只负责唤醒，领取顺序和执行权由存储决定。
+			select {
+			case s.wake <- struct{}{}:
+			default:
+			}
 		}
 	}
 	return job, merged, err
@@ -94,19 +100,28 @@ func (s *Service) Start(ctx context.Context) error {
 }
 func (s *Service) run(ctx context.Context) {
 	defer close(s.done)
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
-	for {
+	const idlePoll = 100 * time.Millisecond
+	timer := time.NewTimer(idlePoll)
+	defer timer.Stop()
+	for ctx.Err() == nil {
+		// 领取前合并已有通知，保留查询期间到达的通知，避免错过新任务。
 		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
+		case <-s.wake:
+		default:
 		}
 		job, err := s.repo.Claim(ctx)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
+		if errors.Is(err, sql.ErrNoRows) {
+			// 空闲时仍需发现到期的重试任务和从暂停恢复的任务。
+			timer.Reset(idlePoll)
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.wake:
+			case <-timer.C:
 			}
+			continue
+		}
+		if err != nil {
 			if ctx.Err() == nil {
 				s.stopFailed()
 			}
@@ -133,9 +148,8 @@ func (s *Service) run(ctx context.Context) {
 	}
 }
 
-// Completion has a separate bounded persistence budget even after shutdown.
-// Stop claiming if durable state cannot be recorded; a restart recovers the
-// running attempt without granting an unlimited fresh execution budget.
+// 关停后仍为任务收尾单独预留落盘时间。落盘失败时停止领取，
+// 重启后恢复原执行记录，保留已消耗的尝试次数。
 func (s *Service) finish(job Job, n int, failure error) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -144,9 +158,8 @@ func (s *Service) finish(job Job, n int, failure error) bool {
 		if err == nil {
 			return true
 		}
-		// An ambiguous commit may already have persisted the transition.
-		// A conflict alone is insufficient: verify that this execution really
-		// ended or was superseded instead of silently stranding a running task.
+		// 提交结果不明确时，回读确认本次执行已结束或被取代。
+		// 单凭冲突无法判断，直接退出可能让任务停留在运行中。
 		if current, e := s.repo.GetJob(ctx, job.Owner, job.ID); e == nil && (current.Generation != job.Generation || current.Status != "running") {
 			return true
 		}
