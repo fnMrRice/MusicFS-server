@@ -11,7 +11,7 @@ import (
 
 func completeOutput(t *testing.T, c *client, track string) (int64, string) {
 	t.Helper()
-	input := playback.CreateRequest{SourceTrackID: track, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/mpeg", CanPlay: "probably"}}}, Preferences: playback.Preferences{ForceProcessing: true, GainDB: -6}}
+	input := playbackInput(track, true, "audio/mpeg")
 	var description playback.Description
 	check(t, c.request("POST", "/playback/sessions", input, "resource-complete-output", &description))
 	if description.DeliveryMode != "processed" {

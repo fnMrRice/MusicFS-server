@@ -2,6 +2,7 @@ package resources_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/metadata/identification"
 	"github.com/fnMrRice/MusicFS-server/src/playback"
+	"github.com/fnMrRice/MusicFS-server/tests/testkit"
 )
 
 type background struct{ hash, fingerprint []string }
@@ -79,14 +81,36 @@ type consumer struct {
 	bytes       atomic.Int64
 }
 
+func playbackInput(track string, process bool, formats ...string) playback.CreateRequest {
+	request := playback.CreateRequest{
+		SourceTrackID: track,
+		Capabilities:  playback.Capabilities{HTMLAudio: true},
+		Preferences:   playback.Preferences{ForceProcessing: process, DSPExecution: "client"},
+	}
+	for _, mime := range formats {
+		request.Capabilities.Formats = append(request.Capabilities.Formats, playback.Format{MIME: mime, CanPlay: "probably"})
+	}
+	return request
+}
+
+// 无需外部编解码工具，也可检查各负载请求是否仍符合服务端协议。
+func TestResourcePlaybackRequests(t *testing.T) {
+	for _, input := range []playback.CreateRequest{
+		playbackInput("synthetic", false, "audio/wav", "audio/mpeg"),
+		playbackInput("synthetic", true, "audio/wav", "audio/mpeg"),
+		playbackInput("synthetic", true, "audio/mpeg"),
+	} {
+		data, err := json.Marshal(input)
+		check(t, err)
+		testkit.ValidateHTTP(t, "CreatePlayback", data)
+	}
+}
+
 func startConsumers(t *testing.T, c *client, tracks []library.Track, cycle int) []*consumer {
 	t.Helper()
 	result := []*consumer{}
 	for i := 0; i < 4; i++ {
-		request := playback.CreateRequest{SourceTrackID: tracks[i].ID, Capabilities: playback.Capabilities{HTMLAudio: true, Formats: []playback.Format{{MIME: "audio/wav", CanPlay: "probably"}, {MIME: "audio/mpeg", CanPlay: "probably"}}}, Preferences: playback.Preferences{ForceProcessing: i >= 2, GainDB: 0}}
-		if i >= 2 {
-			request.Preferences.GainDB = -6
-		}
+		request := playbackInput(tracks[i].ID, i >= 2, "audio/wav", "audio/mpeg")
 		s := &consumer{done: make(chan error, 1)}
 		check(t, c.request("POST", "/playback/sessions", request, fmt.Sprintf("resource-play-%d-%d", cycle, i), &s.description))
 		if (i < 2 && s.description.DeliveryMode != "proxy") || (i >= 2 && s.description.DeliveryMode != "processed") {

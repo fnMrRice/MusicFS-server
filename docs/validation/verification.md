@@ -48,18 +48,45 @@ Windows 的 ACL、目录联接、文件锁及原子替换测试应使用具备�
 
 ## 资源与长期运行
 
-现有 Windows 资源入口使用 32 个合成 WAV，四轮并行摘要/指纹任务、两路原流、两路处理流及慢消费者，取消后观察资源，再完整读取并复用一次处理输出。它是短时观测，不是容量或长期无泄漏保证。
+在 Server 根目录运行 Windows 资源基准。默认生成 32 个合成 WAV，分四轮并发执行摘要和指纹任务、两路原流及两路转码，模拟慢速读取。逐轮取消后核对资源回收，再完整读取和复用一次处理输出，最后静置 35 秒。
 
 ```powershell
 $env:MUSICFS_RESOURCE_BASELINE = '1'
 $env:MUSICFS_FFMPEG = 'C:\tools\ffmpeg.exe'
 $env:MUSICFS_FFPROBE = 'C:\tools\ffprobe.exe'
 $env:MUSICFS_FPCALC = 'C:\tools\fpcalc.exe'
-$env:MUSICFS_RESOURCE_REPORT = 'build/_resource-validation/windows.json'
+$env:MUSICFS_RESOURCE_REPORT = Join-Path (Get-Location) 'build/_resource-validation/windows.json'
 go test -mod=readonly -count=1 -v ./tests/integration/resources -run '^TestResourceBaselineActualServer$'
 ```
 
-替换工具路径并核对执行退出码。部署资源数据使用普通构建；race 插桩的占用单独记录。
+将工具路径改成本机安装位置，核对退出码。下面是同一 PowerShell 会话中的长测示例。每轮使用 8 个独立的三分钟 WAV，40 轮约占 5.15 GiB 原始音频空间，另需预留建库、缓存、编译和报告空间。轮数可选 1 至 100，末尾静置时间可选 1 秒至 1 小时。测试只用临时服务和合成文件。
+
+```powershell
+$env:MUSICFS_RESOURCE_CYCLES = '40'
+$env:MUSICFS_RESOURCE_IDLE = '90s'
+$env:MUSICFS_RESOURCE_REPORT = Join-Path (Get-Location) 'build/_resource-validation/windows-long.json'
+go test -mod=readonly -count=1 -timeout=60m -v ./tests/integration/resources -run '^TestResourceBaselineActualServer$'
+python scripts/analyze-resource-report.py $env:MUSICFS_RESOURCE_REPORT
+```
+
+[分析脚本](../../scripts/analyze-resource-report.py)核对主进程的 PID 与创建时间、各类型句柄之和、轮次数及采样完整性。取每轮恢复期末尾的读数，比较首尾各最多五轮的中位数，并列出基线末、静置区间和静置末读数。区分短时间峰值、进程启动后的首次分配和持续增长。
+
+加 `--json` 可查看以下明细。
+
+- `threadControl.settled` 列出各轮与[本机线程对照](performance.md#windows-长测与句柄归因)相比的差额。仅在基线包含四种线程相关类型时计算。`otherDelta` 已包含文件类增量 `fileDelta`。
+- `afterDisconnect` 单列停止续租并关闭客户端空闲连接后两秒的末次读数。TCP 总数包含监听条目。若仅有 1 条且 `tcpListeners` 为 1，则该进程此时只保留监听套接字。
+
+用以下独立对照观察 Go 工作线程、临时文件和本机回环套接字对句柄的影响。两次命令分别在新测试进程中运行，第一组让运行时复用线程，第二组让绑定的线程退出。只在对照进程中显式触发垃圾回收。部署资源数据使用普通构建，竞争检查的占用单独记录。
+
+```powershell
+$env:MUSICFS_THREAD_BASELINE = '1'
+$env:MUSICFS_THREAD_RETIRE = '0'
+go test -count=1 -v ./tests/integration/resources -run '^TestResourceRuntimeThreadHandles$'
+$env:MUSICFS_THREAD_RETIRE = '1'
+go test -count=1 -v ./tests/integration/resources -run '^TestResourceRuntimeThreadHandles$'
+```
+
+建议在独立 PowerShell 会话中执行以上命令。关闭会话即可清除测试环境变量。
 
 - 记录服务及自有子进程的 CPU、工作集、私有提交量、句柄、线程、连接、缓存和持久媒体，按进程创建时刻防止 PID 复用误归属。
 - 采样可能漏掉短命进程，不能把采到的峰值当作严格最大值；工作集与私有提交量不能相加，主进程 CPU 不代表整个树。
@@ -68,7 +95,7 @@ go test -mod=readonly -count=1 -v ./tests/integration/resources -run '^TestResou
 
 ## 安装、代理与升级
 
-安装验收指定 `MUSICFS_RELEASE_ROOT`，执行 `tests/e2e/release*_test.go` 中的真实制品用例；测试必须运行包内二进制，不能重编替代。默认交付保留 `musicfs` 与 `musicfs-plugins` 两个文件，但官方内置插件全部在 Server 主进程运行；兼容程序仅在显式外部模式启动。真实工具、平台账号及制品验收与替身或源码测试分别记录，不能互相替代。
+安装验收使用 `MUSICFS_RELEASE_ROOT` 指定制品目录，运行 `tests/e2e/release*_test.go` 中的真实制品用例。核对 `bin/musicfs`（Windows 为 `bin/musicfs.exe`）及 `plugins/musicfs.plugin.source.localfiles.wasm`，测试必须运行包内二进制。真实工具、平台账号及制品验收与替身或源码测试分别记录。
 
 1. 核对完整清单、校验和、许可证、外部工具依赖和默认配置，再复制到干净机器的新目录运行。
 2. 验证静态 Web、鉴权、扫描、原流/NCM/处理流、定位、SQLite/DSP、备份恢复和最后租约释放后的退出；按当前配置确认待配置、启用、保存停用与重启后状态。

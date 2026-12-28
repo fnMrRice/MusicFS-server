@@ -7,10 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/src/library"
+	"github.com/fnMrRice/MusicFS-server/src/library/jobs"
 )
 
 type client struct {
@@ -20,8 +23,11 @@ type client struct {
 
 func login(t *testing.T, base, token string) *client {
 	t.Helper()
-	jar, _ := cookiejar.New(nil)
-	c := &client{http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, base: base}
+	jar, err := cookiejar.New(nil)
+	check(t, err)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	t.Cleanup(transport.CloseIdleConnections)
+	c := &client{http: &http.Client{Jar: jar, Transport: transport, Timeout: 20 * time.Second}, base: base}
 	r, _ := http.NewRequest("GET", base+"/api/v1/auth/status", nil)
 	r.Header.Set("Origin", base)
 	r.Header.Set("Authorization", "Bearer "+token)
@@ -76,38 +82,62 @@ func (c *client) request(method, path string, value any, key string, target any)
 	return err
 }
 
-func scan(t *testing.T, c *client) []library.Track {
+func scan(t *testing.T, c *client, files int) []library.Track {
 	t.Helper()
 	var providers struct {
 		Items []library.Provider `json:"items"`
 	}
 	check(t, c.request("GET", "/provider-instances", nil, "", &providers))
-	if len(providers.Items) != 1 || providers.Items[0].Configuration == nil {
-		t.Fatal("missing provider")
+	i := slices.IndexFunc(providers.Items, func(p library.Provider) bool { return p.ID == localInstance })
+	if i < 0 || providers.Items[i].Configuration == nil {
+		t.Fatal("missing local provider configuration")
 	}
-	p := providers.Items[0]
+	p := providers.Items[i]
+	if len(p.Roots) != 1 || p.Roots[0].ID != "local" {
+		t.Fatalf("unexpected synthetic source roots: %+v", p.Roots)
+	}
 	var accepted struct {
 		ID string `json:"jobId"`
 	}
 	check(t, c.request("POST", "/provider-instances/"+p.ID+"/scan-jobs", map[string]any{
 		"mode": "full", "schemaRevision": p.Configuration.SchemaRevision, "rootIds": []string{"local"}, "options": map[string]any{},
 	}, "resource-scan", &accepted))
-	for deadline := time.Now().Add(60 * time.Second); ; {
-		var job struct {
-			Status string `json:"status"`
-		}
+	for deadline := time.Now().Add(2*time.Minute + time.Duration(files)*time.Second); ; {
+		var job jobs.Job
 		check(t, c.request("GET", "/scan-jobs/"+accepted.ID, nil, "", &job))
 		if job.Status == "succeeded" {
 			break
 		}
-		if job.Status == "failed" || time.Now().After(deadline) {
-			t.Fatal("scan failed", job.Status)
+		if jobs.IsTerminal(job.Status) || time.Now().After(deadline) {
+			t.Fatal("scan failed", job.Status, job.Error)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	var page library.Page
-	check(t, c.request("GET", "/source-tracks?limit=50", nil, "", &page))
-	return page.Items
+	var tracks []library.Track
+	seen := make(map[string]bool)
+	const base = "/source-tracks?limit=200&providerInstanceId="
+	for path := base + p.ID; ; {
+		var page library.Page
+		check(t, c.request("GET", path, nil, "", &page))
+		for _, track := range page.Items {
+			if track.ID == "" || seen[track.ID] {
+				t.Fatal("empty or repeated source track ID")
+			}
+			seen[track.ID] = true
+			tracks = append(tracks, track)
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		if len(page.Items) == 0 || len(tracks) >= files {
+			t.Fatal("unexpected synthetic source pagination")
+		}
+		path = base + p.ID + "&cursor=" + url.QueryEscape(*page.NextCursor)
+	}
+	if len(tracks) != files {
+		t.Fatalf("expected %d synthetic sources, got %d", files, len(tracks))
+	}
+	return tracks
 }
 
 func check(t *testing.T, err error) {

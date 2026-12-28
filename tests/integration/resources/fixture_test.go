@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,69 +27,95 @@ type fixture struct {
 	pid                              int
 	base, token, cache, media, music string
 	done                             <-chan error
-	cancel                           context.CancelFunc
 	binaries                         map[string]string
 }
 
-func startServer(t *testing.T) fixture {
+const localInstance = "b1548e96-3081-5c9c-8376-bf290e369d51"
+
+func binaryHash(t *testing.T, path string) string {
+	t.Helper()
+	file, err := os.Open(path)
+	check(t, err)
+	defer file.Close()
+	digest := sha256.New()
+	_, err = io.Copy(digest, file)
+	check(t, err)
+	return fmt.Sprintf("%x", digest.Sum(nil))
+}
+
+func startServer(t *testing.T, files int, lifetime time.Duration) fixture {
 	t.Helper()
 	dir := t.TempDir()
+	tools := map[string]string{}
+	binaries := map[string]string{}
+	for _, name := range []string{"ffmpeg", "ffprobe", "fpcalc"} {
+		path, err := filepath.Abs(os.Getenv("MUSICFS_" + strings.ToUpper(name)))
+		check(t, err)
+		tools[name], binaries[name] = path, binaryHash(t, path)
+	}
+	server := filepath.Join(dir, "musicfs")
+	if runtime.GOOS == "windows" {
+		server += ".exe"
+	}
+	build := exec.Command("go", "build", "-mod=readonly", "-buildvcs=false", "-o", server, testkit.ProgramPackage("musicfs"))
+	build.Dir = testkit.RepositoryRoot()
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build server: %v %s", err, output)
+	}
+	binaries["musicfs"] = binaryHash(t, server)
+	provider, digest := testkit.InstallLocalFilesArtifact(t)
+	binaries["musicfs.plugin.source.localfiles.wasm"] = digest
 	music := filepath.Join(dir, "synthetic audio")
 	check(t, os.Mkdir(music, 0700))
-	// CC0 synthetic PCM; neither private music nor downloaded media is read.
-	for i := 0; i < 32; i++ {
-		check(t, os.WriteFile(filepath.Join(music, fmt.Sprintf("synthetic-%02d.wav", i)), wave(180, i), 0600))
+	// 每个批次独占一组不同的合成 PCM，避免复用已算出的哈希或指纹。
+	workers := min(runtime.GOMAXPROCS(0), 8)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for worker := range workers {
+		wg.Go(func() {
+			for i := worker; i < files; i += workers {
+				name := filepath.Join(music, fmt.Sprintf("synthetic-%04d.wav", i))
+				if err := os.WriteFile(name, wave(180, i), 0600); err != nil {
+					errs[worker] = err
+					return
+				}
+			}
+		})
 	}
-	root, err := filepath.Abs("../../..")
-	check(t, err)
-	build := func(name string) string {
-		path := filepath.Join(dir, name)
-		if runtime.GOOS == "windows" {
-			path += ".exe"
-		}
-		cmd := exec.Command("go", "build", "-mod=readonly", "-buildvcs=false", "-o", path, testkit.ProgramPackage(name))
-		cmd.Dir = root
-		if output, e := cmd.CombinedOutput(); e != nil {
-			t.Fatalf("build %s: %v %s", name, e, output)
-		}
-		return path
-	}
-	server, provider, audio := build("musicfs"), build("musicfs-plugin-local"), build("musicfs-plugin-audio-ffmpeg")
-	binaries := map[string]string{}
-	for name, path := range map[string]string{"musicfs": server, "musicfs-plugin-local": provider, "musicfs-plugin-audio-ffmpeg": audio, "ffmpeg": os.Getenv("MUSICFS_FFMPEG"), "ffprobe": os.Getenv("MUSICFS_FFPROBE"), "fpcalc": os.Getenv("MUSICFS_FPCALC")} {
-		data, err := os.ReadFile(path)
+	wg.Wait()
+	for _, err := range errs {
 		check(t, err)
-		binaries[name] = fmt.Sprintf("%x", sha256.Sum256(data))
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	check(t, err)
 	address := listener.Addr().String()
 	check(t, listener.Close())
 	f := fixture{base: "http://" + address, token: domain.NewID(), cache: filepath.Join(dir, "cache"), media: filepath.Join(dir, "media"), music: music, binaries: binaries}
-	fpbytes, err := os.ReadFile(os.Getenv("MUSICFS_FPCALC"))
-	check(t, err)
+	dataRoot := filepath.Join(dir, "data")
+	t.Setenv("MUSICFS_DATA_ROOT", dataRoot)
+	testkit.SetLocalMusicDirectories(t, dataRoot, map[string]string{"local": music}, nil)
 	configuration := map[string]any{
 		"configVersion": 1, "listen": address, "allowLoopbackHttp": true, "allowedOrigins": []string{f.base},
-		"dataRoot": filepath.Join(dir, "data"), "mediaRoot": f.media, "cacheRoot": f.cache,
+		"dataRoot": dataRoot, "mediaRoot": f.media, "cacheRoot": f.cache,
 		"maxSessions": 8, "maxProcessing": 2, "maxCacheBytes": 128 << 20,
-		"resourceLocations": []any{map[string]any{"id": "local", "protocol": "file", "root": music}},
-		"hashing":           map[string]any{"auto": false, "maxConcurrent": 1, "bytesPerSecond": 4 << 20},
-		"fingerprinting":    map[string]any{"enabled": true, "fpcalcPath": os.Getenv("MUSICFS_FPCALC"), "fpcalcSha256": fmt.Sprintf("%x", sha256.Sum256(fpbytes)), "maxConcurrent": 1, "timeoutSeconds": 30},
+		"discovery":      map[string]any{"enabled": false},
+		"hashing":        map[string]any{"auto": false, "maxConcurrent": 1, "bytesPerSecond": 4 << 20},
+		"fingerprinting": map[string]any{"enabled": true, "fpcalcPath": tools["fpcalc"], "fpcalcSha256": binaries["fpcalc"], "maxConcurrent": 1, "timeoutSeconds": 30},
 		"plugins": []any{
-			map[string]any{"pluginId": "musicfs.plugin.source.localfiles", "executable": provider, "enabled": true, "instances": []any{
-				map[string]any{"instanceId": "b1548e96-3081-5c9c-8376-bf290e369d51", "enabled": true, "importDefaults": map[string]any{"importLyrics": false}, "config": map[string]any{"musicRoots": []any{map[string]any{"id": "local", "name": "Synthetic audio", "path": "resource://local"}}}},
+			map[string]any{"pluginId": "musicfs.plugin.source.localfiles", "executable": provider, "sha256": digest, "enabled": true, "instances": []any{
+				map[string]any{"instanceId": localInstance, "enabled": true, "importDefaults": map[string]any{"importLyrics": false, "importArtwork": false}, "config": map[string]any{"musicRoots": []any{map[string]any{"id": "local", "name": "Synthetic audio", "path": "local://local"}}}},
 			}},
-			map[string]any{"pluginId": "musicfs.plugin.decoder.ffmpeg", "executable": audio, "enabled": true, "instances": []any{
-				map[string]any{"instanceId": "16b003e5-1bab-52bb-be10-0e83ec1c40ea", "enabled": true, "config": map[string]any{"ffmpegPath": os.Getenv("MUSICFS_FFMPEG"), "ffprobePath": os.Getenv("MUSICFS_FFPROBE")}},
+			map[string]any{"pluginId": "musicfs.plugin.decoder.ffmpeg", "enabled": true, "instances": []any{
+				map[string]any{"instanceId": "16b003e5-1bab-52bb-be10-0e83ec1c40ea", "enabled": true, "config": map[string]any{"ffmpegPath": tools["ffmpeg"], "ffprobePath": tools["ffprobe"]}},
 			}},
 		},
 	}
 	data, err := yaml.Marshal(configuration)
 	check(t, err)
 	path := filepath.Join(dir, "server.yaml")
-	check(t, os.WriteFile(path, data, 0600))
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	f.cancel = cancel
+	check(t, os.WriteFile(path, testkit.DeploymentFixture(t, data, path), 0600))
+	ctx, cancel := context.WithTimeout(t.Context(), lifetime)
+	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, server, "serve", "--config", path, "--startup-mode", "client-managed")
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(entry), "MUSICFS_") {
@@ -111,8 +139,10 @@ func startServer(t *testing.T) fixture {
 			t.Error("owned server did not stop")
 		}
 	})
-	for deadline := time.Now().Add(20 * time.Second); ; {
-		response, e := http.Get(f.base + "/api/v1/health/ready")
+	probe := &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone(), Timeout: 2 * time.Second}
+	defer probe.CloseIdleConnections()
+	for deadline := time.Now().Add(60 * time.Second); ; {
+		response, e := probe.Get(f.base + "/api/v1/health/ready")
 		if e == nil {
 			_ = response.Body.Close()
 			if response.StatusCode == 200 {
@@ -146,12 +176,24 @@ func wave(seconds, seed int) []byte {
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
 	binary.LittleEndian.PutUint32(b[40:], uint32(len(b)-44))
-	for i := 0; i < seconds*48000; i++ {
-		at := float64(i) / 48000
-		step := int(at*4) + seed
+	// 两路频率原本每 64 和 7 步循环，每 448 个种子调整副频率以保持样本唯一。
+	const samplesPerStep = 48000 / 4
+	for quarter := range seconds * 4 {
+		step := quarter + seed
 		hz := 220 * math.Pow(2, float64((step*7+step/8)%24)/12)
-		x := .18*(.7+.3*math.Sin(2*math.Pi*3*at))*math.Sin(2*math.Pi*hz*at) + .09*math.Sin(2*math.Pi*(110+float64(step%7)*31)*at)
-		binary.LittleEndian.PutUint16(b[44+i*2:], uint16(int16(x*32767)))
+		secondaryHz := 110 + float64(step%7)*31 + float64(seed/448)
+		for i := quarter * samplesPerStep; i < (quarter+1)*samplesPerStep; i++ {
+			at := float64(i) / 48000
+			x := .18*(.7+.3*math.Sin(2*math.Pi*3*at))*math.Sin(2*math.Pi*hz*at) + .09*math.Sin(2*math.Pi*secondaryHz*at)
+			binary.LittleEndian.PutUint16(b[44+i*2:], uint16(int16(x*32767)))
+		}
 	}
 	return b
+}
+
+func TestResourceSyntheticLongRunSources(t *testing.T) {
+	// 第 57 轮开始时，首个种子会走完整个频率循环。
+	if sha256.Sum256(wave(1, 0)) == sha256.Sum256(wave(1, 448)) {
+		t.Fatal("synthetic audio repeated on a later cycle")
+	}
 }
