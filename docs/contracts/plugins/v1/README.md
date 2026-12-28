@@ -74,7 +74,7 @@ Host 的 `host.entries` 返回固定根身份的 Entry 页；`host.state.get/com
 
 音频 Worker 的 hello 额外接收已由 Host 探测的 capabilities。`audio.describe` 返回实际工具摘要、profile 和 PCM；`audio.prepare/start` 接收固定计划与 loopback input/output 任务通道。音频二进制由任务限定的 loopback HTTP 传输，不写入控制面。宿主注入的 FFmpeg 绝对路径和可执行文件摘要仅在受信任配置边界使用，不发送给 Web。取消仍使用统一取消通知。
 
-分段播放使用 `audio.cue.prepare` 和 `audio.cue.start`。两者要求 `plan.cue` 携带每秒 75 帧的起止位置，`plan.positionMs` 使用曲内偏移。普通 `audio.prepare` 和 `audio.start` 禁止携带 `cue`。旧 Worker 无法处理分段请求时终止该次播放，防止误播整轨。参见[分段播放](../../../playback/cue.md)。
+分段播放使用 `audio.cue.prepare` 和 `audio.cue.start`。两者要求 `plan.cue` 携带每秒 75 帧的起止位置，`plan.positionMs` 使用相对该区间起点的偏移。宿主将连续曲目合并为一个总区间，处理器只需输出一条连续的音频流。普通 `audio.prepare` 和 `audio.start` 禁止携带 `cue`。旧 Worker 无法处理分段请求时终止该次播放，防止误播整轨。参见[分段播放](../../../playback/cue.md)。
 
 服务端调用音频 Worker 时始终设置 `disableEffects=true` 和 `disableChannelMix=true`。Worker 只完成必要的编解码及输出格式适配。
 

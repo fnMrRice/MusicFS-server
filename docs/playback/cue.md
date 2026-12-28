@@ -1,6 +1,6 @@
-# 整轨 CUE 分段播放
+# 整轨 CUE 分段与无缝播放
 
-CD 专辑的多首曲目可指向同一个音频文件。建立播放会话时，Server 从已授权的本地来源裁出本曲，输出独立音频流。原文件、整轨标签和来源 ID 保持不变。副本文件树仍可播放完整文件。
+CD 专辑的多首曲目可指向同一个音频文件。Server 从已授权的本地来源一次裁出当前曲或首尾相接的多曲。顺序播放时，Web 和桌面端在曲界切换曲名、队列位置和曲内进度，保持同一条音频流。原文件、整轨标签和来源 ID 保持不变。副本文件树仍可播放完整文件。
 
 ## 从抓轨目录到队列
 
@@ -43,7 +43,43 @@ CD 专辑的多首曲目可指向同一个音频文件。建立播放会话时�
 - `seek` 和同源 `recover` 的 `positionMs` 是曲内整数毫秒，必须小于 `endMs`。新尝试的 `positionOriginMs` 为请求位置，旧尝试失效。跨源 `recover-source` 返回 `RESTART_REQUIRED`，需明确选择目标来源的区间并重新创建会话。
 - 文件版本、输出档案、分段起止帧和曲内偏移共同参与[处理缓存](processed-cache.md)的身份校验。整轨与显式从零帧至文件尾的分段也使用不同缓存键。区间变化时不能沿用先前的创建幂等键。
 
-FFmpeg 在源采样率下先裁剪，再重采样和定位。48 kHz 下每个 CUE 帧对应 640 个 PCM 帧。精确边界指编码前的 PCM，MP3 编码器仍可能有延迟和尾部补帧。连续切歌使用独立会话，不保证无缝衔接。
+## 同源连续播放
+
+Web 和桌面端从当前队列项向后收集同一来源、逐帧相接的可用曲目。顺序播放和列表循环可连续播放，到列表末尾停止收集。遇到来源变化、整文件、间隙、重叠或倒序，就在该项之前结束。单曲循环、随机播放和改变下一首的插队操作按实际播放顺序独立处理。手动选曲、定位或修改尚未播放的区间可能重开音频流。
+
+以下示例从文件第 75 帧开始播放三曲。HTTP 和 [WebSocket](../contracts/control-channel.md) 使用相同的请求正文。
+
+```json
+{
+  "sourceTrackId": "example-source",
+  "cue": {"startFrames": 75, "endFrames": 143},
+  "cueNext": [
+    {"startFrames": 143, "endFrames": 286},
+    {"startFrames": 286, "endFrames": 404}
+  ],
+  "capabilities": {"htmlAudio": true, "formats": [{"mime": "audio/mpeg", "canPlay": "probably"}]},
+  "preferences": {"dspExecution": "client"}
+}
+```
+
+- `cue` 表示首曲。`cueNext` 仅在有后续曲目时传入，含 1 至 998 个区间，全部使用请求中的 `sourceTrackId`。上一曲终点必须等于下一曲起点。仅末曲可省略终点。空数组、空值、缺失首曲、区间断开或越界都会返回 `INVALID_ARGUMENT`。
+- Server 只向处理器提交总区间 `[75, 404)`。同一尝试内共用一次解码、裁剪和编码。曲界处保持播放器和音效状态，保留原录音中的静音和前间隙。跨文件、设备中断或网络断流不在无缝保证范围内。
+- 创建、定位和同源恢复均回显完整的 `cue` 与 `cueNext`。客户端核对来源及每条分界。幂等键绑定所有曲界。音频缓存按总区间和会话内偏移区分，相同总区间可共用音频。恢复时仍须保留每条曲界。
+- 连续播放期间按[续期规则](recovery.md)维持同一会话。客户端根据实际播放时钟推进队列，即使两次界面更新间跨过多条曲界，也以当前听到的曲目为准。
+
+### 时间换算
+
+`seekableRange` 覆盖整段。每曲起点取 `ceil((本曲起始帧 - 首曲起始帧) × 1000 / 75)`，曲长取下一起点与当前起点之差。末曲用 `seekableRange.endMs` 代替下一起点，至少保留一个可定位的整数毫秒。由此避免逐曲取整累积误差。
+
+| 曲目 | 文件帧区间 | 会话内毫秒区间 | 显示时长（毫秒） |
+| --- | --- | --- | --- |
+| 第一曲 | [75, 143) | [0, 907) | 907 |
+| 第二曲 | [143, 286) | [907, 2814) | 1907 |
+| 第三曲 | [286, 404) | [2814, 4387) | 1573 |
+
+例如拖到第三曲的 300 毫秒处，`seek.positionMs` 为 `2814 + 300 = 3114`。新尝试回显 `positionOriginMs = 3114`。客户端将该起点与新流已播放时间相加，再减去当前曲起点即可显示曲内进度。同源恢复使用相同坐标。
+
+FFmpeg 在源采样率下先裁剪，再重采样和定位。48 kHz 下每个 CUE 帧对应 640 个 PCM 帧。精确边界指编码前的 PCM，MP3 编码器的延迟和尾部补帧只影响整条流的首尾。
 
 ## 复验
 
@@ -51,8 +87,10 @@ FFmpeg 在源采样率下先裁剪，再重采样和定位。48 kHz 下每个 CU
 
 ```sh
 go test -count=1 -v ./plugins/decoder/ffmpeg -run Cue
-go test -count=1 -v ./tests/integration/playback ./tests/unit/processedcache -run Cue
+go test -count=1 -v ./tests/integration/playback ./tests/unit/processedcache -run 'Cue|PlaybackWebSocket|HTTPKeepAlive'
 go test -count=1 ./tests/contract/plugins ./tests/contract/api ./tests/integration/workpackages ./tests/integration/works -run 'Cue|CDDisc|WorkDisc|CDAlbumDraft'
 ```
 
 [真实音频测试](../../tests/integration/playback/cue_segment_test.go)用三个不同频率的合成片段核对实际输出、定位和复读。[处理器测试](../../plugins/decoder/ffmpeg/pipeline_cue_test.go)另核对采样边界和有状态处理。
+
+[连续播放测试](../../tests/integration/playback/cue_continuity_test.go)把两处曲界放在持续发声的位置。完整播放、第二曲定位、第三曲恢复以及末曲播到文件尾的 HTTP 音频，均与绕过会话缓存、单独裁剪同一总区间的 FFmpeg 输出逐字节比较。[授权测试](../../tests/integration/playback/cue_run_authorization_test.go)检查缓存范围、恢复分界和幂等重放。
