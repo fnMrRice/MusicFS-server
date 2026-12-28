@@ -111,29 +111,13 @@ func Pipeline(ctx context.Context, r StartRequest, output io.Writer) (pipelineEr
 	decoder.Stderr, encoder.Stderr = decodeLog, encodeLog
 	decoder.WaitDelay = time.Second
 	encoder.WaitDelay = time.Second
-	decoded, err := decoder.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	encodeInput, err := encoder.StdinPipe()
-	if err != nil {
-		return err
-	}
 	encoder.Stdout = output
-	if err = encoder.Start(); err != nil {
+	decoded, encodeInput, err := startPipelineCommands(decoder, encoder, cancel)
+	if err != nil {
 		if requestCtx.Err() != nil {
 			return fmt.Errorf("CANCELED: audio processing stopped")
 		}
-		return fmt.Errorf("TEMPORARY_FAILURE: encoder failed to start")
-	}
-	if err = decoder.Start(); err != nil {
-		cancel()
-		encodeInput.Close()
-		encoder.Wait()
-		if requestCtx.Err() != nil {
-			return fmt.Errorf("CANCELED: audio processing stopped")
-		}
-		return fmt.Errorf("TEMPORARY_FAILURE: decoder failed to start")
+		return err
 	}
 	var converted io.Reader
 	if r.DisableChannelMix {
@@ -166,4 +150,26 @@ func Pipeline(ctx context.Context, r StartRequest, output io.Writer) (pipelineEr
 		return fmt.Errorf("TEMPORARY_FAILURE: audio processing failed")
 	}
 	return nil
+}
+
+// 每条管道建立后立即启动所属命令，让 os/exec 在启动失败或 Wait 时负责关闭两端。
+func startPipelineCommands(decoder, encoder *exec.Cmd, cancel context.CancelFunc) (io.Reader, io.WriteCloser, error) {
+	encodeInput, err := encoder.StdinPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = encoder.Start(); err != nil {
+		return nil, nil, fmt.Errorf("TEMPORARY_FAILURE: encoder failed to start")
+	}
+	decoded, err := decoder.StdoutPipe()
+	if err == nil {
+		if err = decoder.Start(); err == nil {
+			return decoded, encodeInput, nil
+		}
+		err = fmt.Errorf("TEMPORARY_FAILURE: decoder failed to start")
+	}
+	cancel()
+	encodeInput.Close()
+	encoder.Wait()
+	return nil, nil, err
 }
