@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,28 @@ import (
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/playback/timeline"
 )
+
+type playbackSegments struct {
+	Cue     *cuesheet.Segment  `json:"cue,omitempty"`
+	CueNext []cuesheet.Segment `json:"cueNext,omitempty"`
+}
+
+// 恢复时需要保留每首曲目的边界，即使移动分界不影响整段音频的范围。
+func (s playbackSegments) matches(raw []byte) bool {
+	var next playbackSegments
+	if json.Unmarshal(raw, &next) != nil || !s.Cue.Equal(next.Cue) || len(s.CueNext) != len(next.CueNext) {
+		return false
+	}
+	if _, err := cuesheet.Merge(next.Cue, next.CueNext); err != nil {
+		return false
+	}
+	for i := range s.CueNext {
+		if !s.CueNext[i].Equal(&next.CueNext[i]) {
+			return false
+		}
+	}
+	return true
+}
 
 func (s *Store) CommitRecovery(ctx context.Context, c timeline.Commit) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -79,9 +102,9 @@ func recoveryCurrent(ctx context.Context, tx *sql.Tx, c timeline.Commit) error {
 		return domain.Fail("SESSION_EXPIRED", "Playback session expired")
 	}
 	var description struct {
-		AttemptID string            `json:"attemptId"`
-		AssetID   string            `json:"assetId"`
-		Cue       *cuesheet.Segment `json:"cue,omitempty"`
+		playbackSegments
+		AttemptID string `json:"attemptId"`
+		AssetID   string `json:"assetId"`
 	}
 	if err = json.Unmarshal(raw, &description); err != nil {
 		return err
@@ -90,12 +113,13 @@ func recoveryCurrent(ctx context.Context, tx *sql.Tx, c timeline.Commit) error {
 		return domain.Fail("CONFLICT", "Playback recovery attempt changed")
 	}
 	if c.Continue {
-		var next struct {
-			Cue *cuesheet.Segment `json:"cue,omitempty"`
-		}
-		if json.Unmarshal(c.Description, &next) != nil || !description.Cue.Equal(next.Cue) ||
-			(description.Cue != nil && c.Check.From != c.Check.To) {
+		if _, err := cuesheet.Merge(description.Cue, description.CueNext); err != nil ||
+			(description.Cue != nil && c.Check.From != c.Check.To) || !description.matches(c.Description) {
 			return domain.Fail("CONFLICT", "Playback recovery segment changed")
+		}
+		// 同源恢复重试直接返回幂等结果，不能借此替换已核验的分轨。
+		if c.Check.From == c.Check.To && !bytes.Equal(c.Description, c.Result) && !description.matches(c.Result) {
+			return domain.Fail("CONFLICT", "Playback recovery result changed segment boundaries")
 		}
 	}
 	return nil

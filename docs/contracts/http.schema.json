@@ -1152,17 +1152,24 @@
       "type": "object", "additionalProperties": false,
       "properties": {"dspExecution": {"const": "client", "default": "client", "description": "音效在播放端执行。服务端只做必要的格式转换与声道适配。"}, "forceProcessing": {"type": "boolean", "default": false}, "gainDb": {"const": 0, "default": 0}}
     },
+    "CueContinuation": {
+      "description": "与首曲同源并按播放顺序逐帧相接的后续曲目。仅最后一曲可省略 endFrames。",
+      "type": "array", "minItems": 1, "maxItems": 998, "items": {"$ref": "#/$defs/CueSegment"}
+    },
     "CreatePlayback": {
       "type": "object", "additionalProperties": false, "required": ["sourceTrackId", "capabilities", "preferences"],
-      "properties": {"trackId": {"$ref": "#/$defs/ID"}, "forcedSourceTrackId": {"$ref": "#/$defs/ID"}, "sourceTrackId": {"$ref": "#/$defs/ID"}, "cue": {"$ref": "#/$defs/CueSegment"}, "capabilities": {"$ref": "#/$defs/Capabilities"}, "preferences": {"$ref": "#/$defs/Preferences"}}
+      "if": {"required": ["cueNext"]}, "then": {"required": ["cue"], "properties": {"cue": {"required": ["endFrames"]}}},
+      "properties": {"trackId": {"$ref": "#/$defs/ID"}, "forcedSourceTrackId": {"$ref": "#/$defs/ID"}, "sourceTrackId": {"$ref": "#/$defs/ID"}, "cue": {"$ref": "#/$defs/CueSegment"}, "cueNext": {"$ref": "#/$defs/CueContinuation"}, "capabilities": {"$ref": "#/$defs/Capabilities"}, "preferences": {"$ref": "#/$defs/Preferences"}}
     },
     "OutputProfile": {"type": "object", "required": ["mime", "codec", "container", "transport"], "properties": {"id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"}, "mime": {"type": "string", "minLength": 1}, "codec": {"$ref": "#/$defs/NullableString"}, "container": {"$ref": "#/$defs/NullableString"}, "transport": {"enum": ["htmlAudio", "nativeHttp"]}, "sampleRate": {"type": "integer", "minimum": 1, "maximum": 1048575}, "channels": {"type": "integer", "minimum": 1, "maximum": 32}, "bitDepth": {"type": "integer", "minimum": 1, "maximum": 64}, "layout": {"type": "string", "minLength": 1, "maxLength": 128}, "bitrateBps": {"type": "integer", "minimum": 1}}, "if": {"required": ["id"]}, "then": {"required": ["sampleRate", "channels", "layout"]}},
     "Playback": {
       "type": "object",
+      "if": {"required": ["cueNext"]}, "then": {"required": ["cue"], "properties": {"cue": {"required": ["endFrames"]}, "deliveryMode": {"const": "processed"}, "seekMode": {"const": "timeRestart"}, "seekableRange": {"type": "object", "properties": {"startMs": {"const": 0}, "endMs": {"minimum": 1}}}}},
       "required": ["sourceTrackId", "dspExecution", "sessionId", "attemptId", "assetId", "representationId", "deliveryMode", "outputProfile", "streamUrl", "expiresAt", "seekMode", "seekableRange", "positionOriginMs", "effectiveProcessing", "resumeDecision"],
       "properties": {
         "sourceTrackId": {"$ref": "#/$defs/ID"},
         "cue": {"$ref": "#/$defs/CueSegment"},
+        "cueNext": {"$ref": "#/$defs/CueContinuation"},
         "dspExecution": {"const": "client", "description": "音效由播放端执行。"},
         "sessionId": {"$ref": "#/$defs/ID"}, "attemptId": {"$ref": "#/$defs/ID"},
         "assetId": {"$ref": "#/$defs/ID"}, "representationId": {"$ref": "#/$defs/ID"},

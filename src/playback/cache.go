@@ -27,7 +27,7 @@ func (s *Service) cacheScope(a *session) cacheScope {
 		identity: processedcache.Identity{ProviderID: a.track.ProviderID, SourceTrackID: a.track.ID, AssetID: a.track.AssetID, Version: a.track.Version, PluginID: a.processor.AudioDecoder().PluginID,
 			InputSHA256: strings.Trim(a.etag, "\""), WorkerSHA256: tool.WorkerSHA256, DecoderSHA256: tool.DecoderSHA256, PluginVersion: tool.PluginVersion,
 			PipelineRevision: tool.PipelineRevision, Profile: a.description.OutputProfile.ID,
-			PositionMs: a.description.PositionOriginMs, Cue: processedcache.Bounds(a.description.Cue)},
+			PositionMs: a.description.PositionOriginMs, Cue: processedcache.Bounds(a.cueSpan)},
 	}
 }
 

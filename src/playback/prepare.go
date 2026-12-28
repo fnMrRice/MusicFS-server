@@ -71,7 +71,7 @@ func (p *preparedInput) discard() {
 	p.service.budget.Release(p.reserved - retained)
 	p.reserved = 0
 }
-func (s *Service) prepare(ctx context.Context, owner, task string, r CreateRequest, fixed ...audioruntime.Processor) (*preparedInput, error) {
+func (s *Service) prepare(ctx context.Context, owner, task string, r CreateRequest, span *cuesheet.Segment, fixed ...audioruntime.Processor) (*preparedInput, error) {
 	t, err := s.library.Track(ctx, owner, r.SourceTrackID)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, domain.Fail("SOURCE_OFFLINE", "Track is unavailable")
 	}
 	if s.library.SourceType(t.ProviderID) == "network" {
-		if r.Cue != nil {
+		if span != nil {
 			return nil, domain.Fail("UNSUPPORTED", "CUE segments require local audio")
 		}
 		return s.prepareOnline(ctx, owner, t, r)
@@ -97,7 +97,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 	if err != nil {
 		return nil, err
 	}
-	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native", cue: r.Cue}
+	p := &preparedInput{service: s, track: t, lease: lease, decodeOutput: "native", cue: span}
 	p.processor, p.decoder = s.audioSnapshot()
 	if len(fixed) > 0 {
 		p.processor = fixed[0]
@@ -134,7 +134,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, domain.Fail("RATE_LIMITED", "Representation exceeds the cache budget")
 	}
 	p.reserved = size
-	processed := r.Cue != nil || p.decodeOutput != "native" || r.Preferences.ForceProcessing || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
+	processed := span != nil || p.decodeOutput != "native" || r.Preferences.ForceProcessing || !originalCandidate(t) || !supports(r.Capabilities, t.MIME)
 	if processed {
 		if p.processing == nil {
 			ctx, err = p.processingLease(ctx)
@@ -182,7 +182,7 @@ func (s *Service) prepare(ctx context.Context, owner, task string, r CreateReque
 		return nil, err
 	}
 	if p.cue != nil {
-		if p.cueDurationMs, err = segmentDuration(*p.cue, t.DurationMs); err != nil {
+		if p.cueDurationMs, err = sequenceDuration(*p.cue, r.CueNext, t.DurationMs); err != nil {
 			return nil, err
 		}
 	}
@@ -230,7 +230,6 @@ func (p *preparedInput) describe(id string, expiry time.Time, transport string) 
 		d.SeekableRange = &Range{EndMs: *t.DurationMs}
 	}
 	if p.cue != nil {
-		d.Cue = p.cue
 		d.SeekableRange = &Range{EndMs: p.cueDurationMs}
 	}
 	if p.processed {

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 	"github.com/fnMrRice/MusicFS-server/src/playback/onlinecache"
@@ -36,6 +37,8 @@ type Config struct {
 	MaxCacheBytes             int64
 }
 type session struct {
+	// 编码器与缓存只关心连续范围，客户端描述仍保留每条曲界。
+	cueSpan              *cuesheet.Segment
 	forcedSourceID       string
 	description          Description
 	path, etag           string

@@ -116,7 +116,12 @@ func (s *Service) RecoverSource(ctx context.Context, id string, r RecoverSourceR
 		if err != nil {
 			return empty, err
 		}
-		prepared, err = s.prepare(ctx, domain.LibraryScope, domain.NewID(), CreateRequest{SourceTrackID: r.TargetSourceTrackID, Capabilities: capabilities, Preferences: Preferences{ForceProcessing: true, DSPExecution: a.description.DSPExecution}}, a.processor)
+		request := CreateRequest{
+			SourceTrackID: r.TargetSourceTrackID,
+			Capabilities:  capabilities,
+			Preferences:   Preferences{ForceProcessing: true, DSPExecution: a.description.DSPExecution},
+		}
+		prepared, err = s.prepare(ctx, domain.LibraryScope, domain.NewID(), request, nil, a.processor)
 		if err != nil {
 			return empty, err
 		}

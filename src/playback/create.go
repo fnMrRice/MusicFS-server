@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fnMrRice/MusicFS-server/sdk/audiotypes"
+	"github.com/fnMrRice/MusicFS-server/sdk/cuesheet"
 	"github.com/fnMrRice/MusicFS-server/src/core/domain"
 	"github.com/fnMrRice/MusicFS-server/src/library"
 )
@@ -76,12 +77,11 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	if err := checkKey(key); err != nil {
 		return Description{}, err
 	}
-	if r.Cue != nil {
-		if !r.Cue.Valid() {
-			return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid CUE segment")
-		}
-		r.Cue = r.Cue.Clone()
+	span, err := cuesheet.Merge(r.Cue, r.CueNext)
+	if err != nil {
+		return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid or non-contiguous CUE segments")
 	}
+	r.Cue, r.CueNext = r.Cue.Clone(), cloneSegments(r.CueNext)
 	if len(r.TrackID) > 128 || (r.ForcedSourceID != "" && (r.TrackID == "" || r.ForcedSourceID != r.SourceTrackID)) || r.SourceTrackID == "" || r.Capabilities.HTMLAudio == r.Capabilities.NativeHTTP || len(r.Capabilities.Formats) > 32 || r.Preferences.GainDB != 0 {
 		return Description{}, domain.Fail("INVALID_ARGUMENT", "Invalid playback capabilities or preferences")
 	}
@@ -140,7 +140,7 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	id := domain.NewID()
 	started = time.Now()
 	slog.DebugContext(ctx, "Playback preparation started", "sessionId", id)
-	prepared, err := s.prepare(ctx, domain.LibraryScope, id, r)
+	prepared, err := s.prepare(ctx, domain.LibraryScope, id, r, span)
 	if err != nil {
 		logPlaybackFailure(ctx, "Playback preparation failed", err, "sessionId", id, "durationMs", time.Since(started).Milliseconds())
 		return Description{}, err
@@ -166,6 +166,7 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	capabilities.Formats = append([]Format(nil), r.Capabilities.Formats...)
 	a := &session{forcedSourceID: r.ForcedSourceID, path: prepared.path, etag: prepared.etag, size: prepared.size, track: prepared.track, capabilities: capabilities, sourceLease: prepared.lease}
 	a.online = prepared.online
+	a.cueSpan = span
 	a.network = prepared.network
 	s.installPluginLeases(a, prepared)
 	if a.online {
@@ -173,6 +174,7 @@ func (s *Service) Create(ctx context.Context, r CreateRequest, key string) (resu
 	}
 	expiry := playbackExpiry()
 	d := prepared.describe(id, expiry, capabilities.transport())
+	d.Cue, d.CueNext = r.Cue, r.CueNext
 	a.description = d
 	s.nextAttempt(a, 0)
 	raw, _ := json.Marshal(a.description)

@@ -113,10 +113,10 @@ func (s *Service) OpenStream(ctx context.Context, id, attempt string, head bool)
 	}
 	consumers = a.active
 	stream := &Stream{Description: a.description.snapshot(), File: f, Size: a.size, ETag: a.etag, Context: streamCtx, processor: a.processor}
-	// 与缓存键一起固定区间和曲内偏移，公开的描述副本不能改变实际处理计划。
+	// 缓存和处理计划共用总区间及会话内偏移，公开描述保留独立的分曲信息。
 	stream.plan = audiotypes.Plan{
 		TaskID: attempt, AssetID: a.description.AssetID, Profile: a.description.OutputProfile.ID,
-		PositionMs: a.description.PositionOriginMs, Cue: a.description.Cue.Clone(), DecodeOutput: decodePlanOutput(a.decodeOutput),
+		PositionMs: a.description.PositionOriginMs, Cue: a.cueSpan.Clone(), DecodeOutput: decodePlanOutput(a.decodeOutput),
 	}
 	if s.cache != nil && a.description.DeliveryMode == "processed" {
 		scope := s.cacheScope(a)

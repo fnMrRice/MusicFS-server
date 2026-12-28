@@ -119,6 +119,7 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 	var request playback.CreateRequest
 	var wire struct {
 		Cue            json.RawMessage `json:"cue"`
+		CueNext        json.RawMessage `json:"cueNext"`
 		TrackID        string          `json:"trackId"`
 		ForcedSourceID string          `json:"forcedSourceTrackId"`
 		SourceTrackID  string          `json:"sourceTrackId"`
@@ -141,6 +142,9 @@ func decodeCreate(w http.ResponseWriter, r *http.Request) (playback.CreateReques
 	request.TrackID, request.ForcedSourceID = wire.TrackID, wire.ForcedSourceID
 	if wire.Cue != nil && (json.Unmarshal(wire.Cue, &request.Cue) != nil || request.Cue == nil) {
 		return request, domain.Fail("INVALID_ARGUMENT", "Invalid CUE segment")
+	}
+	if wire.CueNext != nil && (json.Unmarshal(wire.CueNext, &request.CueNext) != nil || len(request.CueNext) == 0) {
+		return request, domain.Fail("INVALID_ARGUMENT", "Invalid CUE continuation")
 	}
 	request.SourceTrackID, request.Preferences = wire.SourceTrackID, *wire.Preferences
 	if execution := request.Preferences.DSPExecution; (execution != "" && execution != "client") || request.Preferences.GainDB != 0 {
