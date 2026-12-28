@@ -11,14 +11,17 @@ import (
 	"github.com/fnMrRice/MusicFS-server/sdk/online"
 )
 
-func TestCommentCapabilitiesOnlyOnNetease(t *testing.T) {
+func TestCommentCapabilitiesByPlatform(t *testing.T) {
 	for _, platform := range []string{online.Netease, online.QQMusic, online.AppleMusic, online.Bilibili} {
 		supported := map[string]bool{}
 		for _, capability := range plugins.Describe(platform).Capabilities {
 			supported[capability.Name] = capability.Supported
 		}
+		if platform == online.QQMusic && (!supported["search.tracks"] || supported["stream.resolve"]) {
+			t.Fatal("QQ Music comments must be reachable through search without enabling playback")
+		}
 		for _, name := range []string{"comments.list", "comments.post", "comments.reply"} {
-			if supported[name] != (platform == online.Netease) {
+			if supported[name] != (platform == online.Netease || platform == online.QQMusic) {
 				t.Errorf("unexpected %s capability on %s", name, platform)
 			}
 		}

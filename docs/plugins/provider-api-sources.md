@@ -22,13 +22,21 @@
 | 插件 | 当前使用的接口 | 接口文档或参考来源 |
 | --- | --- | --- |
 | 网易云音乐 | 通过客户端 EAPI 扫码、验证账号、查询资料并以所选音质请求可播放曲目 | [播放参数参考](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/blob/2db6684453297ee86dec0492842f2320b08182d9/module/song_url_v1.js) · [项目核对的版本、模块和登录范围](../providers/platform-login.md) |
-| QQ 音乐 | 手机 QQ 扫码授权，通过桌面客户端 RPC 验证账号和搜索曲目 | [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)（社区实现） · [搜索接口讨论](https://github.com/jsososo/QQMusicApi/issues/160) · [登录协议参考版本](../providers/platform-login.md) |
+| QQ 音乐 | 手机 QQ 扫码授权，使用 musicu.fcg 验证账号、搜索曲目和读写歌曲评论 | [L-1124/QQMusicApi](https://github.com/L-1124/QQMusicApi)（社区实现） · [搜索接口讨论](https://github.com/jsososo/QQMusicApi/issues/160) · [登录协议参考版本](../providers/platform-login.md) |
 | Apple Music | MusicKit JS 获取用户授权，服务端查询 `/v1/me/storefront` 校验账号和商店地区 | [MusicKit 用户认证](https://developer.apple.com/documentation/applemusicapi/user-authentication-for-musickit) · [Apple Music Storefront API](https://developer.apple.com/documentation/applemusicapi/get-a-user%27s-storefront) |
 | Bilibili | 匿名调用视频详情、公开收藏夹、音频区歌单及播放信息等网页端点，按需读取可用音轨 | [MusicFS 的端点与实测范围](../providers/bilibili.md) · [yt-dlp 的 Bilibili 提取器](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/bilibili.py)（社区实现参考） |
 
 网页端点可能随平台改版而变化。各插件的查询条件与可用范围见[在线刮削](../metadata/online-scrapers.md)和[在线来源](../providers/online.md)。
 
 ## 歌曲评论
+
+### QQ 音乐
+
+- [QQMusicApi 评论模块](https://github.com/L-1124/QQMusicApi/blob/06692aa1e68e0b5c3fadab75b04fab2b42a84314/qqmusic_api/modules/comment.py)与[响应模型](https://github.com/L-1124/QQMusicApi/blob/06692aa1e68e0b5c3fadab75b04fab2b42a84314/qqmusic_api/models/comment.py)用于核对歌曲类型、评论分页、发表和回复字段。[社区只读实测](https://github.com/Hjdd14/Mconnect-Music_connect/blob/3f2c8df22ef017face0e9ee5daba9bf744bdd89e/docs/research/2026-11-18-comments-qq.md)记录了 MID 映射、热门首屏置顶和最新序号的差异。
+- 本项目通过公开只读请求核对了 `get_song_detail_yqq` 及 `GetHotCommentList`、`GetNewCommentList` 的返回值。桌面参数返回的 `SeqNo` 为空，列表改用网页参数 `ct=24`、`cv=101010`。产品仍使用实例绑定的已登录会话。公开请求不能验证真实账号权限。
+- [发表与回复](../../plugins/source/online/qqmusic/driver/comments.go)使用 `CommentWriteServer.AddComment`。回复带上原评论的 `RepliedCmId`。平台要求额外验证时停止提交，未返回可用的 `AddedCmId` 时提示核对结果。按[错误码参考](https://github.com/L-1124/QQMusicApi/blob/06692aa1e68e0b5c3fadab75b04fab2b42a84314/qqmusic_api/core/response.py)将 2001 视为限流，保留当前账号。写入仅用模拟响应测试。
+
+### 网易云音乐
 
 网易云插件沿用现有 Go 账号会话，未引入外部 API 服务。原参考项目 api-enhanced 已归档。以下实现用于核对请求字段，不能作为真实账号的验收记录。
 

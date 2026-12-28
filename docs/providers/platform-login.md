@@ -20,11 +20,11 @@
 
 构建并部署本次 Server、对应在线 Worker 和 Web 后，在设置页“音乐来源”中选择已启用实例：网易云用网易云音乐 App 扫码，QQ 音乐当前用手机 QQ 扫码。轮询至少间隔三秒，挑战有效期三分钟，可取消；失败可查看当前状态再重试，避免结果不明时重复发起。每个在线来源实例绑定一个账号，多个账号使用多个实例。
 
-网易云的 `qrUrl` 由 Web 本地编码为 PNG，QQ 的 `qrImage` 由平台返回；两者都通过 `data:image/png;base64,` 展示，不使用外部二维码生成服务。Server 静态页面的内容安全策略允许同源图片、`data:` 二维码和下述四个 HTTPS 头像主机，其他资源仍沿用原有限制；反向代理若另设内容安全策略，也须同步这些图片来源。
+网易云的 `qrUrl` 由 Web 本地编码为 PNG，QQ 的 `qrImage` 由平台返回。两者都通过 `data:image/png;base64,` 展示。Server 静态页面的内容安全策略允许同源图片、`data:` 二维码和装配时受信任插件声明的 HTTPS 图片主机。反向代理若另设内容安全策略，也须同步这些图片来源。
 
-平台账号显示名使用 `displayName`；可选 `avatarUrl` 来自网易云账号查询响应的 `profile.avatarUrl`。只接受 `p1.music.126.net`、`p2.music.126.net`、`p3.music.126.net`、`p4.music.126.net`，将 HTTP 规范为 HTTPS，拒绝携带用户信息、端口、查询串或片段的地址；缺失、无效或未确认的主机直接省略头像，不使账号登录失败。Server 不抓取此地址，Web 直接显示；头像随账号私密快照保存，恢复和校验时重新约束地址，退出时清除。
+平台账号显示名使用 `displayName`。网易云的可选 `avatarUrl` 来自 `profile.avatarUrl`，只接受 `p1.music.126.net`、`p2.music.126.net`、`p3.music.126.net`、`p4.music.126.net`。QQ 音乐首次登录和重新校验时从 `GetLoginUserInfo` 的 `data.info.logo` 读取头像，优先使用同一资料中的昵称。[QQ 头像规则](../../plugins/source/online/qqmusic/driver/avatar.go)和[字段参考](https://github.com/SPlayer-Dev/SPlayer-Next/blob/d2489f4a5feef31c6b3f2789b45827b173b3e2e2/electron/main/apis/qqmusic/modules/user_detail.ts)
 
-QQ 的现有 `QQLogin` / `GetLoginUserInfo` 登录链路尚无已核验的头像字段，保持默认头像；核查了 [QQMusicApi 登录实现](https://github.com/L-1124/QQMusicApi/blob/main/qqmusic_api/modules/login.py)和[凭据模型](https://github.com/L-1124/QQMusicApi/blob/main/qqmusic_api/models/request.py)，不把[另一个用户主页接口](https://github.com/L-1124/QQMusicApi/blob/main/qqmusic_api/models/user.py)的字段猜测为当前响应。Apple 的现有 storefront 接口不提供用户姓名或头像，保留平台与地区显示名以及默认头像。头像接入有合成响应回归，未完成真实账号头像验收。
+两种插件都将 HTTP 头像地址规范为 HTTPS，拒绝携带用户信息、端口、查询串或片段的地址。缺失或无效头像不影响登录。头像地址随账号私密快照保存，恢复和校验时重新检查，退出时清除。Web 账号设置直接显示头像，[歌曲评论](online.md#歌曲评论)通过服务端的同源缓存显示发布账号和评论者头像。Apple 的 storefront 接口不提供用户姓名或头像，保留平台与地区显示名以及默认头像。头像接入有模拟响应回归，未完成真实账号头像验收。
 
 `avatarUrl` 为可选增量：旧 Web 可忽略该字段，新 Web 对旧 Server、缺失头像或图片加载失败使用默认头像，旧账号快照无需迁移。Worker 通道严格拒绝未知字段，提供头像的新 Worker 必须与本次 Server 配套部署，不能连接旧 Host。
 

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -130,6 +131,11 @@ func (c *Client) authorize(ctx context.Context, uin, sig string) error {
 
 func (c *Client) RPC(ctx context.Context, secret *session.Secret, module, method string, param map[string]any, out any) error {
 	comm := map[string]string{"ct": "19", "cv": "2201", "chid": "0", "guid": strings.ToUpper(secret.DeviceID), "g_tk": qqHash(secret.MusicKey, 5381), "tmeLoginType": "2"}
+	if module == "music.globalComment.CommentRead" {
+		// 网页端评论列表包含最新排序翻页所需的 SeqNo，沿用同一登录会话。
+		comm["ct"], comm["cv"] = "24", "101010"
+		comm["platform"], comm["format"] = "yqq.json", "json"
+	}
 	cookies := map[string]string{}
 	if secret.AccountID != "" {
 		comm["uin"] = secret.AccountID
@@ -155,19 +161,36 @@ func (c *Client) RPC(ctx context.Context, secret *session.Secret, module, method
 	if err = decodeAccount(b, &response); err != nil {
 		return err
 	}
-	if response.Code == nil || response.Result == nil || response.Result.Code == nil {
+	// 票据失效时，网关可能直接返回错误码，不再提供 req_0。
+	if err := c.rpcError(response.Code); err != nil {
+		return err
+	}
+	if response.Result == nil {
 		return online.UpstreamInvalid()
 	}
-	for _, code := range []int{*response.Code, *response.Result.Code} {
-		if code == 1000 || code == 104401 || code == 104400 {
-			return domain.Fail("AUTH_REQUIRED", "QQ Music account authorization has expired")
-		}
-		if code != 0 {
-			return domain.Fail("ACCESS_DENIED", fmt.Sprintf("QQ Music account request was rejected (%d)", code))
-		}
+	if err := c.rpcError(response.Result.Code); err != nil {
+		return err
 	}
 	return decodeAccount(response.Result.Data, out)
 }
+
+func (c *Client) rpcError(code *int) error {
+	if code == nil {
+		return online.UpstreamInvalid()
+	}
+	switch *code {
+	case 0:
+		return nil
+	case 1000, 104401, 104400, 500026:
+		return domain.Fail("AUTH_REQUIRED", "QQ Music account authorization has expired")
+	case 2001:
+		// 平台限流与 HTTP 429 使用相同的实例冷却时间，保留已登录账号。
+		return c.BusinessError(http.StatusTooManyRequests, 0)
+	default:
+		return domain.Fail("ACCESS_DENIED", fmt.Sprintf("QQ Music account request was rejected (%d)", *code))
+	}
+}
+
 func (c *Client) Check(ctx context.Context, secret *session.Secret) error {
 	var result map[string]any
 	if err := c.RPC(ctx, secret, "music.UserInfo.userInfoServer", "GetLoginUserInfo", map[string]any{}, &result); err != nil {
@@ -175,6 +198,18 @@ func (c *Client) Check(ctx context.Context, secret *session.Secret) error {
 	}
 	if len(result) == 0 {
 		return online.UpstreamInvalid()
+	}
+	// 登录和恢复会话共用本次校验返回的资料。头像缺失时也能正常使用账号。
+	if info, ok := result["info"].(map[string]any); ok {
+		logo, _ := info["logo"].(string)
+		secret.AvatarURL = c.AvatarURL(logo)
+		for _, field := range []string{"nick", "nickname", "name"} {
+			value, _ := info[field].(string)
+			if name, err := online.TextValue(value, 512); err == nil && name != "" {
+				secret.Name = name
+				break
+			}
+		}
 	}
 	return nil
 }

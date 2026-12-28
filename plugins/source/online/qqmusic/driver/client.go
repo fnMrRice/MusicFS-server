@@ -15,6 +15,7 @@ import (
 type Client struct {
 	session.Unsupported
 	session.Runtime
+	lastSong commentSong
 }
 
 func New(runtime session.Runtime) session.Driver {

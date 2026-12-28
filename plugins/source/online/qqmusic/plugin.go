@@ -20,7 +20,7 @@ func Plugin(options Options) provider.Plugin {
 	descriptor.Resources = policies.Resources(online.QQMusic)
 	descriptor.Capabilities = policies.Capabilities(online.QQMusic)
 	descriptor.Login = &online.LoginDescriptor{Method: "qr", Validation: "liveAccountPending"}
-	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Search and stream music from QQ Music.", Types: []string{pluginproto.TypeMusicSource},
+	descriptor.Plugin = &pluginproto.PluginIdentity{Execution: "native", Desc: "Search songs and join discussions on QQ Music.", Types: []string{pluginproto.TypeMusicSource},
 		ID: "musicfs.plugin.source.qqmusic", Name: "QQ Music",
 		LocalizedNames: map[string]string{"zh": "QQ 音乐", "zh-Hans": "QQ 音乐", "zh-Hant": "QQ 音樂"},
 	}

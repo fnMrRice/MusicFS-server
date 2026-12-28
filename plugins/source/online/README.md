@@ -5,7 +5,7 @@
 | 来源 | 已接入的能力 |
 | --- | --- |
 | [网易云音乐](netease/driver/) | 账号登录、搜索、曲目详情、热门及最新评论、发送评论与回复、歌单、批量元数据及按播放音质读取完整音轨 |
-| [QQ 音乐](qqmusic/driver/) | 账号登录、桌面 RPC 与搜索结果映射 |
+| [QQ 音乐](qqmusic/driver/) | 账号登录、曲目搜索、热门及最新评论、发送评论与回复 |
 | [Apple Music](applemusic/driver/) | MusicKit 用户令牌验证 |
 | [Bilibili](bilibili/README.md) | 按编号或链接读取公开曲目、视频分 P、收藏夹和音频歌单，按需读取公开音轨 |
 
@@ -15,9 +15,11 @@
 
 ## 歌曲评论
 
-网易云插件分别声明 `comments.list`、`comments.post` 和 `comments.reply`。热门评论按热度翻页，最新评论按上一页最后一条评论的时间翻页。游标绑定实例、账号、登录代次、歌曲、排序和页大小。退出或切换账号后需从第一页重新读取。
+网易云和 QQ 音乐都声明 `comments.list`、`comments.post` 和 `comments.reply`。游标绑定实例、账号、登录代次、歌曲、排序和页大小。退出或切换账号后需从第一页重新读取。写入前会在账号锁内复核身份，结果不明时应先刷新最新评论，插件不会自动重发。
 
-发送评论和回复都使用当前网易云账号，提交前在账号锁内核对账号编号及登录代次。每次提交只发起一次请求，结果不明时应先刷新最新评论核对。接口字段参考 [评论分页](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/blob/2db6684453297ee86dec0492842f2320b08182d9/module/comment_new.js)及[发送与回复](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/blob/2db6684453297ee86dec0492842f2320b08182d9/module/comment.js)。当前使用既有 EAPI 账号会话，未接入参考项目的额外风控令牌。测试使用模拟响应，平台实号读取、发评权限及发布后的可见性仍待验收。
+网易云沿用 EAPI 账号会话，热门评论按页偏移，最新按上一页末条评论的时间继续。QQ 音乐以歌曲 MID 核对数字编号，热门按页读取，最新沿用末条评论的序号，回复时将通用编号还原为该曲目的原评论编号。两者的实号读取、发评权限及发布后的可见性仍待验收。[平台接口参考](../../../docs/plugins/provider-api-sources.md#歌曲评论)
+
+在本模块设置环境变量 `MUSICFS_QQ_COMMENT_PROBE=1` 并运行 `go test ./tests/online -run '^TestQQCommentPublicResponses$' -count=1 -v` 可验证 QQ 公开响应。测试只请求公开的搜索、歌曲编号和评论列表，不发送账号信息、评论或音频请求。匿名搜索遭限流时跳过该子测试。
 
 ## 代码入口
 

@@ -14,7 +14,7 @@
 
 每个已绑定用户的 Provider 实例只绑定一个平台账号；切换账号先退出该实例账号，多个账号使用多个实例。三个平台独立隔离，不能将账号共享给 Scraper。返回 accountId 是绑定身份；Apple API 不提供 Apple ID，此处为本地随机 ID。
 
-View 的可选 `avatarUrl` 是展示资料，与 `displayName` 一起返回；当前仅网易云从本人资料解析，地址规范与未支持平台的回退见[平台登录说明](../../../providers/platform-login.md)。头像随加密 secret 快照恢复，旧快照无此字段仍有效；缺失或无效头像不能导致登录失败。HTTP 客户端应容忍字段缺失，旧客户端可忽略；Worker 通道采用严格解码，新 Worker 与 Server 必须配套升级，旧 Host 不接受此新增字段。
+View 的可选 `avatarUrl` 是展示资料，与 `displayName` 一起返回。网易云和 QQ 音乐插件从本人资料解析，地址规范与未支持平台的回退见[平台登录说明](../../../providers/platform-login.md)。头像随加密 secret 快照恢复。头像缺失或无效时省略字段，登录可继续。Worker 通道采用严格解码，Worker 与 Server 需配套部署。
 
 登录网络请求只允许固定 HTTPS 平台域名、公开解析地址、固定路径和有界响应，不跟随任意重定向；QQ授权回跳只解析并检查约定域名、路径和 state。平台授权失败不使 MusicFS 会话失效。
 

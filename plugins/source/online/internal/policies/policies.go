@@ -25,6 +25,8 @@ func Capabilities(platform string) []online.Capability {
 			"track.details", "playlist.observe", "playlist.list", "playlist.addTracks", "recommendations.playlists", "stream.resolve",
 			"comments.list", "comments.post", "comments.reply",
 		)
+	case online.QQMusic:
+		return online.DeclareCapabilities("search.tracks", "comments.list", "comments.post", "comments.reply")
 	case online.Bilibili:
 		return online.DeclareCapabilities("search.tracks", "search.playlists", "metadata.track", "track.details", "metadata.tracks.batch", "playlist.tracks", "playlist.observe", "stream.resolve")
 	default:
